@@ -92,7 +92,10 @@ object SkillRegistry {
         }
         val outcome = try {
             if (!HostPrefs.aiToolsEnabled(app)) throw SkillError("AI tools are switched off on this device")
-            JSONObject().put("result", run(app, tool, args))
+            val result = run(app, tool, args)
+            // After anything that may change the screen, node ids must be read again.
+            if (tool in ACTIONS) invalidateSnapshot()
+            JSONObject().put("result", result)
         } catch (e: SkillError) {
             JSONObject().put("error", e.message)
         } catch (e: Throwable) {
@@ -103,6 +106,24 @@ object SkillRegistry {
     }
 
     private class SkillError(message: String) : Exception(message)
+
+    private val ACTIONS = setOf("tap_node", "tap_xy", "swipe", "input_text", "global_action", "launch_app")
+
+    private fun invalidateSnapshot() {
+        snapshot++
+        snapshotNodes = emptyList()
+        snapshotData = emptyList()
+    }
+
+    /** The topmost application window (a dialog above its activity), else the active window. */
+    private fun topRoot(svc: InputAccessibilityService): AccessibilityNodeInfo? {
+        val top = try {
+            svc.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.maxByOrNull { it.layer }?.root
+        } catch (_: Throwable) {
+            null
+        }
+        return top ?: svc.rootInActiveWindow
+    }
 
     private fun service(): InputAccessibilityService =
         InputAccessibilityService.instance ?: throw SkillError("accessibility service is not running")
@@ -244,7 +265,7 @@ object SkillRegistry {
 
     private fun takeSnapshot(maxDepth: Int, includeInvisible: Boolean): JSONObject {
         val svc = service()
-        val root = svc.rootInActiveWindow ?: throw SkillError("no active window")
+        val root = topRoot(svc) ?: throw SkillError("no active window")
         val nodes = mutableListOf<AccessibilityNodeInfo>()
         val data = mutableListOf<UiNodeData>()
         var truncated = false
@@ -285,7 +306,7 @@ object SkillRegistry {
     private fun nodeFrom(a: JSONObject): Pair<AccessibilityNodeInfo, UiNodeData> {
         if (!a.has("node_id") || !a.has("snapshot")) throw SkillError("node_id and snapshot are required")
         if (a.getInt("snapshot") != snapshot) {
-            throw SkillError("stale snapshot ${a.getInt("snapshot")} (latest is $snapshot): call get_ui_tree again")
+            throw SkillError("stale snapshot ${a.getInt("snapshot")}: the screen may have changed, call get_ui_tree again")
         }
         val id = a.getInt("node_id")
         if (id !in snapshotNodes.indices) throw SkillError("node_id $id is not in snapshot $snapshot")
