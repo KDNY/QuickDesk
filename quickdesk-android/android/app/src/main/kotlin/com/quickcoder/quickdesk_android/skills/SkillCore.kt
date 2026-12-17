@@ -257,8 +257,17 @@ object SkillSchemas {
                 ),
                 tool(
                     "device_info",
-                    "Android: model, Android version, battery, network, uptime, foreground app, " +
-                        "accessibility/Shizuku status and installed DialPOS app versions.",
+                    "Android: model, Android version and security patch, battery, network (Wi-Fi signal, " +
+                        "link speed, IP), storage, memory, uptime, foreground app, accessibility/Shizuku " +
+                        "status and installed DialPOS app versions.",
+                    emptyMap(),
+                    emptyList(),
+                ),
+                tool(
+                    "pos_diagnostics",
+                    "DialPOS Main POS: the store server's /health and /diagnostics on this device (role, " +
+                        "versions, LAN devices, cloud sync, printers, payment provider). Status only: no " +
+                        "orders, customers or card data.",
                     emptyMap(),
                     emptyList(),
                 ),

@@ -75,7 +75,7 @@ class SkillCoreTest {
     @Test fun toolSchemas() {
         val names = (0 until SkillSchemas.TOOLS.length()).map { SkillSchemas.TOOLS.getJSONObject(it).getString("name") }
         assertEquals(
-            listOf("get_ui_tree", "find_node", "tap_node", "tap_xy", "swipe", "input_text", "global_action", "launch_app", "screenshot", "device_info"),
+            listOf("get_ui_tree", "find_node", "tap_node", "tap_xy", "swipe", "input_text", "global_action", "launch_app", "screenshot", "device_info", "pos_diagnostics"),
             names,
         )
         for (i in 0 until SkillSchemas.TOOLS.length()) {
