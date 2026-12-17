@@ -66,7 +66,8 @@ class HostSession {
   final String deviceId;
 
   /// 屏幕采集流（含视频轨）。认证完成后每个客户端 PC 都会加入其视频轨。
-  final MediaStream Function() screenStreamProvider;
+  /// Async: the first viewer may have to wait for the staff to allow screen sharing.
+  final Future<MediaStream> Function() screenStreamProvider;
 
   /// 屏幕像素尺寸（用于下发 VideoLayout，client 据此做坐标映射）
   int screenWidth;
@@ -592,6 +593,9 @@ class _HostPeer implements HostClientConnection {
     };
   }
 
+  /// The screen stream added to this peer (its id goes into VideoLayout).
+  MediaStream? _screenStream;
+
   /// 认证完成后：创建连接、加视频轨和 control 通道，再生成签名 offer。
   Future<void> _startMediaNegotiation() async {
     if (_mediaNegotiationStarted || _closing) return;
@@ -602,7 +606,9 @@ class _HostPeer implements HostClientConnection {
       if (_closing) return;
 
       // 加入屏幕视频轨（sendonly）
-      final stream = session.screenStreamProvider();
+      final stream = await session.screenStreamProvider();
+      if (_closing) return;
+      _screenStream = stream;
       for (final track in stream.getVideoTracks()) {
         session._log(
           'peer[$clientId] adding screen track: id=${track.id}, '
@@ -704,7 +710,7 @@ class _HostPeer implements HostClientConnection {
     if (!_channels.controlReady) return;
     // mediaStreamId 必须与 SDP msid 一致，client 才能把 VideoLayout 与收到的
     // WebRTC 流对应起来，故取采集流的真实 id 而非占位串。
-    final streamId = session.screenStreamProvider().id;
+    final streamId = _screenStream?.id ?? '';
     final layout = VideoLayoutMsg()
       ..supportsFullDesktopCapture = false
       ..primaryScreenId = 0;

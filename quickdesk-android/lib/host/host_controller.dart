@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 
 import '../api/host_api.dart';
 import '../api/signaling_api.dart' show SignalingApiException;
@@ -49,14 +50,17 @@ class HostStatus {
 
 class HostController {
   static const _identityChannel = MethodChannel('quickdesk/host_identity');
+  static const _serviceChannel = MethodChannel('quickdesk/host_service');
+
+  /// How long a viewer waits for the staff to open the app and allow screen sharing.
+  static const consentTimeout = Duration(seconds: 90);
 
   final String signalingUrl;
   final String? apiKey;
 
   final HostCredentialStore? _providedStore;
   final HostApi? _providedApi;
-  late final HostCredentialStore _store =
-      _providedStore ??
+  late final HostCredentialStore _store = _providedStore ??
       HostCredentialStore(signalingUrl: signalingUrl, apiKey: apiKey);
   final ScreenCapture _capture;
   final InputInjector _injector;
@@ -72,6 +76,7 @@ class HostController {
   HostSession? _session;
   Timer? _heartbeatTimer;
   final List<StreamSubscription> _subs = [];
+  Future<MediaStream>? _captureWork;
 
   final _statusCtrl = StreamController<HostStatus>.broadcast();
   Stream<HostStatus> get onStatus => _statusCtrl.stream;
@@ -87,10 +92,10 @@ class HostController {
     HostApi? api,
     ScreenCapture? capture,
     InputInjector? injector,
-  }) : _providedStore = credentialStore,
-       _providedApi = api,
-       _capture = capture ?? ScreenCapture(),
-       _injector = injector ?? InputInjector();
+  })  : _providedStore = credentialStore,
+        _providedApi = api,
+        _capture = capture ?? ScreenCapture(),
+        _injector = injector ?? InputInjector();
 
   String? get deviceId => _creds?.deviceId;
   String? get accessCode => _creds?.accessCode;
@@ -165,14 +170,11 @@ class HostController {
         _check(generation);
       }
 
-      // 3. 屏幕采集授权
-      _emit(
-        HostStage.requestingCapture,
-        message: L10n.t('host.msgRequestCapture'),
-      );
+      // 3. Screen size only: capture waits for the first viewer (_ensureCapture), so the host can come
+      //    online unattended (after a reboot) without the staff's screen-sharing consent.
       // 旋转/分辨率变化 → 更新会话屏幕尺寸并向所有客户端重发 VideoLayout
       _capture.onSizeChanged = (w, h) => _session?.updateScreenSize(w, h);
-      final capture = await _capture.start();
+      final (screenWidth, screenHeight) = await _capture.screenSize();
       _check(generation);
 
       // 4. ICE 配置 + host signal_token
@@ -208,9 +210,9 @@ class HostController {
         deviceId: deviceId,
         sharedSecretHash: sharedSecretHash,
         hostCertificate: hostCertificate,
-        screenStreamProvider: () => capture.stream,
-        screenWidth: capture.width,
-        screenHeight: capture.height,
+        screenStreamProvider: _ensureCapture,
+        screenWidth: screenWidth,
+        screenHeight: screenHeight,
         iceServers: iceServers,
         capabilities: '',
         onInput: (event) => _injector.inject(event),
@@ -258,7 +260,7 @@ class HostController {
         HostStage.error,
         message: L10n.t('host.msgServerError', {'code': e.code}),
       );
-      await _cleanup();
+      await _cleanup(releaseCapture: false);
     } catch (e) {
       if (generation != _generation || _disposed) {
         return;
@@ -267,7 +269,65 @@ class HostController {
         HostStage.error,
         message: L10n.t('host.msgStartFailed', {'e': 'HOST_START_FAILED'}),
       );
-      await _cleanup();
+      await _cleanup(releaseCapture: false);
+    }
+  }
+
+  /// The screen stream for a viewer. Screen sharing needs the staff's consent in a visible app screen, so
+  /// the first viewer after a (re)start brings the app up (or posts a notification) and waits for it. The
+  /// capture is kept for later viewers until hosting is stopped.
+  Future<MediaStream> _ensureCapture() {
+    final existing = _capture.stream;
+    if (existing != null) return Future.value(existing);
+    return _captureWork ??= _acquireCapture().whenComplete(
+      () => _captureWork = null,
+    );
+  }
+
+  Future<MediaStream> _acquireCapture() async {
+    final generation = _generation;
+    var broughtUp = false;
+    if (!await _hasActivity()) {
+      broughtUp = true;
+      _emit(_stage, message: L10n.t('host.msgWaitingConsent'));
+      await _serviceChannel.invokeMethod<bool>('requestForeground');
+      final deadline = DateTime.now().add(consentTimeout);
+      while (!await _hasActivity()) {
+        _check(generation);
+        if (DateTime.now().isAfter(deadline)) {
+          throw TimeoutException('screen sharing was not allowed in time');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
+    await _serviceChannel.invokeMethod<bool>('consentDone');
+    _check(generation);
+    final result = await _capture.start();
+    if (_disposed || generation != _generation) {
+      await _capture.stop();
+      throw const _HostCancelled();
+    }
+    _session?.updateScreenSize(result.width, result.height);
+    _emit(_stage, message: L10n.t('host.msgOnline'));
+    if (broughtUp) {
+      // Give the POS screen back to the staff; capture keeps running.
+      await _serviceChannel.invokeMethod<bool>('moveToBack');
+    }
+    return result.stream;
+  }
+
+  Future<bool> _hasActivity() async =>
+      await _serviceChannel.invokeMethod<bool>('hasActivity') ?? false;
+
+  /// Ends every remote session (the notification's Disconnect button); hosting stays on.
+  Future<void> disconnectAll() async {
+    final session = _session;
+    if (session == null) return;
+    for (final client in session.connectedClients) {
+      await session.disconnectClient(
+        client.clientId,
+        connectedAt: client.connectedAt,
+      );
     }
   }
 
@@ -321,17 +381,21 @@ class HostController {
     });
   }
 
-  Future<void> stop() {
+  /// Stops hosting. [releaseCapture] false keeps an allowed screen capture for a reconnect, so the staff
+  /// isn't asked again when only the signaling connection dropped.
+  Future<void> stop({bool releaseCapture = true}) {
     ++_generation;
-    return _stopping ??= _stop().whenComplete(() => _stopping = null);
+    return _stopping ??= _stop(
+      releaseCapture,
+    ).whenComplete(() => _stopping = null);
   }
 
-  Future<void> _stop() async {
+  Future<void> _stop(bool releaseCapture) async {
     await _starting;
-    await _cleanup();
+    await _cleanup(releaseCapture: releaseCapture);
   }
 
-  Future<void> _cleanup() async {
+  Future<void> _cleanup({bool releaseCapture = true}) async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     for (final s in _subs) {
@@ -341,7 +405,7 @@ class HostController {
     await _session?.stop();
     _session?.dispose();
     _session = null;
-    await _capture.stop();
+    if (releaseCapture) await _capture.stop();
     _peerCount = 0;
     if (_stage != HostStage.error) {
       _emit(HostStage.idle);

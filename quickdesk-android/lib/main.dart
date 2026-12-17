@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show WebRTC;
 
 import 'controller/home_page.dart';
+import 'host/host_runtime.dart';
 import 'l10n/app_strings.dart';
 import 'l10n/locale_controller.dart';
 import 'theme/app_theme.dart';
@@ -11,6 +12,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _initializeWebRtc();
   await LocaleController.instance.load();
+  // The host runs without a screen too (HostService); start it before the UI.
+  await HostRuntime.instance.init();
   runApp(const QuickDeskApp());
 }
 
