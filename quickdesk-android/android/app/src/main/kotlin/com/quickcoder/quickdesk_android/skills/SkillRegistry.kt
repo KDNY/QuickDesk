@@ -130,6 +130,7 @@ object SkillRegistry {
 
     private fun run(app: Context, tool: String, a: JSONObject): JSONObject = when (tool) {
         "device_info" -> McpResult.json(deviceInfo(app))
+        "pos_diagnostics" -> McpResult.json(posDiagnostics())
         "get_ui_tree" -> {
             guard(app)
             McpResult.json(takeSnapshot(a.optInt("max_depth", 25), a.optBoolean("include_invisible", false)))
@@ -435,9 +436,35 @@ object SkillRegistry {
             dialpos.put(pkg, "${info.versionName} (${info.longVersionCode})")
         }
         val svc = InputAccessibilityService.instance
+        val wifi = JSONObject()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && caps != null &&
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        ) {
+            if (caps.signalStrength != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) wifi.put("rssi_dbm", caps.signalStrength)
+            val info = caps.transportInfo as? android.net.wifi.WifiInfo
+            if (info != null) {
+                wifi.put("link_mbps", info.linkSpeed)
+                wifi.put("frequency_mhz", info.frequency)
+            }
+        }
+        val ips = cm.getLinkProperties(cm.activeNetwork)?.linkAddresses
+            ?.map { it.address }?.filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            ?.map { it.hostAddress ?: "" } ?: emptyList()
+        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        val mem = android.app.ActivityManager.MemoryInfo().also {
+            (app.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it)
+        }
         return JSONObject()
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("android", "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            .put("build", Build.DISPLAY)
+            .put("security_patch", Build.VERSION.SECURITY_PATCH)
+            .put("wifi", wifi)
+            .put("ip", JSONArray(ips))
+            .put("storage_free_mb", stat.availableBytes / (1024 * 1024))
+            .put("storage_total_mb", stat.totalBytes / (1024 * 1024))
+            .put("memory_free_mb", mem.availMem / (1024 * 1024))
+            .put("memory_low", mem.lowMemory)
             .put("battery_percent", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             .put("charging", battery.isCharging)
             .put("network", network)
@@ -446,6 +473,49 @@ object SkillRegistry {
             .put("accessibility", svc != null)
             .put("shizuku", ShizukuInputInjector.isShizukuRunning())
             .put("dialpos_apps", dialpos)
+    }
+
+    // ---------------------------------------------------------------- POS diagnostics
+
+    private const val STORE_SERVER = "http://127.0.0.1:8770"
+
+    /** The Main POS store server on this device; /diagnostics answers loopback callers only. */
+    private fun posDiagnostics(): JSONObject {
+        val out = JSONObject()
+        for (path in listOf("health", "diagnostics")) {
+            val (code, body) = try {
+                localGet("$STORE_SERVER/$path")
+            } catch (e: Throwable) {
+                out.put(path, "unreachable (${e.javaClass.simpleName}): DialPOS store server not running on this device?")
+                continue
+            }
+            out.put(
+                path,
+                when {
+                    code == 200 -> try {
+                        JSONObject(Redactor.redact(body)!!)
+                    } catch (_: Throwable) {
+                        Redactor.redact(body.take(4000))
+                    }
+                    code == 404 && path == "diagnostics" -> "not available: this DialPOS version has no /diagnostics"
+                    else -> "HTTP $code"
+                },
+            )
+        }
+        return out
+    }
+
+    private fun localGet(url: String): Pair<Int, String> {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 3000
+        conn.readTimeout = 5000
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            code to (stream?.bufferedReader()?.use { it.readText().take(64 * 1024) } ?: "")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     // ---------------------------------------------------------------- audit
