@@ -54,10 +54,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {});
     final stage = _status.stage;
+    // Keeping the screen on needs a visible Activity; the host also runs without one.
     if (stage == HostStage.online) {
-      WakelockPlus.enable();
+      WakelockPlus.enable().catchError((Object _) {});
     } else if (stage == HostStage.idle || stage == HostStage.error) {
-      WakelockPlus.disable();
+      WakelockPlus.disable().catchError((Object _) {});
     }
   }
 

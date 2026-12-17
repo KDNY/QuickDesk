@@ -132,10 +132,11 @@ class HostRuntime {
     }
   }
 
-  /// Reconnect with backoff (1 s → 60 s), keeping an allowed screen capture.
+  /// Reconnect with backoff (1 s → 15 s), keeping an allowed screen capture. The cap is short so a POS
+  /// is reachable again soon after its Wi-Fi returns.
   void _scheduleRetry(HostController source) {
     if (_retry?.isActive ?? false) return;
-    final seconds = math.min(60, 1 << math.min(_attempt, 6));
+    final seconds = math.min(15, 1 << math.min(_attempt, 4));
     _attempt++;
     _retry = Timer(Duration(seconds: seconds), () async {
       if (!_wantOnline || !identical(controller.value, source)) return;
