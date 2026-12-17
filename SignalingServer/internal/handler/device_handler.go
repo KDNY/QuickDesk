@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"quickdesk/signaling/internal/middleware"
@@ -37,7 +38,8 @@ type DeviceHandler struct {
 	connections *service.ConnectionService
 	presence    *service.PresenceService
 	bus         *service.EventBus
-	db          *gorm.DB // for UserDevice remark lookups alongside devices
+	rateLimit   *service.RateLimitService // bind proof shares the access-code failure limits
+	db          *gorm.DB                  // for UserDevice remark lookups alongside devices
 }
 
 func NewDeviceHandler(
@@ -46,6 +48,7 @@ func NewDeviceHandler(
 	connections *service.ConnectionService,
 	presence *service.PresenceService,
 	bus *service.EventBus,
+	rateLimit *service.RateLimitService,
 	db *gorm.DB,
 ) *DeviceHandler {
 	return &DeviceHandler{
@@ -54,6 +57,7 @@ func NewDeviceHandler(
 		connections: connections,
 		presence:    presence,
 		bus:         bus,
+		rateLimit:   rateLimit,
 		db:          db,
 	}
 }
@@ -177,6 +181,8 @@ func (h *DeviceHandler) GetOne(c *gin.Context) {
 
 type bindDeviceReq struct {
 	DeviceID string `json:"device_id" binding:"required"`
+	// AccessCode proves possession: required unless the caller already owns the device.
+	AccessCode string `json:"access_code"`
 }
 
 // Bind handles POST /v1/me/devices.
@@ -187,10 +193,30 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	result, err := h.devices.BindToUser(c.Request.Context(), req.DeviceID, uid)
+	ip := c.ClientIP()
+	if req.AccessCode != "" {
+		// Same brute-force limits as access-code:verify.
+		if decision, _ := h.rateLimit.CheckVerifyPreflight(c.Request.Context(), req.DeviceID, ip); decision.Blocked {
+			if decision.RetryAfterSec > 0 {
+				c.Header("Retry-After", fmt.Sprintf("%d", decision.RetryAfterSec))
+			}
+			ProblemForbidden(c, ProblemCodeTooManyAttempts, decision.Reason)
+			return
+		}
+	}
+	result, err := h.devices.BindToUser(c.Request.Context(), req.DeviceID, uid, req.AccessCode)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
+			return
+		}
+		if errors.Is(err, service.ErrBindProofRequired) {
+			ProblemForbidden(c, ProblemCodeForbidden, err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrBindProofInvalid) {
+			h.rateLimit.RecordVerifyFailure(c.Request.Context(), req.DeviceID, ip)
+			ProblemForbidden(c, ProblemCodeInvalidCode, err.Error())
 			return
 		}
 		ProblemInternal(c, err.Error())
