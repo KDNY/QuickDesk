@@ -304,7 +304,13 @@ class _HostPeer implements HostClientConnection {
   bool _mediaNegotiationStarted = false;
   bool _authenticated = false;
 
-  _HostPeer({required this.session, required this.clientId});
+  _HostPeer({required this.session, required this.clientId}) {
+    // The IQ result for session-initiate is sent before the handshake sets up
+    // the session, and Chromium's IqSender drops any reply whose `from` is not
+    // the JID it addressed. With an empty `from` the client never sees the ack
+    // and ends the session ~45 s later (error 8, session-initiate timed out).
+    _jingle.localJid = session._hostJid;
+  }
 
   @override
   DateTime? connectedAt;
