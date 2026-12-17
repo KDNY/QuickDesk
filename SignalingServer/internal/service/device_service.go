@@ -218,11 +218,14 @@ type BindResult struct {
 // The whole flip happens inside a SERIALIZABLE-ish transaction with
 // SELECT ... FOR UPDATE on the device row so two users racing to bind the
 // same device see strict ordering (搂2.14).
-func (s *DeviceService) BindToUser(ctx context.Context, deviceID string, userID uint) (BindResult, error) {
+func (s *DeviceService) BindToUser(ctx context.Context, deviceID string, userID uint, accessCode string) (BindResult, error) {
 	var out BindResult
 	err := s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
 		var d models.Device
 		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
+			return err
+		}
+		if err := CheckBindProof(&d, userID, accessCode); err != nil {
 			return err
 		}
 
@@ -261,6 +264,31 @@ func (s *DeviceService) BindToUser(ctx context.Context, deviceID string, userID 
 		return nil
 	})
 	return out, err
+}
+
+// ErrBindProofRequired / ErrBindProofInvalid: a bind that is not the current
+// owner re-binding must carry the device's current access code.
+var (
+	ErrBindProofRequired = errors.New("access_code is required to bind this device")
+	ErrBindProofInvalid  = errors.New("access_code does not match this device")
+)
+
+// CheckBindProof decides whether userID may bind d. Owning a device exposes
+// its access code and code-free control, so a bound-by-ID-alone claim (or
+// takeover) would hand any account any device. Only the current owner may
+// re-bind without proof; everyone else must present the device's current
+// access code, compared in constant time.
+func CheckBindProof(d *models.Device, userID uint, accessCode string) error {
+	if d.UserID != nil && *d.UserID == userID {
+		return nil
+	}
+	if accessCode == "" {
+		return ErrBindProofRequired
+	}
+	if d.AccessCode == "" || subtle.ConstantTimeCompare([]byte(d.AccessCode), []byte(accessCode)) != 1 {
+		return ErrBindProofInvalid
+	}
+	return nil
 }
 
 // upsertUserDevice creates or reactivates a (user_id, device_id) binding.
