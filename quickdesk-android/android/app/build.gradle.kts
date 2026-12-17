@@ -54,6 +54,10 @@ dependencies {
     // 运行时使用 flutter_webrtc 插件自带的 libwebrtc，compileOnly 避免打进
     // 第二份或与插件版本产生冲突；该 API 多年稳定，跨版本二进制兼容。
     compileOnly("io.github.webrtc-sdk:android:144.7559.09")
+
+    // JVM unit tests of the skill logic (android.jar's org.json is a stub off-device).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 flutter {

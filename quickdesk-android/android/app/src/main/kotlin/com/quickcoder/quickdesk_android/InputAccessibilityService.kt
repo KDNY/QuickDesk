@@ -143,6 +143,49 @@ class InputAccessibilityService : AccessibilityService() {
         dispatchGesture(gesture, null, null)
     }
 
+    // ==================== Skills (AI tools) ====================
+
+    /** Tap or long-press at screen pixels; returns once the gesture completed or was cancelled. */
+    fun skillTap(x: Float, y: Float, long: Boolean): Boolean {
+        val path = Path().apply { moveTo(clampX(x), clampY(y)) }
+        return dispatchAndWait(
+            GestureDescription.StrokeDescription(path, 0, if (long) LONG_PRESS_MS else TAP_DURATION_MS),
+        )
+    }
+
+    fun skillSwipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
+        val path = Path().apply {
+            moveTo(clampX(x1), clampY(y1))
+            lineTo(clampX(x2), clampY(y2))
+        }
+        return dispatchAndWait(
+            GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(MIN_DRAG_MS, MAX_DRAG_MS)),
+        )
+    }
+
+    private fun dispatchAndWait(stroke: GestureDescription.StrokeDescription): Boolean {
+        val done = java.util.concurrent.CountDownLatch(1)
+        var completed = false
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val sent = dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completed = true
+                    done.countDown()
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    done.countDown()
+                }
+            },
+            null,
+        )
+        if (!sent) return false
+        done.await(MAX_DRAG_MS + 1000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return completed
+    }
+
     // ==================== 键盘 ====================
 
     /** USB HID usage（0x07 页）→ 系统全局动作；返回 true 表示已处理。 */

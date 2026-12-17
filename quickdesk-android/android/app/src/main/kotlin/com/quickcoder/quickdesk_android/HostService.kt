@@ -152,11 +152,20 @@ class HostBootReceiver : BroadcastReceiver() {
 object HostPrefs {
     private const val FILE = "quickdesk_host"
     private const val KEY_AUTOSTART = "autostart"
+    private const val KEY_AI_TOOLS = "ai_tools"
 
     fun autostart(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_AUTOSTART, false)
 
     fun setAutostart(context: Context, enabled: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTOSTART, enabled).apply()
+    }
+
+    /** "Allow AI tools" — off until switched on on the device itself. */
+    fun aiToolsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_AI_TOOLS, false)
+
+    fun setAiToolsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_AI_TOOLS, enabled).apply()
     }
 }

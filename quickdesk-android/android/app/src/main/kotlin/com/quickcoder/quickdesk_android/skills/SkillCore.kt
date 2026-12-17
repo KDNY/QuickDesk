@@ -1,0 +1,268 @@
+package com.quickcoder.quickdesk_android.skills
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Pure logic of the Android skills (no Android framework types), unit-tested on the JVM:
+ * the UI-tree JSON, card-number redaction, the payment-app guard, tool schemas and MCP result shapes.
+ */
+
+/** One accessibility node, flattened (depth-first order; [id] is the index in that order). */
+data class UiNodeData(
+    val id: Int,
+    val parent: Int,
+    val cls: String,
+    val text: String?,
+    val desc: String?,
+    val resId: String?,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val clickable: Boolean,
+    val editable: Boolean,
+    val scrollable: Boolean,
+    val checked: Boolean,
+    val focused: Boolean,
+    val password: Boolean,
+)
+
+object Redactor {
+    const val MASK = "•••"
+
+    // 13–19 digits, optionally grouped by spaces or dashes (card numbers as typed or printed).
+    private val digitRun = Regex("""(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)""")
+
+    /** Replaces anything that looks like a card number (Luhn-valid 13–19 digit run) with [MASK]. */
+    fun redact(text: String?): String? {
+        if (text.isNullOrEmpty()) return text
+        return digitRun.replace(text) { m ->
+            val digits = m.value.filter { it.isDigit() }
+            if (digits.length in 13..19 && luhn(digits)) MASK else m.value
+        }
+    }
+
+    fun luhn(digits: String): Boolean {
+        var sum = 0
+        var double = false
+        for (i in digits.length - 1 downTo 0) {
+            var d = digits[i] - '0'
+            if (d !in 0..9) return false
+            if (double) {
+                d *= 2
+                if (d > 9) d -= 9
+            }
+            sum += d
+            double = !double
+        }
+        return sum % 10 == 0
+    }
+}
+
+object PaymentGuard {
+    /**
+     * Always refused, plus whatever answers the CodePay intent on the device (resolved at runtime).
+     * com.mxaitw.pay.saas is installed on the Main POS (SM-X230); whether it is the card app is unconfirmed,
+     * so it is denied to be safe.
+     */
+    val DEFAULT_DENY = setOf("com.mxaitw.pay.saas")
+    const val CODEPAY_ACTION = "com.codepay.transaction.call"
+
+    /** Returns the first denied package on screen, or null when every visible package is allowed. */
+    fun deniedPackage(visiblePackages: Collection<String>, deny: Set<String>): String? =
+        visiblePackages.firstOrNull { it in deny }
+}
+
+object UiTreeJson {
+    const val MAX_NODES = 1500
+
+    fun flags(n: UiNodeData): String = buildString {
+        if (n.clickable) append('c')
+        if (n.editable) append('e')
+        if (n.scrollable) append('s')
+        if (n.checked) append('k')
+        if (n.focused) append('f')
+    }
+
+    fun node(n: UiNodeData): JSONObject = JSONObject().apply {
+        put("id", n.id)
+        put("parent", n.parent)
+        put("cls", n.cls.substringAfterLast('.'))
+        val text = if (n.password) Redactor.MASK else Redactor.redact(n.text)
+        if (!text.isNullOrEmpty()) put("text", text)
+        val desc = Redactor.redact(n.desc)
+        if (!desc.isNullOrEmpty()) put("desc", desc)
+        if (!n.resId.isNullOrEmpty()) put("res_id", n.resId)
+        put("bounds", JSONArray(listOf(n.left, n.top, n.right, n.bottom)))
+        val f = flags(n)
+        if (f.isNotEmpty()) put("flags", f)
+    }
+
+    fun tree(
+        snapshot: Int,
+        pkg: String?,
+        display: Triple<Int, Int, Int>,
+        nodes: List<UiNodeData>,
+        truncated: Boolean,
+    ): JSONObject = JSONObject().apply {
+        put("snapshot", snapshot)
+        put("package", pkg ?: "")
+        put(
+            "display",
+            JSONObject().put("w", display.first).put("h", display.second).put("rotation", display.third),
+        )
+        put("nodes", JSONArray(nodes.map { node(it) }))
+        if (truncated) put("truncated", true)
+    }
+
+    /** find_node matching (case-insensitive contains unless [exact]). */
+    fun matches(n: UiNodeData, query: String, match: String, exact: Boolean): Boolean {
+        fun hit(v: String?) = v != null && if (exact) v.equals(query, true) else v.contains(query, true)
+        return when (match) {
+            "text" -> !n.password && hit(n.text)
+            "desc" -> hit(n.desc)
+            "res_id" -> hit(n.resId)
+            else -> (!n.password && hit(n.text)) || hit(n.desc) || hit(n.resId)
+        }
+    }
+}
+
+/** MCP CallToolResult shapes. */
+object McpResult {
+    fun text(text: String): JSONObject = JSONObject()
+        .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text)))
+        .put("isError", false)
+
+    fun json(obj: Any): JSONObject = text(obj.toString())
+
+    fun image(base64: String, mime: String, caption: String?): JSONObject {
+        val content = JSONArray().put(JSONObject().put("type", "image").put("data", base64).put("mimeType", mime))
+        if (caption != null) content.put(JSONObject().put("type", "text").put("text", caption))
+        return JSONObject().put("content", content).put("isError", false)
+    }
+}
+
+/** The tools as skill_list_tools reports them (MCP Tool objects). */
+object SkillSchemas {
+    private fun prop(type: String, description: String, extra: JSONObject.() -> Unit = {}) =
+        JSONObject().put("type", type).put("description", description).apply(extra)
+
+    private fun tool(name: String, description: String, props: Map<String, JSONObject>, required: List<String>) =
+        JSONObject()
+            .put("name", name)
+            .put("description", description)
+            .put(
+                "inputSchema",
+                JSONObject()
+                    .put("type", "object")
+                    .put("properties", JSONObject().apply { props.forEach { (k, v) -> put(k, v) } })
+                    .put("required", JSONArray(required)),
+            )
+
+    private val nodeRef = mapOf(
+        "node_id" to prop("integer", "id from get_ui_tree / find_node"),
+        "snapshot" to prop("integer", "snapshot number the node_id came from; a stale one is refused"),
+    )
+
+    val TOOLS: JSONArray by lazy {
+        JSONArray(
+            listOf(
+                tool(
+                    "get_ui_tree",
+                    "Android: the active window's accessibility tree as compact JSON (ids, class, text, " +
+                        "content description, resource id, bounds [l,t,r,b], flags c=clickable e=editable " +
+                        "s=scrollable k=checked f=focused). Card numbers and password fields are masked.",
+                    mapOf(
+                        "max_depth" to prop("integer", "default 25"),
+                        "include_invisible" to prop("boolean", "default false"),
+                    ),
+                    emptyList(),
+                ),
+                tool(
+                    "find_node",
+                    "Android: find nodes in the active window by text, description or resource id.",
+                    mapOf(
+                        "query" to prop("string", "text to look for"),
+                        "match" to prop("string", "text | desc | res_id | any (default any)") {
+                            put("enum", JSONArray(listOf("text", "desc", "res_id", "any")))
+                        },
+                        "exact" to prop("boolean", "default false (contains, case-insensitive)"),
+                        "limit" to prop("integer", "default 10"),
+                    ),
+                    listOf("query"),
+                ),
+                tool(
+                    "tap_node",
+                    "Android: tap a node from the latest get_ui_tree / find_node snapshot.",
+                    nodeRef + mapOf("long" to prop("boolean", "long press, default false")),
+                    listOf("node_id", "snapshot"),
+                ),
+                tool(
+                    "tap_xy",
+                    "Android: tap screen pixel coordinates.",
+                    mapOf(
+                        "x" to prop("integer", "x in screen pixels"),
+                        "y" to prop("integer", "y in screen pixels"),
+                        "long" to prop("boolean", "long press, default false"),
+                    ),
+                    listOf("x", "y"),
+                ),
+                tool(
+                    "swipe",
+                    "Android: swipe between two screen points.",
+                    mapOf(
+                        "x1" to prop("integer", "start x"),
+                        "y1" to prop("integer", "start y"),
+                        "x2" to prop("integer", "end x"),
+                        "y2" to prop("integer", "end y"),
+                        "duration_ms" to prop("integer", "default 300"),
+                    ),
+                    listOf("x1", "y1", "x2", "y2"),
+                ),
+                tool(
+                    "input_text",
+                    "Android: set the text of an editable node (refused on password fields).",
+                    nodeRef + mapOf(
+                        "text" to prop("string", "text to enter"),
+                        "append" to prop("boolean", "append instead of replace, default false"),
+                    ),
+                    listOf("node_id", "snapshot", "text"),
+                ),
+                tool(
+                    "global_action",
+                    "Android: system action.",
+                    mapOf(
+                        "action" to prop("string", "BACK | HOME | RECENTS | NOTIFICATIONS | QUICK_SETTINGS") {
+                            put("enum", JSONArray(listOf("BACK", "HOME", "RECENTS", "NOTIFICATIONS", "QUICK_SETTINGS")))
+                        },
+                    ),
+                    listOf("action"),
+                ),
+                tool(
+                    "launch_app",
+                    "Android: open an app (DialPOS apps and Settings only).",
+                    mapOf("package" to prop("string", "package name, e.g. com.dialpos.tablet")),
+                    listOf("package"),
+                ),
+                tool(
+                    "screenshot",
+                    "Android: JPEG screenshot without a screen-sharing prompt (about 1 per second). " +
+                        "overlay_nodes draws the clickable nodes of a fresh snapshot with their ids.",
+                    mapOf(
+                        "scale" to prop("number", "0.25–1, default 0.5"),
+                        "overlay_nodes" to prop("boolean", "default false"),
+                    ),
+                    emptyList(),
+                ),
+                tool(
+                    "device_info",
+                    "Android: model, Android version, battery, network, uptime, foreground app, " +
+                        "accessibility/Shizuku status and installed DialPOS app versions.",
+                    emptyMap(),
+                    emptyList(),
+                ),
+            ),
+        )
+    }
+}

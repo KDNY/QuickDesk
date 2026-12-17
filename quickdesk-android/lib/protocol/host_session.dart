@@ -79,6 +79,10 @@ class HostSession {
   /// Host 声明的能力集（最小集：无文件传输/隐私屏）
   final String capabilities;
 
+  /// Answers a "qd-skill-bridge" extension message from an authenticated client (the AI tools).
+  /// Returns the JSON reply to send back, or null for none.
+  final Future<String?> Function(String clientId, String data)? onSkillMessage;
+
   HostSessionState state = HostSessionState.idle;
   String? failureReason;
 
@@ -132,6 +136,7 @@ class HostSession {
     this.iceServers = const [],
     this.onInput,
     this.capabilities = '',
+    this.onSkillMessage,
   });
 
   String get _hostJid => '$deviceId@quickdesk.local/$_hostResource';
@@ -311,6 +316,19 @@ class _HostPeer implements HostClientConnection {
     // the JID it addressed. With an empty `from` the client never sees the ack
     // and ends the session ~45 s later (error 8, session-initiate timed out).
     _jingle.localJid = session._hostJid;
+    _channels.onExtension.listen(_onExtension);
+  }
+
+  static const _skillBridgeType = 'qd-skill-bridge';
+
+  Future<void> _onExtension(ExtensionMessageMsg message) async {
+    final handler = session.onSkillMessage;
+    if (message.type != _skillBridgeType || handler == null) return;
+    if (!_authenticated || _closing) return;
+    final reply = await handler(clientId, message.data);
+    if (reply != null && !_closing) {
+      _channels.sendExtension(_skillBridgeType, reply);
+    }
   }
 
   @override

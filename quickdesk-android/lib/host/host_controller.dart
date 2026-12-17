@@ -19,6 +19,7 @@ import '../protocol/host_session.dart';
 import 'host_credential_store.dart';
 import 'input_injector.dart';
 import 'screen_capture.dart';
+import 'skill_bridge.dart';
 
 enum HostStage {
   idle,
@@ -216,6 +217,7 @@ class HostController {
         iceServers: iceServers,
         capabilities: '',
         onInput: (event) => _injector.inject(event),
+        onSkillMessage: SkillBridge.instance.handle,
       );
       _session = session;
 

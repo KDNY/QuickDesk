@@ -57,6 +57,8 @@ object HostChannels {
         } catch (_: Throwable) {
         }
 
+        com.quickcoder.quickdesk_android.skills.SkillRegistry.register(messenger, app)
+
         val screenCh = MethodChannel(messenger, CHANNEL_SCREEN)
         screenChannel = screenCh
         val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager

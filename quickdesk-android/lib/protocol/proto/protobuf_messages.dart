@@ -83,11 +83,19 @@ class EventMessage {
 }
 
 /// 解码后的 ControlMessage（internal.proto，仅保留消费的字段）
+/// ExtensionMessage (control.proto: type=1, data=2), e.g. type "qd-skill-bridge" with JSON data.
+class ExtensionMessageMsg {
+  final String type;
+  final String data;
+  const ExtensionMessageMsg({required this.type, required this.data});
+}
+
 class ControlMessage {
   ClipboardEventMsg? clipboardEvent;
   bool? audioControlEnable;
   String? capabilities;
   VideoLayoutMsg? videoLayout;
+  ExtensionMessageMsg? extensionMessage;
 }
 
 // ==================== 消息编码 ====================
@@ -154,6 +162,7 @@ Uint8List encodeControlMessage({
   bool? audioControlEnable,
   String? capabilities,
   VideoLayoutMsg? videoLayout,
+  ExtensionMessageMsg? extensionMessage,
 }) => concatBytes([
   if (clipboardEvent != null)
     lengthDelimitedField(1, encodeClipboardEvent(clipboardEvent)),
@@ -172,6 +181,14 @@ Uint8List encodeControlMessage({
     lengthDelimitedField(6, lengthDelimitedField(1, capabilities)),
   if (videoLayout != null)
     lengthDelimitedField(10, encodeVideoLayout(videoLayout)),
+  if (extensionMessage != null)
+    lengthDelimitedField(
+      9,
+      concatBytes([
+        lengthDelimitedField(1, extensionMessage.type),
+        lengthDelimitedField(2, extensionMessage.data),
+      ]),
+    ),
 ]);
 
 // ==================== 消息解码 ====================
@@ -292,11 +309,34 @@ ControlMessage decodeControlMessage(Uint8List data) {
       case 10:
         result.videoLayout = decodeVideoLayout(reader.readBytes());
         break;
+      case 9:
+        result.extensionMessage = decodeExtensionMessage(reader.readBytes());
+        break;
       default:
         reader.skipField(tag.wireType);
     }
   }
   return result;
+}
+
+ExtensionMessageMsg decodeExtensionMessage(Uint8List data) {
+  final reader = ProtobufReader(data);
+  var type = '';
+  var payload = '';
+  while (reader.hasMore) {
+    final tag = reader.readTag();
+    switch (tag.fieldNumber) {
+      case 1:
+        type = reader.readString();
+        break;
+      case 2:
+        payload = reader.readString();
+        break;
+      default:
+        reader.skipField(tag.wireType);
+    }
+  }
+  return ExtensionMessageMsg(type: type, data: payload);
 }
 
 EventMessage decodeEventMessage(Uint8List data) {
