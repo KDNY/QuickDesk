@@ -10,6 +10,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../host/host_controller.dart';
 import '../host/host_runtime.dart';
 import '../host/input_injector.dart';
+import '../host/skill_bridge.dart';
 import '../l10n/app_strings.dart';
 import '../protocol/host_session.dart';
 
@@ -25,6 +26,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   bool _localBusy = false;
   bool _overlayAllowed = false;
   bool _batteryExempt = false;
+  bool _aiTools = false;
 
   final InputInjector _injector = InputInjector();
   bool _shizukuRunning = false;
@@ -72,10 +74,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     try {
       final overlay = await _runtime.canDrawOverlays();
       final battery = await _runtime.isBatteryExempt();
+      final aiTools = await ChannelSkillDevice.isEnabled();
       if (!mounted) return;
       setState(() {
         _overlayAllowed = overlay;
         _batteryExempt = battery;
+        _aiTools = aiTools;
       });
     } catch (_) {}
   }
@@ -480,6 +484,19 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                 () => _runtime.openOverlaySettings()),
             row(L10n.t('host.allowBattery'), _batteryExempt,
                 () => _runtime.requestBatteryExemption()),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(L10n.t('host.allowAiTools')),
+              subtitle: Text(
+                L10n.t('host.allowAiToolsHint'),
+                style: TextStyle(fontSize: 12, color: scheme.outline),
+              ),
+              value: _aiTools,
+              onChanged: (v) async {
+                await ChannelSkillDevice.setEnabled(v);
+                if (mounted) setState(() => _aiTools = v);
+              },
+            ),
           ],
         ),
       ),

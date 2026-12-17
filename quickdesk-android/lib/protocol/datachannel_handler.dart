@@ -55,11 +55,13 @@ class DataChannelHandler {
   final _clipboardCtrl = StreamController<ClipboardEventMsg>.broadcast();
   final _capabilitiesCtrl = StreamController<String>.broadcast();
   final _videoLayoutCtrl = StreamController<VideoLayoutMsg>.broadcast();
+  final _extensionCtrl = StreamController<ExtensionMessageMsg>.broadcast();
 
   Stream<void> get onControlReady => _controlReadyCtrl.stream;
   Stream<ClipboardEventMsg> get onClipboard => _clipboardCtrl.stream;
   Stream<String> get onCapabilities => _capabilitiesCtrl.stream;
   Stream<VideoLayoutMsg> get onVideoLayout => _videoLayoutCtrl.stream;
+  Stream<ExtensionMessageMsg> get onExtension => _extensionCtrl.stream;
 
   /// 接管一个 DataChannel（本端创建的出站通道，或对端创建的入站通道）
   void handleDataChannel(RTCDataChannel channel) {
@@ -146,6 +148,9 @@ class DataChannelHandler {
     if (message.videoLayout != null) {
       _videoLayoutCtrl.add(message.videoLayout!);
     }
+    if (message.extensionMessage != null) {
+      _extensionCtrl.add(message.extensionMessage!);
+    }
   }
 
   // ==================== 发送 ====================
@@ -202,6 +207,14 @@ class DataChannelHandler {
     return !_disposed && _controlReady && identical(_controlChannel, channel);
   }
 
+  void sendExtension(String type, String data) {
+    _sendControl(
+      encodeControlMessage(
+        extensionMessage: ExtensionMessageMsg(type: type, data: data),
+      ),
+    );
+  }
+
   void sendCapabilities(String capabilities) {
     _sendControl(encodeControlMessage(capabilities: capabilities));
   }
@@ -254,5 +267,6 @@ class DataChannelHandler {
     await _clipboardCtrl.close();
     await _capabilitiesCtrl.close();
     await _videoLayoutCtrl.close();
+    await _extensionCtrl.close();
   }
 }
