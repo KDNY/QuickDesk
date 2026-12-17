@@ -149,14 +149,24 @@ object SkillRegistry {
             guard(app)
             val (node, data) = nodeFrom(a)
             val long = a.optBoolean("long", false)
-            val clicked = !long && data.clickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            val ok = clicked || service().skillTap(
-                ((data.left + data.right) / 2).toFloat(),
-                ((data.top + data.bottom) / 2).toFloat(),
-                long,
+            // Prefer the node's own click (or its nearest clickable parent's): a simulated touch at the
+            // text's centre proved unreliable on DialPOS (Compose) screens.
+            val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+            var target: AccessibilityNodeInfo? = node
+            var hops = 0
+            while (target != null && hops <= 5 && !(if (long) target.isLongClickable else target.isClickable)) {
+                target = target.parent
+                hops++
+            }
+            val how = when {
+                target != null && hops <= 5 && target.performAction(action) -> if (hops == 0) "click" else "click (parent +$hops)"
+                service().skillTap(((data.left + data.right) / 2).toFloat(), ((data.top + data.bottom) / 2).toFloat(), long) -> "touch"
+                else -> throw SkillError("tap did not complete")
+            }
+            McpResult.json(
+                JSONObject().put("ok", true).put("method", how)
+                    .put("bounds", JSONArray(listOf(data.left, data.top, data.right, data.bottom))),
             )
-            if (!ok) throw SkillError("tap did not complete")
-            McpResult.json(JSONObject().put("ok", true).put("bounds", JSONArray(listOf(data.left, data.top, data.right, data.bottom))))
         }
         "tap_xy" -> {
             guard(app)
@@ -257,7 +267,10 @@ object SkillRegistry {
     }
 
     private fun guard(app: Context) {
-        val denied = PaymentGuard.deniedPackage(visiblePackages(service()), denyList(app))
+        val svc = service()
+        // QuickDesk's own screen shows the device's access code: never readable or tappable by the AI.
+        if (app.packageName in visiblePackages(svc)) throw SkillError("refused: QuickDesk's own screen is in front")
+        val denied = PaymentGuard.deniedPackage(visiblePackages(svc), denyList(app))
         if (denied != null) throw SkillError("refused: payment screen in front ($denied)")
     }
 
