@@ -62,6 +62,8 @@ class WebSocketTransport {
     final wsUrl = '$base/v1/realtime/signal';
 
     _ws = await WebSocket.connect(wsUrl);
+    // Detect a dead connection (Wi-Fi loss, half-open TCP) so the host reconnects instead of waiting forever.
+    _ws!.pingInterval = const Duration(seconds: 20);
 
     final authCompleter = Completer<void>();
 

@@ -7,9 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../core/app_settings.dart';
 import '../host/host_controller.dart';
-import '../host/host_credential_store.dart';
+import '../host/host_runtime.dart';
 import '../host/input_injector.dart';
 import '../l10n/app_strings.dart';
 import '../protocol/host_session.dart';
@@ -21,29 +20,64 @@ class HostPage extends StatefulWidget {
   State<HostPage> createState() => _HostPageState();
 }
 
-class _HostPageState extends State<HostPage> {
-  HostController? _controller;
-  HostStatus _status = HostStatus(stage: HostStage.idle);
-  bool _busy = false;
-  int _configuration = 0;
-  Future<void> _configurationWork = Future<void>.value();
-  String? _serverScope;
-  final List<StreamSubscription<HostStatus>> _subs = [];
+class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
+  final HostRuntime _runtime = HostRuntime.instance;
+  bool _localBusy = false;
+  bool _overlayAllowed = false;
+  bool _batteryExempt = false;
 
   final InputInjector _injector = InputInjector();
   bool _shizukuRunning = false;
   bool _shizukuAvailable = false;
 
+  HostController? get _controller => _runtime.controller.value;
+  HostStatus get _status => _runtime.status.value;
+  bool get _busy => _runtime.busy.value || _localBusy;
+
   @override
   void initState() {
     super.initState();
-    AppSettings.changes.addListener(_init);
-    _init();
+    WidgetsBinding.instance.addObserver(this);
+    _runtime.status.addListener(_onRuntimeChanged);
+    _runtime.busy.addListener(_onRuntimeChanged);
+    _runtime.controller.addListener(_onRuntimeChanged);
+    _onRuntimeChanged();
+    _refreshUnattended();
     _injector.setShizukuPermissionResultHandler((granted) async {
       if (granted) await _injector.bindShizuku();
       await _refreshShizuku();
     });
     _refreshShizuku();
+  }
+
+  void _onRuntimeChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final stage = _status.stage;
+    // Keeping the screen on needs a visible Activity; the host also runs without one.
+    if (stage == HostStage.online) {
+      WakelockPlus.enable().catchError((Object _) {});
+    } else if (stage == HostStage.idle || stage == HostStage.error) {
+      WakelockPlus.disable().catchError((Object _) {});
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Coming back from the overlay / battery settings screens.
+    if (state == AppLifecycleState.resumed) _refreshUnattended();
+  }
+
+  Future<void> _refreshUnattended() async {
+    try {
+      final overlay = await _runtime.canDrawOverlays();
+      final battery = await _runtime.isBatteryExempt();
+      if (!mounted) return;
+      setState(() {
+        _overlayAllowed = overlay;
+        _batteryExempt = battery;
+      });
+    } catch (_) {}
   }
 
   Future<void> _refreshShizuku() async {
@@ -69,117 +103,28 @@ class _HostPageState extends State<HostPage> {
     }
   }
 
-  void _init() {
-    final generation = ++_configuration;
-    if (mounted) setState(() => _busy = true);
-    _configurationWork = _configurationWork
-        .catchError((Object _) {})
-        .then((_) async {
-          final settings = await AppSettings.load();
-          if (!mounted || generation != _configuration) {
-            return;
-          }
-          final scope = HostCredentialStore.scopeFor(
-            settings.signalingUrl,
-            settings.apiKeyOrNull,
-          );
-          if (scope == _serverScope && _controller != null) {
-            setState(() => _busy = false);
-            return;
-          }
-          final old = _controller;
-          _controller = null;
-          for (final sub in _subs) {
-            await sub.cancel();
-          }
-          _subs.clear();
-          await old?.stop();
-          old?.dispose();
-          if (!mounted || generation != _configuration) {
-            return;
-          }
-          WakelockPlus.disable();
-          final controller = HostController(
-            signalingUrl: settings.signalingUrl,
-            apiKey: settings.apiKeyOrNull,
-          );
-          _controller = controller;
-          _serverScope = scope;
-          _subs.add(
-            controller.onStatus.listen((status) {
-              if (!mounted || !identical(_controller, controller)) {
-                return;
-              }
-              setState(() => _status = status);
-              if (status.stage == HostStage.online) {
-                WakelockPlus.enable();
-              } else if (status.stage == HostStage.idle ||
-                  status.stage == HostStage.error) {
-                WakelockPlus.disable();
-              }
-            }),
-          );
-          final creds = await controller.loadCredentials();
-          if (!mounted || generation != _configuration) {
-            return;
-          }
-          setState(() {
-            _busy = false;
-            _status = HostStatus(
-              stage: HostStage.idle,
-              deviceId: creds.deviceId,
-              accessCode: creds.accessCode,
-            );
-          });
-        })
-        .catchError((Object _) {
-          if (mounted && generation == _configuration) {
-            setState(() {
-              _busy = false;
-              _status = HostStatus(
-                stage: HostStage.error,
-                message: L10n.t('account.storageFailed'),
-              );
-            });
-          }
-        });
-  }
-
   Future<void> _start() async {
-    if (_controller == null || _busy) {
-      return;
-    }
-    final generation = _configuration;
-    setState(() => _busy = true);
-    await _controller!.start();
-    if (mounted && generation == _configuration) setState(() => _busy = false);
+    if (_controller == null || _busy) return;
+    await _runtime.start();
   }
 
   Future<void> _stop() async {
-    if (_controller == null || _busy) {
-      return;
-    }
-    final generation = _configuration;
-    setState(() => _busy = true);
-    await _controller!.stop();
-    if (mounted && generation == _configuration) setState(() => _busy = false);
+    if (_busy) return;
+    await _runtime.stop();
   }
 
   Future<void> _regenerateCode() async {
-    if (_busy || _online) return;
-    final generation = _configuration;
-    setState(() => _busy = true);
+    if (_busy || _online || _runtime.wantOnline) return;
+    setState(() => _localBusy = true);
     try {
       await _controller?.regenerateAccessCode();
     } catch (_) {
-      if (mounted && generation == _configuration) {
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(L10n.t('host.codeFailed'))));
       }
     } finally {
-      if (mounted && generation == _configuration) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _localBusy = false);
     }
   }
 
@@ -212,6 +157,9 @@ class _HostPageState extends State<HostPage> {
 
   bool get _online => _status.stage == HostStage.online;
 
+  /// Hosting is switched on (online, or reconnecting after a drop).
+  bool get _hostingOn => _online || _runtime.wantOnline;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -224,9 +172,7 @@ class _HostPageState extends State<HostPage> {
           const SizedBox(height: 8),
           _buildStatusCard(scheme),
           const SizedBox(height: 24),
-
           if (_status.deviceId != null) _buildCredentialCard(scheme),
-
           const SizedBox(height: 16),
           _buildBackendCard(scheme),
           const SizedBox(height: 16),
@@ -258,24 +204,21 @@ class _HostPageState extends State<HostPage> {
                       trailing: IconButton(
                         icon: const Icon(Icons.link_off),
                         tooltip: L10n.t('host.disconnectClient'),
-                        onPressed: _busy
-                            ? null
-                            : () => _disconnectClient(client),
+                        onPressed:
+                            _busy ? null : () => _disconnectClient(client),
                       ),
                     ),
                 ],
               ),
             ),
           ),
-
           if (_status.stage == HostStage.needAccessibility) ...[
             const SizedBox(height: 16),
             _buildAccessibilityPrompt(scheme),
           ],
-
           const SizedBox(height: 24),
           FilledButton.icon(
-            onPressed: _busy ? null : (_online ? _stop : _start),
+            onPressed: _busy ? null : (_hostingOn ? _stop : _start),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
@@ -285,10 +228,13 @@ class _HostPageState extends State<HostPage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Icon(_online ? Icons.stop : Icons.play_arrow),
-            label: Text(_online ? L10n.t('host.stop') : L10n.t('host.start')),
+                : Icon(_hostingOn ? Icons.stop : Icons.play_arrow),
+            label: Text(
+              _hostingOn ? L10n.t('host.stop') : L10n.t('host.start'),
+            ),
           ),
-
+          const SizedBox(height: 16),
+          _buildUnattendedCard(scheme),
           if (_status.message != null) ...[
             const SizedBox(height: 12),
             Text(
@@ -301,7 +247,6 @@ class _HostPageState extends State<HostPage> {
               ),
             ),
           ],
-
           const SizedBox(height: 24),
           Text(
             L10n.t('host.hint'),
@@ -315,25 +260,25 @@ class _HostPageState extends State<HostPage> {
   Widget _buildStatusCard(ColorScheme scheme) {
     final (icon, color, text) = switch (_status.stage) {
       HostStage.online when _status.peerCount > 0 => (
-        Icons.cast_connected,
-        scheme.primary,
-        L10n.t('host.controlling', {'n': _status.peerCount}),
-      ),
+          Icons.cast_connected,
+          scheme.primary,
+          L10n.t('host.controlling', {'n': _status.peerCount}),
+        ),
       HostStage.online => (
-        Icons.wifi_tethering,
-        scheme.primary,
-        L10n.t('host.online'),
-      ),
+          Icons.wifi_tethering,
+          scheme.primary,
+          L10n.t('host.online'),
+        ),
       HostStage.error => (
-        Icons.error_outline,
-        scheme.error,
-        L10n.t('host.offline'),
-      ),
+          Icons.error_outline,
+          scheme.error,
+          L10n.t('host.offline'),
+        ),
       HostStage.idle => (
-        Icons.cloud_off,
-        scheme.outline,
-        L10n.t('host.notStarted'),
-      ),
+          Icons.cloud_off,
+          scheme.outline,
+          L10n.t('host.notStarted'),
+        ),
       _ => (Icons.hourglass_top, scheme.tertiary, L10n.t('host.preparing')),
     };
 
@@ -355,7 +300,9 @@ class _HostPageState extends State<HostPage> {
                   const SizedBox(height: 4),
                   Text(
                     text,
-                    style: Theme.of(context).textTheme.titleMedium
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
                         ?.copyWith(color: color),
                   ),
                 ],
@@ -504,6 +451,41 @@ class _HostPageState extends State<HostPage> {
     );
   }
 
+  Widget _buildUnattendedCard(ColorScheme scheme) {
+    Widget row(String label, bool allowed, VoidCallback onTap) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          trailing: allowed
+              ? Text(L10n.t('host.allowed'),
+                  style: TextStyle(color: scheme.outline))
+              : FilledButton.tonal(
+                  onPressed: onTap, child: Text(L10n.t('host.a11yGo'))),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              L10n.t('host.unattendedTitle'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              L10n.t('host.unattendedHint'),
+              style: TextStyle(fontSize: 12, color: scheme.outline),
+            ),
+            row(L10n.t('host.allowOverlay'), _overlayAllowed,
+                () => _runtime.openOverlaySettings()),
+            row(L10n.t('host.allowBattery'), _batteryExempt,
+                () => _runtime.requestBatteryExemption()),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccessibilityPrompt(ColorScheme scheme) {
     return Card(
       color: scheme.errorContainer,
@@ -545,12 +527,10 @@ class _HostPageState extends State<HostPage> {
 
   @override
   void dispose() {
-    ++_configuration;
-    AppSettings.changes.removeListener(_init);
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _controller?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _runtime.status.removeListener(_onRuntimeChanged);
+    _runtime.busy.removeListener(_onRuntimeChanged);
+    _runtime.controller.removeListener(_onRuntimeChanged);
     WakelockPlus.disable();
     super.dispose();
   }

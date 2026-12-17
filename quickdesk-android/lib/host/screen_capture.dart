@@ -45,6 +45,16 @@ class ScreenCapture {
 
   MediaStream? get stream => _stream;
 
+  /// Screen pixel size without capturing (the host goes online before anyone allowed screen sharing).
+  Future<(int, int)> screenSize() async {
+    try {
+      final size =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('getScreenSize');
+      if (size != null) return (_asInt(size['width']), _asInt(size['height']));
+    } catch (_) {}
+    return (0, 0);
+  }
+
   /// 启动采集：请求 MediaProjection 授权 → 启动并确认前台服务 → 创建屏幕流。
   /// 失败（用户拒绝授权等）时抛异常，并回滚前台服务。
   Future<ScreenCaptureResult> start() async {
