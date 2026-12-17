@@ -232,6 +232,17 @@ object HostChannels {
                     result.success(true)
                 }
                 "canDrawOverlays" -> result.success(Settings.canDrawOverlays(app))
+                // True when `appops set <pkg> PROJECT_MEDIA allow` was run over ADB: Android then grants
+                // screen capture without the "Share your screen" prompt.
+                "isSharePromptSkipped" -> result.success(
+                    try {
+                        val ops = app.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+                        ops.unsafeCheckOpNoThrow("android:project_media", android.os.Process.myUid(), app.packageName) ==
+                            android.app.AppOpsManager.MODE_ALLOWED
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
                 "openOverlaySettings" -> {
                     app.startActivity(
                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${app.packageName}"))
