@@ -27,6 +27,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   bool _overlayAllowed = false;
   bool _batteryExempt = false;
   bool _aiTools = false;
+  bool _promptSkipped = false;
 
   final InputInjector _injector = InputInjector();
   bool _shizukuRunning = false;
@@ -75,8 +76,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
       final overlay = await _runtime.canDrawOverlays();
       final battery = await _runtime.isBatteryExempt();
       final aiTools = await ChannelSkillDevice.isEnabled();
+      final promptSkipped = await _runtime.isSharePromptSkipped();
       if (!mounted) return;
       setState(() {
+        _promptSkipped = promptSkipped;
         _overlayAllowed = overlay;
         _batteryExempt = battery;
         _aiTools = aiTools;
@@ -484,6 +487,20 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                 () => _runtime.openOverlaySettings()),
             row(L10n.t('host.allowBattery'), _batteryExempt,
                 () => _runtime.requestBatteryExemption()),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(L10n.t('host.skipSharePrompt')),
+              subtitle: _promptSkipped
+                  ? null
+                  : SelectableText(
+                      L10n.t('host.skipSharePromptHint'),
+                      style: TextStyle(fontSize: 12, color: scheme.outline),
+                    ),
+              trailing: Text(
+                L10n.t(_promptSkipped ? 'host.allowed' : 'host.skipSharePromptUsb'),
+                style: TextStyle(color: scheme.outline),
+              ),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(L10n.t('host.allowAiTools')),

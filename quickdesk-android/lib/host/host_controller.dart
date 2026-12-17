@@ -302,20 +302,21 @@ class HostController {
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
     }
-    await _serviceChannel.invokeMethod<bool>('consentDone');
-    _check(generation);
-    final result = await _capture.start();
-    if (_disposed || generation != _generation) {
-      await _capture.stop();
-      throw const _HostCancelled();
+    try {
+      await _serviceChannel.invokeMethod<bool>('consentDone');
+      _check(generation);
+      final result = await _capture.start();
+      if (_disposed || generation != _generation) {
+        await _capture.stop();
+        throw const _HostCancelled();
+      }
+      _session?.updateScreenSize(result.width, result.height);
+      _emit(_stage, message: L10n.t('host.msgOnline'));
+      return result.stream;
+    } finally {
+      // Give the POS screen back to the staff, also when sharing was declined; capture keeps running.
+      if (broughtUp) await _serviceChannel.invokeMethod<bool>('moveToBack');
     }
-    _session?.updateScreenSize(result.width, result.height);
-    _emit(_stage, message: L10n.t('host.msgOnline'));
-    if (broughtUp) {
-      // Give the POS screen back to the staff; capture keeps running.
-      await _serviceChannel.invokeMethod<bool>('moveToBack');
-    }
-    return result.stream;
   }
 
   Future<bool> _hasActivity() async =>

@@ -150,6 +150,9 @@ class HostRuntime {
   /// Unattended-mode helpers for the host screen.
   Future<bool> canDrawOverlays() async =>
       await _service.invokeMethod<bool>('canDrawOverlays') ?? false;
+
+  Future<bool> isSharePromptSkipped() async =>
+      await _service.invokeMethod<bool>('isSharePromptSkipped') ?? false;
   Future<void> openOverlaySettings() =>
       _service.invokeMethod('openOverlaySettings');
   Future<bool> isBatteryExempt() async =>
