@@ -52,14 +52,29 @@ func (h *AdminDevicesHandler) List(c *gin.Context) {
 	if !allowedSorts[p.Sort] {
 		p.Sort = "id"
 	}
-	devs, total, err := h.devices.ListAdmin(c.Request.Context(), service.DeviceAdminListParams{
+	params := service.DeviceAdminListParams{
 		AfterID: cur.OffsetID,
 		Limit:   p.Limit + 1,
 		Sort:    p.Sort,
 		Order:   p.Order,
 		Search:  p.Search,
 		OS:      c.Query("os"),
-	})
+	}
+	if want := c.Query("online"); want == "true" || want == "false" {
+		all, err := h.devices.AllDeviceIDs(c.Request.Context())
+		if err != nil {
+			ProblemInternal(c, err.Error())
+			return
+		}
+		wantOnline := want == "true"
+		params.Online = &wantOnline
+		for id, online := range h.presence.BulkOnline(c.Request.Context(), all) {
+			if online {
+				params.OnlineIDs = append(params.OnlineIDs, id)
+			}
+		}
+	}
+	devs, total, err := h.devices.ListAdmin(c.Request.Context(), params)
 	if err != nil {
 		ProblemInternal(c, err.Error())
 		return

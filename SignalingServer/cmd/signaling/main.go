@@ -236,13 +236,17 @@ func main() {
 	// Health + public surface.
 	router.GET("/health", publicHandler.Health)
 
-	// Every v1 endpoint — including public read-only ones — sits behind
+	// Site name and logos for the admin pages. Outside the API-key group: a
+	// browser page has no key to send.
+	router.GET("/v1/settings/public", publicHandler.PublicSettings)
+
+	// Every other v1 endpoint — including public read-only ones — sits behind
 	// APIKeyAuth.Required() (§2.1 "所有调用官方服务器的接口带 header").
 	// When QUICKDESK_API_KEY isn't configured server-side, apikey.go's
 	// Enabled() returns false and the middleware becomes a no-op, so a
 	// self-hosted deployment without the gate still works.
 	//
-	// The only routes outside this group are /health (unauthenticated by
+	// The other routes outside this group are /health (unauthenticated by
 	// design for k8s readiness probes) and the two /v1/realtime/* WS
 	// upgrades — browsers can't attach custom headers to a WebSocket
 	// handshake, so those authenticate via first-frame auth instead
@@ -251,7 +255,6 @@ func main() {
 	v1.Use(apiKeyAuth.Required())
 	{
 		v1.GET("/preset", publicHandler.Preset)
-		v1.GET("/settings/public", publicHandler.PublicSettings)
 		v1.GET("/features", publicHandler.Features)
 		v1.POST("/verification-codes", publicHandler.SendVerificationCode)
 

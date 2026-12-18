@@ -22,6 +22,7 @@
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <el-select v-model="filters.os" :placeholder="t('devices.filterOS')" clearable style="width: 140px" @change="handleFilter">
+          <el-option label="Android" value="Android" />
           <el-option label="Windows" value="Windows" />
           <el-option label="macOS" value="macOS" />
           <el-option label="Linux" value="Linux" />
