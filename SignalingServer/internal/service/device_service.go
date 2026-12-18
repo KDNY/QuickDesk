@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // DeviceService owns the device lifecycle under the v1 API:
@@ -190,7 +191,101 @@ func (s *DeviceService) UpdateStationInfo(ctx context.Context, deviceID, restaur
 	return s.repo.GetByDeviceID(ctx, deviceID)
 }
 
-// cleanStationName makes a reported name safe for a one-line list: control
+// Registrations returns the account's own records (remark, edited names) for
+// the given devices, keyed by device_id. Missing devices are simply absent.
+func (s *DeviceService) Registrations(ctx context.Context, userID uint, deviceIDs ...string) map[string]models.UserDevice {
+	return registrations(s.repo.DB(ctx), userID, deviceIDs)
+}
+
+func registrations(db *gorm.DB, userID uint, deviceIDs []string) map[string]models.UserDevice {
+	out := make(map[string]models.UserDevice, len(deviceIDs))
+	if len(deviceIDs) == 0 {
+		return out
+	}
+	var rows []models.UserDevice
+	if err := db.Where("user_id = ? AND device_id IN ?", userID, deviceIDs).Find(&rows).Error; err != nil {
+		log.Printf("[Device] registrations lookup failed user=%d: %v", userID, err)
+	}
+	for _, r := range rows {
+		out[r.DeviceID] = r
+	}
+	return out
+}
+
+// DisplayNames is what an account sees: the names it typed, and where it typed
+// none, the names the device reports.
+func DisplayNames(d *models.Device, own models.UserDevice) (restaurant, station string) {
+	restaurant, station = own.RestaurantName, own.StationName
+	if restaurant == "" {
+		restaurant = d.RestaurantName
+	}
+	if station == "" {
+		station = d.StationName
+	}
+	return restaurant, station
+}
+
+// RenameInput carries the names to change; nil leaves a name as it is and an
+// empty one goes back to the name the device reports.
+type RenameInput struct {
+	RestaurantName *string
+	StationName    *string
+}
+
+// Rename stores the account's own names for a device it has registered, or one
+// that is in its favorites. It returns the names the account now sees and
+// whether the device is registered to the account.
+func (s *DeviceService) Rename(ctx context.Context, deviceID string, userID uint, in RenameInput) (restaurant, station string, registered bool, err error) {
+	err = s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
+		var d models.Device
+		if err := tx.Where("device_id = ?", deviceID).First(&d).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		registered = d.UserID != nil && *d.UserID == userID
+		if !registered {
+			var favorites int64
+			if err := tx.Model(&models.UserFavorite{}).
+				Where("user_id = ? AND device_id = ?", userID, deviceID).Count(&favorites).Error; err != nil {
+				return err
+			}
+			if favorites == 0 {
+				return ErrDeviceNotOwned
+			}
+			d = models.Device{} // never show someone else's device names
+		}
+
+		own := registrations(tx, userID, []string{deviceID})[deviceID]
+		apply := func(stored *string, name *string, reported string) {
+			if name == nil {
+				return
+			}
+			*stored = cleanStationName(*name)
+			if *stored == reported {
+				*stored = "" // same as the device says: keep following the device
+			}
+		}
+		apply(&own.RestaurantName, in.RestaurantName, d.RestaurantName)
+		apply(&own.StationName, in.StationName, d.StationName)
+
+		// A map, not the struct: GORM would replace status=false by its default.
+		now := time.Now().UTC()
+		if err := tx.Model(&models.UserDevice{}).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "user_id"}, {Name: "device_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"restaurant_name", "station_name", "updated_at"}),
+		}).Create(map[string]interface{}{
+			"user_id": userID, "device_id": deviceID, "status": registered,
+			"restaurant_name": own.RestaurantName, "station_name": own.StationName,
+			"first_bound_at": now, "created_at": now, "updated_at": now,
+		}).Error; err != nil {
+			return err
+		}
+		restaurant, station = DisplayNames(&d, own)
+		return nil
+	})
+	return restaurant, station, registered, err
+}
+
+// cleanStationName makes a name safe for a one-line list: control
 // characters and repeated spaces collapse to one space, length is capped.
 func cleanStationName(name string) string {
 	name = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(name, ""), func(r rune) bool {
@@ -339,9 +434,12 @@ func (s *DeviceService) upsertUserDevice(tx *gorm.DB, userID uint, deviceID stri
 }
 
 // UnbindFromUser implements DELETE /v1/me/devices/:id: clears user_id +
-// logged_in on the device and flips the user_device row to inactive.
-func (s *DeviceService) UnbindFromUser(ctx context.Context, deviceID string, userID uint) error {
-	return s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
+// logged_in on the device, flips the user_device row to inactive (dropping the
+// names the account typed) and removes the account's favorite for it. The
+// connection history stays. Nothing brings the device back by itself: binding
+// again needs its access code (CheckBindProof).
+func (s *DeviceService) UnbindFromUser(ctx context.Context, deviceID string, userID uint) (favoriteRemoved bool, err error) {
+	err = s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
 		var d models.Device
 		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
 			return err
@@ -354,10 +452,16 @@ func (s *DeviceService) UnbindFromUser(ctx context.Context, deviceID string, use
 		if err := tx.Save(&d).Error; err != nil {
 			return err
 		}
+		fav := tx.Where("user_id = ? AND device_id = ?", userID, deviceID).Delete(&models.UserFavorite{})
+		if fav.Error != nil {
+			return fav.Error
+		}
+		favoriteRemoved = fav.RowsAffected > 0
 		return tx.Model(&models.UserDevice{}).
 			Where("user_id = ? AND device_id = ?", userID, deviceID).
-			Update("status", false).Error
+			Updates(map[string]interface{}{"status": false, "restaurant_name": "", "station_name": ""}).Error
 	})
+	return favoriteRemoved, err
 }
 
 // ClearSession implements DELETE /v1/me/devices/:id/session 鈥?flips

@@ -318,8 +318,8 @@ The unified envelope is `{items: [DeviceItem], next_cursor}`. Every
 {
   "device_id":   "176017615",
   "device_name": "Barry-PC",
-  "restaurant_name": "PURE Thai Cookhouse", // reported by the device; "" if never
-  "station_name":    "Main POS",            // reported by the device; "" if never
+  "restaurant_name": "PURE Thai Cookhouse", // typed by the account, else reported by the device; "" if neither
+  "station_name":    "Main POS",            // typed by the account, else reported by the device; "" if neither
   "remark":      "office desktop",
   "online":      true,    // derived: hb && wsconn — never persisted
   "logged_in":   true,    // derived: logged_in_intent && online
@@ -336,8 +336,8 @@ The unified envelope is `{items: [DeviceItem], next_cursor}`. Every
 | `GET` | `/v1/me/devices?cursor=&limit=` | — | Cursor-paginated list. |
 | `POST` | `/v1/me/devices` | `{device_id, access_code?}` | Bind / take-over. `access_code` (the device's current code) is required unless `me` already owns the device. Idempotent — re-binding a device already owned by `me` is a 200 no-op. Take-over publishes `device.ownership.lost` to the previous owner. |
 | `GET` | `/v1/me/devices/:device_id` | — | One-shot device detail. |
-| `PATCH` | `/v1/me/devices/:device_id` | `{remark?, device_name?}` | Partial update. |
-| `DELETE` | `/v1/me/devices/:device_id` | — | Unbind (clears `user_id` and `logged_in_intent`). |
+| `PATCH` | `/v1/me/devices/:device_id` | `{remark?, device_name?}` or `{restaurant_name?, station_name?}` | Partial update. The two names belong to the account: a heartbeat never overwrites them and `""` goes back to what the device reports. They also work for a device that is only in the account's favorites. Returns the names now shown; publishes `device.info.changed` (registered) or `favorite.updated` (favorite only). |
+| `DELETE` | `/v1/me/devices/:device_id` | — | Unbind (clears `user_id` and `logged_in_intent`), forget the account's own names and remove its favorite for the device (`favorite.removed`). Connection history stays. Binding again needs the access code. |
 | `DELETE` | `/v1/me/devices/:device_id/session` | — | Marks `logged_in_intent = false` without unbinding. Used by the Qt logout flow. |
 
 ### 5.4 Connections (history)
@@ -826,7 +826,7 @@ include access-code plaintext, `device_secret`, or `refresh_token`.
 | `type` | When | Payload sketch |
 |---|---|---|
 | `device.online.changed` | hb-TTL expiry or wsconn DEL → `online` flips | `{device_id, online, logged_in}`, plus `last_seen_at` when going offline |
-| `device.info.changed` | heartbeat reported a new restaurant / station name | `{device_id, restaurant_name, station_name}` |
+| `device.info.changed` | heartbeat reported a new restaurant / station name, or the owner edited one | `{device_id, restaurant_name, station_name}` |
 | `device.session.updated` | `logged_in_intent` flipped (bind / clear-session) | `{device_id, online, logged_in}` |
 | `device.access_code.changed` | host reported a new code | `{device_id, changed: true}` (no plaintext) |
 | `device.bound` / `device.added` | new device for this user | `{device_id}` (clients fetch detail once if not present) |

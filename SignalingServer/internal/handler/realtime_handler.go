@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
 	"quickdesk/signaling/internal/service"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
-	"gorm.io/gorm"
 )
 
 // RealtimeHandler owns the two WebSocket endpoints:
@@ -42,7 +40,6 @@ type RealtimeHandler struct {
 	tokens    *service.TokenService
 	bus       *service.EventBus
 	presence  *service.PresenceService
-	db        *gorm.DB
 	devices   *service.DeviceService
 	favorites *service.FavoriteService
 	metrics   *service.MetricsService
@@ -63,7 +60,6 @@ func NewRealtimeHandler(
 	tokens *service.TokenService,
 	bus *service.EventBus,
 	presence *service.PresenceService,
-	db *gorm.DB,
 	devices *service.DeviceService,
 	favorites *service.FavoriteService,
 	metrics *service.MetricsService,
@@ -73,7 +69,6 @@ func NewRealtimeHandler(
 		tokens:    tokens,
 		bus:       bus,
 		presence:  presence,
-		db:        db,
 		devices:   devices,
 		favorites: favorites,
 		metrics:   metrics,
@@ -499,14 +494,7 @@ func (h *RealtimeHandler) buildSnapshot(ctx context.Context, userID uint) (map[s
 		deviceIDs = append(deviceIDs, d.DeviceID)
 	}
 	presenceStates := h.presence.BulkState(ctx, deviceIDs)
-	remarks := map[string]string{}
-	var uds []models.UserDevice
-	h.db.WithContext(ctx).
-		Where("user_id = ? AND device_id IN ?", userID, deviceIDs).
-		Find(&uds)
-	for _, u := range uds {
-		remarks[u.DeviceID] = u.Remark
-	}
+	own := h.devices.Registrations(ctx, userID, deviceIDs...)
 	deviceItems := make([]map[string]interface{}, 0, len(devices))
 	onlineCount := 0
 	loggedInCount := 0
@@ -523,12 +511,13 @@ func (h *RealtimeHandler) buildSnapshot(ctx context.Context, userID uint) (map[s
 		}
 		diagParts = append(diagParts, fmt.Sprintf("%s{hb=%t ws=%d online=%t intent=%t logged_in=%t}",
 			d.DeviceID, state.Heartbeat, state.WSCount, state.Online, d.LoggedIn, loggedIn))
+		restaurant, station := service.DisplayNames(d, own[d.DeviceID])
 		deviceItems = append(deviceItems, map[string]interface{}{
 			"device_id":       d.DeviceID,
 			"device_name":     d.DeviceName,
-			"restaurant_name": d.RestaurantName,
-			"station_name":    d.StationName,
-			"remark":          remarks[d.DeviceID],
+			"restaurant_name": restaurant,
+			"station_name":    station,
+			"remark":          own[d.DeviceID].Remark,
 			"online":          state.Online,
 			"logged_in":       loggedIn,
 			"access_code":     d.AccessCode,
@@ -546,6 +535,8 @@ func (h *RealtimeHandler) buildSnapshot(ctx context.Context, userID uint) (map[s
 			"device_id":       f.DeviceID,
 			"device_name":     f.DeviceName,
 			"access_password": f.AccessPassword,
+			"restaurant_name": f.RestaurantName,
+			"station_name":    f.StationName,
 		})
 	}
 	return map[string]interface{}{

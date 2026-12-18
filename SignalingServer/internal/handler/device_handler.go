@@ -19,7 +19,7 @@ import (
 //	GET    /v1/me/devices
 //	POST   /v1/me/devices                    (bind/takeover)
 //	GET    /v1/me/devices/:device_id
-//	PATCH  /v1/me/devices/:device_id         (remark / device_name)
+//	PATCH  /v1/me/devices/:device_id         (remark / device_name / names)
 //	DELETE /v1/me/devices/:device_id         (unbind)
 //	DELETE /v1/me/devices/:device_id/session (clear logged_in)
 //	GET    /v1/me/connections
@@ -39,7 +39,6 @@ type DeviceHandler struct {
 	presence    *service.PresenceService
 	bus         *service.EventBus
 	rateLimit   *service.RateLimitService // bind proof shares the access-code failure limits
-	db          *gorm.DB                  // for UserDevice remark lookups alongside devices
 }
 
 func NewDeviceHandler(
@@ -49,7 +48,6 @@ func NewDeviceHandler(
 	presence *service.PresenceService,
 	bus *service.EventBus,
 	rateLimit *service.RateLimitService,
-	db *gorm.DB,
 ) *DeviceHandler {
 	return &DeviceHandler{
 		devices:     devices,
@@ -58,7 +56,6 @@ func NewDeviceHandler(
 		presence:    presence,
 		bus:         bus,
 		rateLimit:   rateLimit,
-		db:          db,
 	}
 }
 
@@ -84,13 +81,14 @@ type deviceItem struct {
 	LastSeenAt     string `json:"last_seen_at,omitempty"`
 }
 
-func (h *DeviceHandler) toDeviceItem(d *models.Device, remark string, online bool) deviceItem {
+func (h *DeviceHandler) toDeviceItem(d *models.Device, own models.UserDevice, online bool) deviceItem {
+	restaurant, station := service.DisplayNames(d, own)
 	return deviceItem{
 		DeviceID:       d.DeviceID,
 		DeviceName:     d.DeviceName,
-		RestaurantName: d.RestaurantName,
-		StationName:    d.StationName,
-		Remark:         remark,
+		RestaurantName: restaurant,
+		StationName:    station,
+		Remark:         own.Remark,
 		Online:         online,
 		LoggedIn:       d.LoggedIn && online,
 		AccessCode:     d.AccessCode,
@@ -116,32 +114,17 @@ func (h *DeviceHandler) ListMine(c *gin.Context) {
 		return
 	}
 
-	// Fetch each device's per-user remark in one query.
-	remarks := map[string]string{}
-	if len(devs) > 0 {
-		ids := make([]string, 0, len(devs))
-		for _, d := range devs {
-			ids = append(ids, d.DeviceID)
-		}
-		var uds []models.UserDevice
-		h.db.WithContext(c.Request.Context()).
-			Where("user_id = ? AND device_id IN ?", uid, ids).
-			Find(&uds)
-		for _, u := range uds {
-			remarks[u.DeviceID] = u.Remark
-		}
-	}
-
-	// Bulk presence lookup.
+	// The account's own records and the presence, one query each.
 	ids := make([]string, 0, len(devs))
 	for _, d := range devs {
 		ids = append(ids, d.DeviceID)
 	}
+	own := h.devices.Registrations(c.Request.Context(), uid, ids...)
 	onlineMap := h.presence.BulkOnline(c.Request.Context(), ids)
 
 	items := make([]deviceItem, 0, len(devs))
 	for i := range devs {
-		items = append(items, h.toDeviceItem(&devs[i], remarks[devs[i].DeviceID], onlineMap[devs[i].DeviceID]))
+		items = append(items, h.toDeviceItem(&devs[i], own[devs[i].DeviceID], onlineMap[devs[i].DeviceID]))
 	}
 
 	c.JSON(http.StatusOK, gin.H{"items": items})
@@ -166,13 +149,9 @@ func (h *DeviceHandler) GetOne(c *gin.Context) {
 		return
 	}
 
-	var ud models.UserDevice
-	h.db.WithContext(c.Request.Context()).
-		Where("user_id = ? AND device_id = ?", uid, deviceID).
-		First(&ud)
-
+	own := h.devices.Registrations(c.Request.Context(), uid, deviceID)[deviceID]
 	online := h.presence.IsOnline(c.Request.Context(), deviceID)
-	c.JSON(http.StatusOK, h.toDeviceItem(d, ud.Remark, online))
+	c.JSON(http.StatusOK, h.toDeviceItem(d, own, online))
 }
 
 // -----------------------------------------------------------------------
@@ -224,11 +203,8 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 	}
 
 	online := h.presence.IsOnline(c.Request.Context(), req.DeviceID)
-	var ud models.UserDevice
-	h.db.WithContext(c.Request.Context()).
-		Where("user_id = ? AND device_id = ?", uid, req.DeviceID).
-		First(&ud)
-	item := h.toDeviceItem(result.Device, ud.Remark, online)
+	own := h.devices.Registrations(c.Request.Context(), uid, req.DeviceID)[req.DeviceID]
+	item := h.toDeviceItem(result.Device, own, online)
 	deviceEventData := map[string]interface{}{
 		"device_id":       item.DeviceID,
 		"device_name":     item.DeviceName,
@@ -303,9 +279,18 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 func (h *DeviceHandler) Unbind(c *gin.Context) {
 	uid := middleware.MustUserID(c)
 	deviceID := c.Param("device_id")
-	if err := h.devices.UnbindFromUser(c.Request.Context(), deviceID, uid); err != nil {
+	favoriteRemoved, err := h.devices.UnbindFromUser(c.Request.Context(), deviceID, uid)
+	if err != nil {
 		h.writeDeviceErr(c, err)
 		return
+	}
+	if favoriteRemoved {
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type:     service.EventFavoriteRemoved,
+			UserID:   uid,
+			DeviceID: deviceID,
+			Data:     map[string]interface{}{"device_id": deviceID},
+		})
 	}
 	h.bus.Publish(c.Request.Context(), service.Event{
 		Type:     service.EventDeviceUnbound,
@@ -353,6 +338,10 @@ func (h *DeviceHandler) ClearSession(c *gin.Context) {
 type patchDeviceReq struct {
 	DeviceName *string `json:"device_name"`
 	Remark     *string `json:"remark"`
+	// The account's own names; '' goes back to what the device reports. These
+	// two also work for a favorite that is not registered to the account.
+	RestaurantName *string `json:"restaurant_name"`
+	StationName    *string `json:"station_name"`
 }
 
 func (h *DeviceHandler) Patch(c *gin.Context) {
@@ -363,8 +352,13 @@ func (h *DeviceHandler) Patch(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	if req.DeviceName == nil && req.Remark == nil {
+	rename := req.RestaurantName != nil || req.StationName != nil
+	if req.DeviceName == nil && req.Remark == nil && !rename {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, "no patchable fields supplied")
+		return
+	}
+	if rename {
+		h.rename(c, uid, deviceID, req)
 		return
 	}
 	if err := h.devices.PatchMeta(c.Request.Context(), deviceID, uid, service.PatchMetaInput{
@@ -397,6 +391,33 @@ func (h *DeviceHandler) Patch(c *gin.Context) {
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// rename stores the account's own names and tells its other screens.
+func (h *DeviceHandler) rename(c *gin.Context, uid uint, deviceID string, req patchDeviceReq) {
+	if req.DeviceName != nil || req.Remark != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, "send the names separately from remark / device_name")
+		return
+	}
+	restaurant, station, registered, err := h.devices.Rename(c.Request.Context(), deviceID, uid, service.RenameInput{
+		RestaurantName: req.RestaurantName,
+		StationName:    req.StationName,
+	})
+	if err != nil {
+		h.writeDeviceErr(c, err)
+		return
+	}
+	names := map[string]interface{}{
+		"device_id":       deviceID,
+		"restaurant_name": restaurant,
+		"station_name":    station,
+	}
+	eventType := service.EventDeviceInfoChanged
+	if !registered {
+		eventType = service.EventFavoriteUpdated
+	}
+	h.bus.Publish(c.Request.Context(), service.Event{Type: eventType, UserID: uid, DeviceID: deviceID, Data: names})
+	c.JSON(http.StatusOK, names)
 }
 
 // writeDeviceErr maps DeviceService sentinel errors to RFC7807.
