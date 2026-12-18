@@ -153,6 +153,12 @@ begin
     Exec(ExpandConstant('{app}\quickdesk_host.exe'), '--uninstall-service', '',
          SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
+  // Close a running app and its helpers. Restart Manager can't: the service worker
+  // runs as SYSTEM, so it refuses and the copy then fails on files in use.
+  Exec('taskkill.exe', '/F /T /IM QuickDesk.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /T /IM quickdesk_host.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1000);
+
   // Remove old virtual display driver so the new version can be installed cleanly.
   if FileExists(ExpandConstant('{app}\drivers\vdd\nefconw.exe')) then
     Exec(ExpandConstant('{app}\drivers\vdd\nefconw.exe'),
