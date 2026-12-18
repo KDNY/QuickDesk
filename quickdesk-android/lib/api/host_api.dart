@@ -57,6 +57,8 @@ class HostApi extends SignalingHttpBase {
     String os = 'Android',
     String osVersion = '',
     String appVersion = '',
+    String restaurantName = '',
+    String stationName = '',
   }) async {
     final json = await requestJson(
       'POST',
@@ -66,6 +68,8 @@ class HostApi extends SignalingHttpBase {
         'os': os,
         'os_version': osVersion,
         'app_version': appVersion,
+        if (restaurantName.isNotEmpty) 'restaurant_name': restaurantName,
+        if (stationName.isNotEmpty) 'station_name': stationName,
       },
     );
     return (json['turn_config_version'] as num?)?.toInt() ?? 0;

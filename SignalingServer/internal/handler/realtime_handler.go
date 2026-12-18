@@ -523,21 +523,19 @@ func (h *RealtimeHandler) buildSnapshot(ctx context.Context, userID uint) (map[s
 		}
 		diagParts = append(diagParts, fmt.Sprintf("%s{hb=%t ws=%d online=%t intent=%t logged_in=%t}",
 			d.DeviceID, state.Heartbeat, state.WSCount, state.Online, d.LoggedIn, loggedIn))
-		lastSeen := ""
-		if !d.LastSeenAt.IsZero() {
-			lastSeen = d.LastSeenAt.UTC().Format("2006-01-02T15:04:05Z")
-		}
 		deviceItems = append(deviceItems, map[string]interface{}{
-			"device_id":    d.DeviceID,
-			"device_name":  d.DeviceName,
-			"remark":       remarks[d.DeviceID],
-			"online":       state.Online,
-			"logged_in":    loggedIn,
-			"access_code":  d.AccessCode,
-			"os":           d.OS,
-			"os_version":   d.OSVersion,
-			"app_version":  d.AppVersion,
-			"last_seen_at": lastSeen,
+			"device_id":       d.DeviceID,
+			"device_name":     d.DeviceName,
+			"restaurant_name": d.RestaurantName,
+			"station_name":    d.StationName,
+			"remark":          remarks[d.DeviceID],
+			"online":          state.Online,
+			"logged_in":       loggedIn,
+			"access_code":     d.AccessCode,
+			"os":              d.OS,
+			"os_version":      d.OSVersion,
+			"app_version":     d.AppVersion,
+			"last_seen_at":    service.FormatLastSeen(d.LastSeenAt),
 		})
 	}
 	log.Printf("[presence/snapshot] user=%d devices=%d online=%d logged_in=%d presence=%s",
@@ -805,9 +803,10 @@ func (h *RealtimeHandler) unregisterSignalConn(sc *signalConn) {
 					UserID:   *d.UserID,
 					DeviceID: sc.deviceID,
 					Data: map[string]interface{}{
-						"device_id": sc.deviceID,
-						"online":    false,
-						"logged_in": false,
+						"device_id":    sc.deviceID,
+						"online":       false,
+						"logged_in":    false,
+						"last_seen_at": service.FormatLastSeen(d.LastSeenAt),
 					},
 				})
 			}

@@ -53,6 +53,7 @@ func (w *PresenceWatcher) Start(ctx context.Context) {
 		return
 	}
 	go w.runForever(ctx)
+	go w.runOfflineScanner(ctx)
 }
 
 const (
@@ -157,6 +158,14 @@ func (w *PresenceWatcher) runOfflineScanner(ctx context.Context) {
 	}
 }
 
+// FormatLastSeen is the wire form of last_seen_at ("" when never seen).
+func FormatLastSeen(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05Z")
+}
+
 func (w *PresenceWatcher) publishOfflineIfRemembered(ctx context.Context, deviceID string) {
 	if !w.presence.ForgetOnlineCandidate(ctx, deviceID) {
 		return
@@ -180,9 +189,10 @@ func (w *PresenceWatcher) publishOfflineIfRemembered(ctx context.Context, device
 		UserID:   *d.UserID,
 		DeviceID: deviceID,
 		Data: map[string]interface{}{
-			"device_id": deviceID,
-			"online":    false,
-			"logged_in": false, // derived: intent AND online → false since online=false
+			"device_id":    deviceID,
+			"online":       false,
+			"logged_in":    false, // derived: intent AND online → false since online=false
+			"last_seen_at": FormatLastSeen(d.LastSeenAt),
 		},
 	})
 }

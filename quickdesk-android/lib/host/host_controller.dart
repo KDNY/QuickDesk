@@ -20,6 +20,7 @@ import 'host_credential_store.dart';
 import 'input_injector.dart';
 import 'screen_capture.dart';
 import 'skill_bridge.dart';
+import 'station_info.dart';
 
 enum HostStage {
   idle,
@@ -75,6 +76,7 @@ class HostController {
 
   HostCredentials? _creds;
   HostSession? _session;
+  final StationInfoStore _stationInfo;
   Timer? _heartbeatTimer;
   final List<StreamSubscription> _subs = [];
   Future<MediaStream>? _captureWork;
@@ -93,7 +95,9 @@ class HostController {
     HostApi? api,
     ScreenCapture? capture,
     InputInjector? injector,
-  })  : _providedStore = credentialStore,
+    StationInfoStore? stationInfo,
+  })  : _stationInfo = stationInfo ?? StationInfoStore(),
+        _providedStore = credentialStore,
         _providedApi = api,
         _capture = capture ?? ScreenCapture(),
         _injector = injector ?? InputInjector();
@@ -369,19 +373,32 @@ class HostController {
 
   void _startHeartbeat() {
     _heartbeatTimer?.cancel();
-    _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      if (_creds == null || !_creds!.isProvisioned) {
-        return;
-      }
-      try {
-        await _api.heartbeat(
-          deviceId: _creds!.deviceId!,
-          deviceSecret: _creds!.deviceSecret!,
-        );
-      } catch (_) {
-        // 单次心跳失败忽略；连接状态由信令 WS 反映
-      }
-    });
+    _heartbeatTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => sendHeartbeat(),
+    );
+    // The server shows the device online only after a heartbeat: don't wait 30 s for the first.
+    unawaited(sendHeartbeat());
+  }
+
+  /// One heartbeat with the restaurant and station name. Also sent right after staff edit the names.
+  Future<void> sendHeartbeat() async {
+    final creds = _creds;
+    if (_heartbeatTimer == null || creds == null || !creds.isProvisioned) {
+      return;
+    }
+    try {
+      final info = await _stationInfo.load();
+      if (_heartbeatTimer == null) return; // hosting stopped meanwhile
+      await _api.heartbeat(
+        deviceId: creds.deviceId!,
+        deviceSecret: creds.deviceSecret!,
+        restaurantName: info.restaurant,
+        stationName: info.station,
+      );
+    } catch (_) {
+      // 单次心跳失败忽略；连接状态由信令 WS 反映
+    }
   }
 
   /// Stops hosting. [releaseCapture] false keeps an allowed screen capture for a reconnect, so the staff

@@ -163,6 +163,30 @@ void CloudDeviceManager::autoBindDevice(const QString& deviceId)
         });
 }
 
+void CloudDeviceManager::addDevice(const QString& deviceId, const QString& accessCode)
+{
+    if (!m_authManager->isLoggedIn()) return;
+
+    QJsonObject body;
+    body["device_id"] = deviceId;
+    body["access_code"] = accessCode;
+    m_authManager->request("POST", QUrl(httpBaseUrl() + "v1/me/devices"),
+        QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact)),
+        [this, deviceId](int statusCode, const std::string& errorMsg, const std::string& data) {
+            QString code;
+            if (statusCode != 200) {
+                code = QJsonDocument::fromJson(QByteArray::fromStdString(data)).object()["code"].toString();
+                if (code.isEmpty()) code = "NETWORK";
+                LOG_WARN("[CloudDeviceManager] addDevice({}) failed: status={} code={} err={}",
+                         deviceId.toStdString(), statusCode, code.toStdString(), errorMsg);
+            }
+            // The row itself arrives as a device.bound event (see autoBindDevice).
+            QMetaObject::invokeMethod(this, [this, deviceId, code]() {
+                emit addDeviceFinished(deviceId, code);
+            });
+        });
+}
+
 void CloudDeviceManager::unbindDevice(const QString& deviceId)
 {
     if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
@@ -755,6 +779,13 @@ void CloudDeviceManager::removeFavorite(const QString& deviceId)
 // Realtime events WebSocket (§2.7 / §2.8)
 // ========================================================================
 
+void CloudDeviceManager::setSynced(bool synced)
+{
+    if (m_syncBootstrapComplete == synced) return;
+    m_syncBootstrapComplete = synced;
+    emit syncedChanged();
+}
+
 void CloudDeviceManager::startSync()
 {
     if (!m_authManager->isLoggedIn()) return;
@@ -764,12 +795,12 @@ void CloudDeviceManager::startSync()
         m_syncSocket->deleteLater();
         m_syncSocket = nullptr;
         m_syncAuthOk = false;
-        m_syncBootstrapComplete = false;
+        setSynced(false);
         m_syncFamilyId.clear();
     }
 
     m_syncAuthOk = false;
-    m_syncBootstrapComplete = false;
+    setSynced(false);
     m_syncFamilyId.clear();
     m_syncSocket = new QWebSocket(QString(),
                                     QWebSocketProtocol::VersionLatest, this);
@@ -798,7 +829,7 @@ void CloudDeviceManager::stopSync()
         m_syncSocket->deleteLater();
         m_syncSocket = nullptr;
         m_syncAuthOk = false;
-        m_syncBootstrapComplete = false;
+        setSynced(false);
         m_syncFamilyId.clear();
         m_serverRev = 0;
         m_lastAppliedRev = 0;
@@ -854,7 +885,7 @@ void CloudDeviceManager::onSyncTextMessageReceived(const QString& message)
 
     if (type == "auth_ok") {
         m_syncAuthOk = true;
-        m_syncBootstrapComplete = false;
+        setSynced(false);
         m_reconnectAttempt = 0;
         QString familyId = msg["data"].toObject()["family_id"].toString();
         if (!familyId.isEmpty()) {
@@ -895,7 +926,7 @@ void CloudDeviceManager::onSyncTextMessageReceived(const QString& message)
     }
     if (type == "bootstrap_done") {
         if (frameRev > m_lastAppliedRev) m_lastAppliedRev = frameRev;
-        m_syncBootstrapComplete = true;
+        setSynced(true);
         LOG_INFO("[CloudDeviceManager] Realtime events bootstrap_done (server_rev={})", m_lastAppliedRev);
         emit syncConnected();
         return;
@@ -920,7 +951,7 @@ void CloudDeviceManager::onSyncDisconnected()
 {
     bool wasAuthOk = m_syncAuthOk;
     m_syncAuthOk = false;
-    m_syncBootstrapComplete = false;
+    setSynced(false);
     m_syncFamilyId.clear();
     int attempt = ++m_reconnectAttempt;
     int delayMs = qMin(kSyncReconnectBaseMs * (1 << qMin(attempt - 1, 5)),
@@ -1108,6 +1139,7 @@ void CloudDeviceManager::applyDeviceEvent(const QString& type, const QJsonObject
         bool prevOnline = row["online"].toBool();
         bool prevLoggedIn = row["logged_in"].toBool();
         copyField("online");
+        copyField("last_seen_at");
         // logged_in is derived from logged_in_intent && online; if the
         // server didn't send it, recompute locally.
         if (data.contains("logged_in")) {
@@ -1144,6 +1176,9 @@ void CloudDeviceManager::applyDeviceEvent(const QString& type, const QJsonObject
         copyField("remark");
     } else if (type == "device.device_name.changed") {
         copyField("device_name");
+    } else if (type == "device.info.changed") {
+        copyField("restaurant_name");
+        copyField("station_name");
     } else if (type == "device.secret.rotated") {
         // §2.17: we're no longer a valid device_secret holder. HostManager
         // will rediscover via next provision cycle (stage 4); for now,

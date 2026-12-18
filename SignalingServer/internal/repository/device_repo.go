@@ -1,4 +1,4 @@
-﻿package repository
+package repository
 
 import (
 	"context"
@@ -111,6 +111,27 @@ func (r *DeviceRepository) UpdateHeartbeatIfStale(ctx context.Context, deviceID,
 	return query.Updates(updates).Error
 }
 
+// UpdateStationInfo stores the restaurant / station name a device reports.
+// An empty value means "not reported" and never erases a stored name. It
+// returns true only when a stored name actually changed.
+func (r *DeviceRepository) UpdateStationInfo(ctx context.Context, deviceID, restaurant, station string) (bool, error) {
+	if restaurant == "" && station == "" {
+		return false, nil
+	}
+	updates := map[string]interface{}{}
+	if restaurant != "" {
+		updates["restaurant_name"] = restaurant
+	}
+	if station != "" {
+		updates["station_name"] = station
+	}
+	res := r.db.WithContext(ctx).Model(&models.Device{}).Where("device_id = ?", deviceID).
+		Where("(? <> '' AND restaurant_name IS DISTINCT FROM ?) OR (? <> '' AND station_name IS DISTINCT FROM ?)",
+			restaurant, restaurant, station, station).
+		Updates(updates)
+	return res.RowsAffected > 0, res.Error
+}
+
 func (r *DeviceRepository) SetLoggedIn(ctx context.Context, deviceID string, intent bool) error {
 	return r.db.WithContext(ctx).Model(&models.Device{}).
 		Where("device_id = ?", deviceID).
@@ -209,7 +230,7 @@ func (r *DeviceRepository) UnbindByUser(ctx context.Context, userID uint) error 
 	return r.db.WithContext(ctx).Model(&models.Device{}).
 		Where("user_id = ?", userID).
 		Updates(map[string]interface{}{
-			"user_id":          nil,
+			"user_id":   nil,
 			"logged_in": false,
 		}).Error
 }

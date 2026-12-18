@@ -181,6 +181,7 @@ qt_add_qml_module(QuickDesk
     VERSION 1.0
     QML_FILES
         qml/util/DeviceSort.js
+        qml/util/ClientRows.js
         qml/views/MainEntry.qml
         qml/views/MainWindow.qml
         qml/views/RemoteWindow.qml
@@ -250,7 +251,8 @@ qt_add_qml_module(QuickDesk
         qml/quickdeskcomponent/RemoteTabBar.qml
         qml/quickdeskcomponent/FloatingToolButton.qml
         qml/quickdeskcomponent/TrustConfirmationDialog.qml
-        qml/quickdeskcomponent/ConnectionListPanel.qml
+        qml/quickdeskcomponent/ClientListPanel.qml
+        qml/quickdeskcomponent/AddClientDialog.qml
         qml/quickdeskcomponent/RemoteDeviceSelector.qml
         qml/quickdeskcomponent/VideoStatsOverlay.qml
         qml/quickdeskcomponent/LoginDialog.qml        

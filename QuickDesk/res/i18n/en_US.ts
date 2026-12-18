@@ -45,36 +45,159 @@
     </message>
 </context>
 <context>
-    <name>ConnectionListPanel</name>
+    <name>AddClientDialog</name>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="14"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="57"/>
+        <source>The access code is not correct</source>
+        <translation>The access code is not correct</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="59"/>
+        <source>No device has this Device ID</source>
+        <translation>No device has this Device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="61"/>
+        <source>Too many attempts. Wait a while and try again.</source>
+        <translation>Too many attempts. Wait a while and try again.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="63"/>
+        <source>The device could not be added. Check the connection and try again.</source>
+        <translation>The device could not be added. Check the connection and try again.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="72"/>
+        <source>Add client</source>
+        <translation>Add client</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="79"/>
+        <source>Enter the Device ID and access code shown in DialPOS Support on the device. It stays in your list after this, also while offline.</source>
+        <translation>Enter the Device ID and access code shown in DialPOS Support on the device. It stays in your list after this, also while offline.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="88"/>
+        <source>Enter 9-digit device ID</source>
+        <translation>Enter 9-digit device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="96"/>
+        <source>Enter access code</source>
+        <translation>Enter access code</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="113"/>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="120"/>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+</context>
+<context>
+    <name>ClientListPanel</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="29"/>
+        <source>This device is offline</source>
+        <translation>This device is offline</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="34"/>
+        <source>Last seen: %1</source>
+        <translation>Last seen: %1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="35"/>
+        <source>Not seen yet</source>
+        <translation>Not seen yet</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="48"/>
         <source>Connected Clients</source>
         <translation>Connected Clients</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="14"/>
-        <source>My Remote Connections</source>
-        <translation>My Remote Connections</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="57"/>
+        <source>Online: %1</source>
+        <translation>Online: %1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="51"/>
-        <source>No clients connected</source>
-        <translation>No clients connected</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="58"/>
+        <source>Offline: %1</source>
+        <translation>Offline: %1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="52"/>
-        <source>No remote connections</source>
-        <translation>No remote connections</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="102"/>
+        <source>Sign in with the support account to see its client devices</source>
+        <translation>Sign in with the support account to see its client devices</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="152"/>
-        <source>View Remote Desktop</source>
-        <translation>View Remote Desktop</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="111"/>
+        <source>Sign in</source>
+        <translation>Sign in</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="175"/>
-        <source>Disconnect</source>
-        <translation>Disconnect</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="132"/>
+        <source>Search restaurant, station or device ID</source>
+        <translation>Search restaurant, station or device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="136"/>
+        <source>Add client</source>
+        <translation>Add client</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="147"/>
+        <source>Reconnecting to the server. Statuses may be out of date.</source>
+        <translation>Reconnecting to the server. Statuses may be out of date.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="176"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="177"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="178"/>
+        <source>Device ID</source>
+        <translation>Device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="179"/>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
+        <source>Offline</source>
+        <translation>Offline</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="327"/>
+        <source>Double-click to fill in its Device ID</source>
+        <translation>Double-click to fill in its Device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="339"/>
+        <source>No device matches your search</source>
+        <translation>No device matches your search</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="340"/>
+        <source>No client devices yet. Add one with its Device ID and access code.</source>
+        <translation>No client devices yet. Add one with its Device ID and access code.</translation>
     </message>
 </context>
 <context>
@@ -1318,6 +1441,21 @@
         <location filename="../../qml/pages/RemoteControlPage.qml" line="495"/>
         <source>Refresh failed: </source>
         <translation>Refresh failed: </translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="257"/>
+        <source>Viewing this PC: %1</source>
+        <translation>Viewing this PC: %1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="273"/>
+        <source>Disconnect</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="460"/>
+        <source>Device %1 added</source>
+        <translation>Device %1 added</translation>
     </message>
 </context>
 <context>
