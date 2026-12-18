@@ -1,6 +1,6 @@
 // Copyright 2026 QuickDesk Authors
 // Upgrades databases written by an older version and checks that no access
-// code is left readable in them.
+// code, sign-in token or API key is left readable in them.
 #include "core/localconfigcenter.h"
 #include "core/secretstore.h"
 #include "core/userdatacenter.h"
@@ -37,6 +37,21 @@ static void writeOldDatabase(const QString& file, const QStringList& statements)
         db.close();
     }
     QSqlDatabase::removeDatabase("old");
+}
+
+static QString storedSetting(const QString& file, const QString& name)
+{
+    QString value;
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", "raw");
+        db.setDatabaseName(file);
+        VERIFY(db.open());
+        QSqlQuery query(db);
+        VERIFY(query.exec("SELECT value FROM key_value_new WHERE name = '" + name + "'"));
+        if (query.next()) value = query.value(0).toString();
+    }
+    QSqlDatabase::removeDatabase("raw");
+    return value;
 }
 
 static QByteArray contents(const QString& file)
@@ -80,6 +95,9 @@ int main(int argc, char** argv)
         "INSERT INTO key_value_new VALUES ('savedAccessCode', '975310')", // replaced: lingers in the file
         "REPLACE INTO key_value_new VALUES ('savedAccessCode', '135790')",
         "INSERT INTO key_value_new VALUES ('language', 'en_US')",
+        "INSERT INTO key_value_new VALUES ('apiKey', 'old-api-key')",
+        "INSERT INTO key_value_new VALUES ('userToken', 'old-user-token')",
+        "INSERT INTO key_value_new VALUES ('refreshToken', 'old-refresh-token')",
     });
     writeOldDatabase(devicesFile, {
         "CREATE TABLE remote_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL UNIQUE, "
@@ -93,6 +111,9 @@ int main(int argc, char** argv)
         auto& settings = core::LocalConfigCenter::instance();
         VERIFY(settings.init());
         VERIFY(settings.savedAccessCode() == "135790");
+        VERIFY(settings.apiKey() == "old-api-key");
+        VERIFY(settings.userToken() == "old-user-token");
+        VERIFY(settings.refreshToken() == "old-refresh-token");
         VERIFY(settings.language() == "en_US");
         VERIFY(core::UserDataCenter::instance().init());
         quickdesk::RemoteDeviceManager devices;
@@ -101,15 +122,26 @@ int main(int argc, char** argv)
         VERIFY(devices.getDevicePassword("100000002").isEmpty());
         VERIFY(devices.deviceList().size() == 2);
     }
+    // What an older version would read after going back: nothing.
+    for (const char* name : {"savedAccessCode", "apiKey", "userToken", "refreshToken"}) {
+        VERIFY(storedSetting(settingsFile, name).isEmpty());
+    }
 #ifdef Q_OS_WIN
-    VERIFY(!contents(settingsFile).contains("135790"));
-    VERIFY(!contents(settingsFile).contains("975310"));
+    for (const char* secret : {"135790", "975310", "old-api-key", "old-user-token", "old-refresh-token"}) {
+        VERIFY(!contents(settingsFile).contains(secret));
+    }
     VERIFY(!contents(devicesFile).contains(oldXor("246802")));
 #endif
 
     auto& settings = core::LocalConfigCenter::instance();
     settings.setSavedAccessCode("864209");
     VERIFY(settings.savedAccessCode() == "864209");
+    settings.setApiKey("new-api-key");
+    VERIFY(settings.apiKey() == "new-api-key");
+    settings.setUserToken("new-user-token");
+    VERIFY(settings.userToken() == "new-user-token");
+    settings.setRefreshToken("new-refresh-token");
+    VERIFY(settings.refreshToken() == "new-refresh-token");
     quickdesk::RemoteDeviceManager devices;
     VERIFY(devices.init());
     VERIFY(devices.updateDevicePassword("100000001", "753197"));
@@ -117,7 +149,9 @@ int main(int argc, char** argv)
     VERIFY(devices.saveDevice("100000003", "864213"));
     VERIFY(devices.getDevicePassword("100000003") == "864213");
 #ifdef Q_OS_WIN
-    VERIFY(!contents(settingsFile).contains("864209"));
+    for (const char* secret : {"864209", "new-api-key", "new-user-token", "new-refresh-token"}) {
+        VERIFY(!contents(settingsFile).contains(secret));
+    }
     for (const char* code : {"753197", "864213"}) {
         VERIFY(!contents(devicesFile).contains(code));
         VERIFY(!contents(devicesFile).contains(oldXor(code)));
@@ -125,5 +159,23 @@ int main(int argc, char** argv)
 #endif
     settings.setSavedAccessCode("");
     VERIFY(settings.savedAccessCode("none") == "none");
+    settings.setApiKey(""); // cleared in Settings
+    VERIFY(settings.apiKey().isEmpty());
+    settings.setUserToken(""); // signed out
+    settings.setRefreshToken("");
+    VERIFY(settings.userToken().isEmpty());
+    VERIFY(settings.refreshToken().isEmpty());
+    for (const char* name : {"savedAccessCodeProtected", "apiKeyProtected", "userTokenProtected", "refreshTokenProtected"}) {
+        VERIFY(storedSetting(settingsFile, name).isEmpty());
+    }
+
+    // Signed in with an older version in between: its values are the newer ones.
+    writeOldDatabase(settingsFile, {
+        "REPLACE INTO key_value_new VALUES ('refreshTokenProtected', 'dpapi1:stale')",
+        "REPLACE INTO key_value_new VALUES ('refreshToken', 'newer-refresh-token')",
+    });
+    VERIFY(settings.init());
+    VERIFY(settings.refreshToken() == "newer-refresh-token");
+    VERIFY(storedSetting(settingsFile, "refreshToken").isEmpty());
     return 0;
 }
