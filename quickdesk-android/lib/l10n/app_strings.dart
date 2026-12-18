@@ -210,6 +210,12 @@ class L10n {
     'host.regenCode': '重新生成访问码',
     'host.start': '开启被控',
     'host.stop': '停止被控',
+    'host.namesTitle': '餐厅与站点',
+    'host.namesHint': '显示在支持人员的设备列表中。留空则使用本机 DialPOS 中的名称。',
+    'host.restaurantName': '餐厅名称',
+    'host.stationName': '站点名称',
+    'host.namesSave': '保存名称',
+    'host.namesSaved': '名称已保存',
     'host.hint':
         '开启后，其他设备可用上方「设备 ID + 访问码」控制本机。'
         '被控依赖无障碍服务注入点击/滑动，屏幕采集需系统授权。',
@@ -445,6 +451,14 @@ class L10n {
     'host.regenCode': 'Regenerate access code',
     'host.start': 'Start sharing',
     'host.stop': 'Stop sharing',
+    'host.namesTitle': 'Restaurant and station',
+    'host.namesHint':
+        'Shown in the support team\'s device list. Leave blank to use the '
+        'names from DialPOS on this device.',
+    'host.restaurantName': 'Restaurant name',
+    'host.stationName': 'Station name',
+    'host.namesSave': 'Save names',
+    'host.namesSaved': 'Names saved',
     'host.hint':
         'Once started, other devices can control this phone with the '
         'Device ID + access code above. Input uses the accessibility service; '

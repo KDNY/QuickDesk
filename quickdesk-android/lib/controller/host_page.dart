@@ -11,6 +11,7 @@ import '../host/host_controller.dart';
 import '../host/host_runtime.dart';
 import '../host/input_injector.dart';
 import '../host/skill_bridge.dart';
+import '../host/station_info.dart';
 import '../l10n/app_strings.dart';
 import '../protocol/host_session.dart';
 
@@ -186,6 +187,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           _buildStatusCard(scheme),
           const SizedBox(height: 24),
           if (_status.deviceId != null) _buildCredentialCard(scheme),
+          const SizedBox(height: 16),
+          StationNamesCard(
+            onSaved: () => _controller?.sendHeartbeat() ?? Future.value(),
+          ),
           const SizedBox(height: 16),
           _buildBackendCard(scheme),
           const SizedBox(height: 16),
@@ -628,5 +633,106 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _runtime.controller.removeListener(_onRuntimeChanged);
     WakelockPlus.disable();
     super.dispose();
+  }
+}
+
+/// Restaurant and station name shown in the support account's client list. Blank = the name from DialPOS.
+class StationNamesCard extends StatefulWidget {
+  const StationNamesCard({super.key, required this.onSaved, this.store});
+
+  final Future<void> Function() onSaved;
+  final StationInfoStore? store;
+
+  @override
+  State<StationNamesCard> createState() => _StationNamesCardState();
+}
+
+class _StationNamesCardState extends State<StationNamesCard> {
+  late final StationInfoStore _store = widget.store ?? StationInfoStore();
+  final _restaurant = TextEditingController();
+  final _station = TextEditingController();
+  StationInfo _auto = const StationInfo();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final typed = await _store.typed();
+    if (!mounted) return;
+    _restaurant.text = typed.restaurant;
+    _station.text = typed.station;
+    final auto = await _store.fromDialPos();
+    if (mounted) setState(() => _auto = auto);
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await _store.saveTyped(
+      StationInfo(restaurant: _restaurant.text, station: _station.text),
+    );
+    await widget.onSaved();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(L10n.t('host.namesSaved'))));
+  }
+
+  @override
+  void dispose() {
+    _restaurant.dispose();
+    _station.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget field(String key, TextEditingController text, String auto) =>
+        TextField(
+          controller: text,
+          maxLength: 128,
+          decoration: InputDecoration(
+            labelText: L10n.t(key),
+            hintText: auto.isEmpty ? null : auto,
+            floatingLabelBehavior:
+                auto.isEmpty ? null : FloatingLabelBehavior.always,
+            counterText: '',
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              L10n.t('host.namesTitle'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              L10n.t('host.namesHint'),
+              style: TextStyle(fontSize: 12, color: scheme.outline),
+            ),
+            const SizedBox(height: 12),
+            field('host.restaurantName', _restaurant, _auto.restaurant),
+            const SizedBox(height: 8),
+            field('host.stationName', _station, _auto.station),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonal(
+                onPressed: _saving ? null : _save,
+                child: Text(L10n.t('host.namesSave')),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
