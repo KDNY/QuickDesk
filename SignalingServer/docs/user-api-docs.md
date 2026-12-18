@@ -717,7 +717,7 @@ request shapes; this section documents only the route table.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/devices` | |
+| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. |
 | `POST` | `/v1/admin/devices:batch` | `{ids: [...], op: "delete"\|"assign_group"\|"remove_group"}` |
 | `GET` | `/v1/admin/devices/:device_id` | |
 | `DELETE` | `/v1/admin/devices/:device_id` | Hard delete. |

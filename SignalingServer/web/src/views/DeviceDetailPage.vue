@@ -32,6 +32,8 @@
       </template>
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item :label="t('devices.deviceId')">{{ device.device_id }}</el-descriptions-item>
+        <el-descriptions-item :label="t('devices.restaurant')">{{ device.restaurant_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('devices.station')">{{ device.station_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="UUID">{{ device.device_uuid }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.os')">{{ device.os }}{{ device.os_version ? ' ' + device.os_version : '' }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.appVersion')">{{ device.app_version || '-' }}</el-descriptions-item>

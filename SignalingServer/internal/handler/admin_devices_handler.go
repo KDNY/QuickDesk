@@ -76,23 +76,28 @@ func (h *AdminDevicesHandler) List(c *gin.Context) {
 		ids = append(ids, d.DeviceID)
 	}
 	states := h.presence.BulkState(c.Request.Context(), ids)
+	owners := h.devices.OwnerRegistrations(c.Request.Context(), ids...)
 	items := make([]gin.H, 0, len(devs))
 	for i := range devs {
 		d := &devs[i]
-		items = append(items, deviceAdminJSON(d, states[d.DeviceID]))
+		items = append(items, deviceAdminJSON(d, states[d.DeviceID], owners[d.DeviceID]))
 	}
 	c.JSON(http.StatusOK, NewCursorPage(items, next, total))
 }
 
 // deviceAdminJSON adds the cross-cutting derived fields admin views care
 // about. `logged_in` is the *derived* value (intent AND online), matching
-// the shape used elsewhere in the v1 API (§2.2).
-func deviceAdminJSON(d *models.Device, state service.PresenceState) gin.H {
+// the shape used elsewhere in the v1 API (§2.2). The restaurant and station
+// names are the ones the device's owner sees.
+func deviceAdminJSON(d *models.Device, state service.PresenceState, own models.UserDevice) gin.H {
+	restaurant, station := service.DisplayNames(d, own)
 	out := gin.H{
 		"id":               d.ID,
 		"device_id":        d.DeviceID,
 		"device_uuid":      d.DeviceUUID,
 		"device_name":      d.DeviceName,
+		"restaurant_name":  restaurant,
+		"station_name":     station,
 		"os":               d.OS,
 		"os_version":       d.OSVersion,
 		"app_version":      d.AppVersion,
@@ -130,7 +135,8 @@ func (h *AdminDevicesHandler) Get(c *gin.Context) {
 		return
 	}
 	state := h.presence.State(c.Request.Context(), deviceID)
-	out := deviceAdminJSON(d, state)
+	own := h.devices.OwnerRegistrations(c.Request.Context(), deviceID)[deviceID]
+	out := deviceAdminJSON(d, state, own)
 	var history []models.ConnectionHistory
 	h.db.WithContext(c.Request.Context()).
 		Where("device_id = ?", deviceID).
