@@ -1,7 +1,7 @@
 ; QuickDesk Inno Setup Script
 ; Version placeholders are replaced by package_qd_win.bat before compilation
 
-#define MyAppName "QuickDesk"
+#define MyAppName "DialPOS Support"
 #define MyAppPublisher "QuickCoder"
 #define MyAppURL "https://github.com/user/QuickDesk"
 #define MyAppExeName "QuickDesk.exe"
@@ -29,11 +29,13 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppCopyright={#MyAppCopyright}
-DefaultDirName={autopf}\{#MyAppName}
+; Install folder, exe name and AppId stay QuickDesk so this upgrades an existing install in place.
+DefaultDirName={autopf}\QuickDesk
 DefaultGroupName={#MyAppName}
+UsePreviousGroup=no
 DisableProgramGroupPage=no
 OutputDir={#MyOutputDir}
-OutputBaseFilename=QuickDesk-win-x64-setup
+OutputBaseFilename=DialPOS-Support-win-x64-setup
 SetupIconFile={#MyIconPath}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
@@ -151,6 +153,12 @@ begin
     Exec(ExpandConstant('{app}\quickdesk_host.exe'), '--uninstall-service', '',
          SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
+  // Close a running app and its helpers. Restart Manager can't: the service worker
+  // runs as SYSTEM, so it refuses and the copy then fails on files in use.
+  Exec('taskkill.exe', '/F /T /IM QuickDesk.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /T /IM quickdesk_host.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1000);
+
   // Remove old virtual display driver so the new version can be installed cleanly.
   if FileExists(ExpandConstant('{app}\drivers\vdd\nefconw.exe')) then
     Exec(ExpandConstant('{app}\drivers\vdd\nefconw.exe'),
@@ -189,6 +197,11 @@ Name: "vdd"; Description: "{cm:InstallVirtualDisplayDriver}"; GroupDescription: 
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Excludes: "\drivers\vdd\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyPublishDir}\drivers\vdd\*"; DestDir: "{app}\drivers\vdd"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: vdd
 
+; Shortcuts left by versions that were still called QuickDesk.
+[InstallDelete]
+Type: files; Name: "{autodesktop}\QuickDesk.lnk"
+Type: filesandordirs; Name: "{autoprograms}\QuickDesk"
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Tasks: startmenuicon
@@ -202,8 +215,8 @@ Filename: "{app}\drivers\vdd\nefconw.exe"; Parameters: "--install-driver --inf-p
 ; Install the QuickDeskHost Windows service (runs as SYSTEM).
 ; Pass --log-dir and --config-dir so that the service worker stores logs and
 ; config in the same location as the Qt child-process mode.
-Filename: "{app}\quickdesk_host.exe"; Parameters: "--install-service --log-dir=""{userappdata}\QuickDesk\logs"" --config-dir=""{userappdata}\QuickDesk"""; StatusMsg: "Installing QuickDesk Host Service..."; Flags: runhidden waituntilterminated
+Filename: "{app}\quickdesk_host.exe"; Parameters: "--install-service --log-dir=""{userappdata}\QuickDesk\logs"" --config-dir=""{userappdata}\QuickDesk"""; StatusMsg: "Installing DialPOS Support host service..."; Flags: runhidden waituntilterminated
 ; Start the service.
-Filename: "sc.exe"; Parameters: "start QuickDeskHost"; StatusMsg: "Starting QuickDesk Host Service..."; Flags: runhidden waituntilterminated
+Filename: "sc.exe"; Parameters: "start QuickDeskHost"; StatusMsg: "Starting DialPOS Support host service..."; Flags: runhidden waituntilterminated
 ; Launch the application.
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

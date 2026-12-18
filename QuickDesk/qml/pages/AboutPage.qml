@@ -63,7 +63,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
 
                                 Text {
-                                    text: "QuickDesk"
+                                    text: "DialPOS Support"
                                     font.pixelSize: Theme.fontSizeXLarge
                                     font.weight: Font.Bold
                                     color: Theme.text
@@ -246,7 +246,7 @@ Item {
 
                         Text {
                             width: parent.width
-                            text: qsTr("QuickDesk is licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.")
+                            text: qsTr("DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.")
                             font.pixelSize: Theme.fontSizeMedium
                             color: Theme.text
                             wrapMode: Text.WordWrap

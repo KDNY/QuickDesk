@@ -31,7 +31,7 @@ void SystemTrayManager::initTrayIcon()
 {
     m_trayIcon = new QSystemTrayIcon(this);
     m_trayIcon->setIcon(QIcon(":/image/tray/logo.png"));
-    m_trayIcon->setToolTip("QuickDesk");
+    m_trayIcon->setToolTip("DialPOS Support");
 
     m_menu = new QMenu();
     m_showAction = new QAction(tr("Show"), this);
@@ -63,8 +63,8 @@ void SystemTrayManager::minimizeToTray()
     if (!core::LocalConfigCenter::instance().trayMessageShown()) {
         core::LocalConfigCenter::instance().setTrayMessageShown(true);
         m_trayIcon->showMessage(
-            tr("QuickDesk"),
-            tr("QuickDesk is still running in the background."),
+            tr("DialPOS Support"),
+            tr("DialPOS Support is still running in the background."),
             QSystemTrayIcon::Information,
             3000);
     }

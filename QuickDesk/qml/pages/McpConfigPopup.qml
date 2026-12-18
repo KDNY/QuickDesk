@@ -99,7 +99,7 @@ Popup {
 
         Text {
             text: popup.isHttpMode
-                  ? qsTr("HTTP/SSE mode: QuickDesk runs the MCP server. AI clients connect via network.")
+                  ? qsTr("HTTP/SSE mode: DialPOS Support runs the MCP server. AI clients connect via network.")
                   : qsTr("stdio mode: AI client launches the MCP process automatically.")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.textSecondary

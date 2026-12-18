@@ -14,8 +14,8 @@ Window {
     width: 1280
     height: 720
     visible: false
-    title: detachedDeviceId ? qsTr("%1 · QuickDesk").arg(detachedDeviceName || detachedDeviceId)
-                            : qsTr("QuickDesk - Remote Desktop")
+    title: detachedDeviceId ? qsTr("%1 · DialPOS Support").arg(detachedDeviceName || detachedDeviceId)
+                            : qsTr("DialPOS Support - Remote Desktop")
 
     property string detachedDeviceId: ""
     property string detachedDeviceName: ""

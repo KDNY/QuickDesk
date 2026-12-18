@@ -40,8 +40,8 @@
     </message>
     <message>
         <location filename="../../qml/pages/AboutPage.qml" line="249"/>
-        <source>QuickDesk is licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
-        <translation>QuickDesk is licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</translation>
+        <source>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
+        <translation>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</translation>
     </message>
 </context>
 <context>
@@ -791,8 +791,8 @@
     <name>MainWindow</name>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="21"/>
-        <source>QuickDesk</source>
-        <translation>QuickDesk</translation>
+        <source>DialPOS Support</source>
+        <translation>DialPOS Support</translation>
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="49"/>
@@ -848,8 +848,8 @@
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="91"/>
-        <source>Host version mismatch — please upgrade QuickDesk.</source>
-        <translation>Host version mismatch — please upgrade QuickDesk.</translation>
+        <source>Host version mismatch — please upgrade DialPOS Support.</source>
+        <translation>Host version mismatch — please upgrade DialPOS Support.</translation>
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="247"/>
@@ -1029,8 +1029,8 @@
     </message>
     <message>
         <location filename="../../qml/pages/McpConfigPopup.qml" line="102"/>
-        <source>HTTP/SSE mode: QuickDesk runs the MCP server. AI clients connect via network.</source>
-        <translation>HTTP/SSE mode: QuickDesk runs the MCP server. AI clients connect via network.</translation>
+        <source>HTTP/SSE mode: DialPOS Support runs the MCP server. AI clients connect via network.</source>
+        <translation>HTTP/SSE mode: DialPOS Support runs the MCP server. AI clients connect via network.</translation>
     </message>
     <message>
         <location filename="../../qml/pages/McpConfigPopup.qml" line="103"/>
@@ -1412,8 +1412,8 @@ Frame rate: %3 fps</translation>
     <name>RemoteWindow</name>
     <message>
         <location filename="../../qml/views/RemoteWindow.qml" line="17"/>
-        <source>QuickDesk - Remote Desktop</source>
-        <translation>QuickDesk - Remote Desktop</translation>
+        <source>DialPOS Support - Remote Desktop</source>
+        <translation>DialPOS Support - Remote Desktop</translation>
     </message>
     <message>
         <location filename="../../qml/views/RemoteWindow.qml" line="741"/>
@@ -1541,8 +1541,8 @@ Frame rate: %3 fps</translation>
         <translation>Exit fullscreen to start group control</translation>
     </message>
     <message>
-        <source>%1 · QuickDesk</source>
-        <translation>%1 · QuickDesk</translation>
+        <source>%1 · DialPOS Support</source>
+        <translation>%1 · DialPOS Support</translation>
     </message>
     <message>
         <source>Closing the control window may interrupt file transfers. Continue?</source>
@@ -2314,13 +2314,13 @@ Access Code: %2</translation>
     </message>
     <message>
         <location filename="../../src/component/SystemTrayManager.cpp" line="66"/>
-        <source>QuickDesk</source>
-        <translation>QuickDesk</translation>
+        <source>DialPOS Support</source>
+        <translation>DialPOS Support</translation>
     </message>
     <message>
         <location filename="../../src/component/SystemTrayManager.cpp" line="67"/>
-        <source>QuickDesk is still running in the background.</source>
-        <translation>QuickDesk is still running in the background.</translation>
+        <source>DialPOS Support is still running in the background.</source>
+        <translation>DialPOS Support is still running in the background.</translation>
     </message>
 </context>
 <context>
@@ -2550,8 +2550,8 @@ Access Code: %2</translation>
         <translation>Screen Wall</translation>
     </message>
     <message>
-        <source>Screen Wall · QuickDesk</source>
-        <translation>Screen Wall · QuickDesk</translation>
+        <source>Screen Wall · DialPOS Support</source>
+        <translation>Screen Wall · DialPOS Support</translation>
     </message>
     <message>
         <source>Search by name or device ID</source>

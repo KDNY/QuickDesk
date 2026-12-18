@@ -40,8 +40,8 @@
     </message>
     <message>
         <location filename="../../qml/pages/AboutPage.qml" line="249"/>
-        <source>QuickDesk is licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
-        <translation>QuickDesk遵循MIT许可证。其附带的quickdesk-remoting组件基于Chromium，并遵循BSD 3-条款许可证。</translation>
+        <source>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
+        <translation>DialPOS Support 基于 QuickDesk（Copyright (c) 2026 Barry），遵循MIT许可证。其附带的quickdesk-remoting组件基于Chromium，并遵循BSD 3-条款许可证。</translation>
     </message>
 </context>
 <context>
@@ -791,8 +791,8 @@
     <name>MainWindow</name>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="21"/>
-        <source>QuickDesk</source>
-        <translation>QuickDesk</translation>
+        <source>DialPOS Support</source>
+        <translation>DialPOS Support</translation>
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="49"/>
@@ -848,8 +848,8 @@
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="91"/>
-        <source>Host version mismatch — please upgrade QuickDesk.</source>
-        <translation>被控端版本不匹配，请升级 QuickDesk。</translation>
+        <source>Host version mismatch — please upgrade DialPOS Support.</source>
+        <translation>被控端版本不匹配，请升级 DialPOS Support。</translation>
     </message>
     <message>
         <location filename="../../qml/views/MainWindow.qml" line="247"/>
@@ -1029,8 +1029,8 @@
     </message>
     <message>
         <location filename="../../qml/pages/McpConfigPopup.qml" line="102"/>
-        <source>HTTP/SSE mode: QuickDesk runs the MCP server. AI clients connect via network.</source>
-        <translation>HTTP/SSE 模式：QuickDesk 运行 MCP 服务器，AI 客户端通过网络连接。</translation>
+        <source>HTTP/SSE mode: DialPOS Support runs the MCP server. AI clients connect via network.</source>
+        <translation>HTTP/SSE 模式：DialPOS Support 运行 MCP 服务器，AI 客户端通过网络连接。</translation>
     </message>
     <message>
         <location filename="../../qml/pages/McpConfigPopup.qml" line="103"/>
@@ -1412,8 +1412,8 @@ Frame rate: %3 fps</source>
     <name>RemoteWindow</name>
     <message>
         <location filename="../../qml/views/RemoteWindow.qml" line="17"/>
-        <source>QuickDesk - Remote Desktop</source>
-        <translation>QuickDesk - 远程桌面</translation>
+        <source>DialPOS Support - Remote Desktop</source>
+        <translation>DialPOS Support - 远程桌面</translation>
     </message>
     <message>
         <location filename="../../qml/views/RemoteWindow.qml" line="741"/>
@@ -1553,8 +1553,8 @@ Frame rate: %3 fps</source>
         <translation>退出全屏后可开始群控</translation>
     </message>
     <message>
-        <source>%1 · QuickDesk</source>
-        <translation>%1 · QuickDesk</translation>
+        <source>%1 · DialPOS Support</source>
+        <translation>%1 · DialPOS Support</translation>
     </message>
     <message>
         <source>OK</source>
@@ -2314,13 +2314,13 @@ Access Code: %2</source>
     </message>
     <message>
         <location filename="../../src/component/SystemTrayManager.cpp" line="66"/>
-        <source>QuickDesk</source>
-        <translation>QuickDesk</translation>
+        <source>DialPOS Support</source>
+        <translation>DialPOS Support</translation>
     </message>
     <message>
         <location filename="../../src/component/SystemTrayManager.cpp" line="67"/>
-        <source>QuickDesk is still running in the background.</source>
-        <translation>QuickDesk始终在后台运行。</translation>
+        <source>DialPOS Support is still running in the background.</source>
+        <translation>DialPOS Support始终在后台运行。</translation>
     </message>
 </context>
 <context>
@@ -2402,8 +2402,8 @@ Access Code: %2</source>
         <translation>停止本组预览</translation>
     </message>
     <message>
-        <source>Screen Wall · QuickDesk</source>
-        <translation>屏幕墙 · QuickDesk</translation>
+        <source>Screen Wall · DialPOS Support</source>
+        <translation>屏幕墙 · DialPOS Support</translation>
     </message>
     <message>
         <source>Screen Wall</source>
