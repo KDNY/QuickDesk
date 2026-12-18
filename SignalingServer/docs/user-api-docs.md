@@ -137,7 +137,7 @@ WebClient bootstrap.
 ### 3.3 `GET /v1/settings/public`
 
 Subset of the runtime settings safe for unauthenticated clients (site name,
-brand, login logo URL, registration enabled flag, etc.).
+brand, login logo URL, registration enabled flag, etc.). Needs no API key.
 
 ### 3.4 `GET /v1/features`
 
@@ -717,7 +717,7 @@ request shapes; this section documents only the route table.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. |
+| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os` and `online` (`true`/`false`) filter the list. |
 | `POST` | `/v1/admin/devices:batch` | `{ids: [...], op: "delete"\|"assign_group"\|"remove_group"}` |
 | `GET` | `/v1/admin/devices/:device_id` | |
 | `DELETE` | `/v1/admin/devices/:device_id` | Hard delete. |

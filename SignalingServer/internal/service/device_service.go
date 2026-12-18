@@ -587,6 +587,10 @@ func (s *DeviceService) ListAdmin(ctx context.Context, p DeviceAdminListParams) 
 	return s.repo.ListAdmin(ctx, p)
 }
 
+func (s *DeviceService) AllDeviceIDs(ctx context.Context) ([]string, error) {
+	return s.repo.AllDeviceIDs(ctx)
+}
+
 func (s *DeviceService) CountSince(ctx context.Context, since time.Time) (int64, error) {
 	return s.repo.CountSince(ctx, since)
 }

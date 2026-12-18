@@ -180,6 +180,17 @@ type AdminListParams struct {
 	Limit       int
 	Sort, Order string
 	Search, OS  string
+	// Online keeps only devices for which OnlineIDs membership equals it; nil
+	// means no filter. Presence lives in Redis, so the caller supplies the IDs.
+	Online    *bool
+	OnlineIDs []string
+}
+
+// AllDeviceIDs returns the device_id of every device.
+func (r *DeviceRepository) AllDeviceIDs(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := r.db.WithContext(ctx).Model(&models.Device{}).Pluck("device_id", &ids).Error
+	return ids, err
 }
 
 // ListAdmin pages through all devices for admin views using keyset
@@ -197,6 +208,13 @@ func (r *DeviceRepository) ListAdmin(ctx context.Context, p AdminListParams) ([]
 	}
 	if p.OS != "" {
 		query = query.Where("os = ?", p.OS)
+	}
+	if p.Online != nil {
+		if *p.Online {
+			query = query.Where("device_id IN ?", p.OnlineIDs)
+		} else if len(p.OnlineIDs) > 0 {
+			query = query.Where("device_id NOT IN ?", p.OnlineIDs)
+		}
 	}
 
 	var total int64
