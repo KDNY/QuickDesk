@@ -18,7 +18,8 @@ are still too short. In each case the database is left unchanged.
 2. Make the key with `openssl rand -base64 32` and add it to `.env` as
    `ACCESS_CODE_KEY=`. Keep a copy of the key outside the database backups.
 3. Apply `migrations/001_init.sql`, or only these two statements. The old
-   server keeps working with them.
+   server then logs a few `cached plan must not change result type` errors and
+   devices reconnect, so continue with step 4 straight away.
 
    ```sql
    ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
