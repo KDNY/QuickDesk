@@ -153,10 +153,10 @@ object ApkPolicy {
     const val DIALPOS_CERT = "3e41cfcef630ef14499c1253505ae46889e71cf52e7023a294ba0e1c7f0cc993"
 
     /**
-     * The only key a QuickDesk APK may carry. Still the build PC's own debug key (which also signs DialPOS
-     * debug builds, so it must never be accepted for com.dialpos.*); replace with a release key before rollout.
+     * The only key a QuickDesk APK may carry: the QuickDesk release key ("CN=QuickDesk for DialPOS",
+     * made 2026-12-17, kept outside the repo; see android/app/build.gradle.kts). Debug builds never pass.
      */
-    const val QUICKDESK_CERT = "875c07aae9a8441ca0f1971e9b025beec40ca1e075e92e265e61bbbf0aff9b09"
+    const val QUICKDESK_CERT = "b77af7577c8caeb12535287aea5442d1ca500a522a78311a9e3aac3bd2864bf0"
 
     private val SHA256 = Regex("^[0-9a-f]{64}$")
 
