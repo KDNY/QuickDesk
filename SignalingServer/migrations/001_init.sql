@@ -47,12 +47,18 @@ CREATE TABLE IF NOT EXISTS devices (
     app_version          VARCHAR(32),
     user_id              BIGINT       REFERENCES users(id) ON DELETE SET NULL,
     device_name          VARCHAR(128),
+    restaurant_name      VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
+    station_name         VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
     access_code          VARCHAR(32),
     logged_in            BOOLEAN      NOT NULL DEFAULT FALSE,  -- user intent; NEVER touched by WS churn
     last_seen_at         TIMESTAMPTZ,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+-- Added after the table shipped: keep existing installs in step with the
+-- CREATE TABLE above without a separate migration file.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_devices_user_id   ON devices(user_id);
 CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen_at);
 

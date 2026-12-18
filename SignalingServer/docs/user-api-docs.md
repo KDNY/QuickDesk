@@ -318,6 +318,8 @@ The unified envelope is `{items: [DeviceItem], next_cursor}`. Every
 {
   "device_id":   "176017615",
   "device_name": "Barry-PC",
+  "restaurant_name": "PURE Thai Cookhouse", // reported by the device; "" if never
+  "station_name":    "Main POS",            // reported by the device; "" if never
   "remark":      "office desktop",
   "online":      true,    // derived: hb && wsconn — never persisted
   "logged_in":   true,    // derived: logged_in_intent && online
@@ -332,7 +334,7 @@ The unified envelope is `{items: [DeviceItem], next_cursor}`. Every
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/v1/me/devices?cursor=&limit=` | — | Cursor-paginated list. |
-| `POST` | `/v1/me/devices` | `{device_id}` | Bind / take-over. Idempotent — re-binding a device already owned by `me` is a 200 no-op. Take-over publishes `device.ownership.lost` to the previous owner. |
+| `POST` | `/v1/me/devices` | `{device_id, access_code?}` | Bind / take-over. `access_code` (the device's current code) is required unless `me` already owns the device. Idempotent — re-binding a device already owned by `me` is a 200 no-op. Take-over publishes `device.ownership.lost` to the previous owner. |
 | `GET` | `/v1/me/devices/:device_id` | — | One-shot device detail. |
 | `PATCH` | `/v1/me/devices/:device_id` | `{remark?, device_name?}` | Partial update. |
 | `DELETE` | `/v1/me/devices/:device_id` | — | Unbind (clears `user_id` and `logged_in_intent`). |
@@ -477,8 +479,13 @@ Auth: `X-API-Key` + `Authorization: Bearer <device_secret>`.
 Request (all fields optional):
 
 ```json
-{ "app_version": "2.10.0", "os": "win", "stats": { "cpu": 12.5 } }
+{ "app_version": "2.10.0", "os": "win", "stats": { "cpu": 12.5 },
+  "restaurant_name": "PURE Thai Cookhouse", "station_name": "Main POS" }
 ```
+
+`restaurant_name` / `station_name` are stored on the device (max 128
+characters) and kept while it is offline. Omitted or empty means "not
+reported": the stored name stays.
 
 Response:
 
@@ -818,7 +825,8 @@ include access-code plaintext, `device_secret`, or `refresh_token`.
 
 | `type` | When | Payload sketch |
 |---|---|---|
-| `device.online.changed` | hb-TTL expiry or wsconn DEL → `online` flips | `{device_id, online}` |
+| `device.online.changed` | hb-TTL expiry or wsconn DEL → `online` flips | `{device_id, online, logged_in}`, plus `last_seen_at` when going offline |
+| `device.info.changed` | heartbeat reported a new restaurant / station name | `{device_id, restaurant_name, station_name}` |
 | `device.session.updated` | `logged_in_intent` flipped (bind / clear-session) | `{device_id, online, logged_in}` |
 | `device.access_code.changed` | host reported a new code | `{device_id, changed: true}` (no plaintext) |
 | `device.bound` / `device.added` | new device for this user | `{device_id}` (clients fetch detail once if not present) |

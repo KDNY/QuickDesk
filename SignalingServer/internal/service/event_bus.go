@@ -45,6 +45,7 @@ const (
 	EventDeviceAccessCodeChanged = "device.access_code.changed"
 	EventDeviceRemarkChanged     = "device.remark.changed"
 	EventDeviceNameChanged       = "device.device_name.changed"
+	EventDeviceInfoChanged       = "device.info.changed" // restaurant_name / station_name
 	EventDeviceSecretRotated     = "device.secret.rotated"
 
 	EventFavoriteAdded   = "favorite.added"

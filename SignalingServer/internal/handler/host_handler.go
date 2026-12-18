@@ -114,6 +114,9 @@ type heartbeatReq struct {
 	AppVersion string `json:"app_version"`
 	OS         string `json:"os"`
 	OSVersion  string `json:"os_version"`
+	// Optional: omitted or empty keeps the stored name.
+	RestaurantName string `json:"restaurant_name"`
+	StationName    string `json:"station_name"`
 }
 
 type heartbeatResp struct {
@@ -135,6 +138,22 @@ func (h *HostHandler) Heartbeat(c *gin.Context) {
 	if err := h.devices.Heartbeat(c.Request.Context(), deviceID, req.OS, req.OSVersion, req.AppVersion); err != nil {
 		ProblemInternal(c, err.Error())
 		return
+	}
+
+	if d, err := h.devices.UpdateStationInfo(c.Request.Context(), deviceID, req.RestaurantName, req.StationName); err != nil {
+		// Names are display data: never fail the heartbeat (= presence) over them.
+		log.Printf("[Device] station info update failed device=%s: %v", deviceID, err)
+	} else if d != nil && d.UserID != nil {
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type:     service.EventDeviceInfoChanged,
+			UserID:   *d.UserID,
+			DeviceID: deviceID,
+			Data: map[string]interface{}{
+				"device_id":       deviceID,
+				"restaurant_name": d.RestaurantName,
+				"station_name":    d.StationName,
+			},
+		})
 	}
 
 	// Refresh presence heartbeat TTL.

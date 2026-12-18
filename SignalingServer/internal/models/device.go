@@ -29,7 +29,11 @@ type Device struct {
 	// Ownership. Nil when the device is unbound (or user was deleted).
 	UserID     *uint  `gorm:"index" json:"user_id"`
 	DeviceName string `gorm:"size:128" json:"device_name"`
-	AccessCode string `gorm:"size:32" json:"access_code"` // plaintext (confirmed decision §0)
+	// Reported by the device itself (heartbeat); shown in the support app's
+	// client list and kept while the device is offline.
+	RestaurantName string `gorm:"size:128;not null;default:''" json:"restaurant_name"`
+	StationName    string `gorm:"size:128;not null;default:''" json:"station_name"`
+	AccessCode     string `gorm:"size:32" json:"access_code"` // plaintext (confirmed decision §0)
 
 	// User intent — set true on POST /v1/me/devices, cleared on
 	// DELETE /v1/me/devices/:id/session or DELETE /v1/me/devices/:id.

@@ -70,34 +70,34 @@ func NewDeviceHandler(
 // `online` and `logged_in` are derived from PresenceService at response
 // time; they are never persisted on the device row.
 type deviceItem struct {
-	DeviceID   string `json:"device_id"`
-	DeviceName string `json:"device_name"`
-	Remark     string `json:"remark"`
-	Online     bool   `json:"online"`
-	LoggedIn   bool   `json:"logged_in"`
-	AccessCode string `json:"access_code"`
-	OS         string `json:"os"`
-	OSVersion  string `json:"os_version"`
-	AppVersion string `json:"app_version"`
-	LastSeenAt string `json:"last_seen_at,omitempty"`
+	DeviceID       string `json:"device_id"`
+	DeviceName     string `json:"device_name"`
+	RestaurantName string `json:"restaurant_name"`
+	StationName    string `json:"station_name"`
+	Remark         string `json:"remark"`
+	Online         bool   `json:"online"`
+	LoggedIn       bool   `json:"logged_in"`
+	AccessCode     string `json:"access_code"`
+	OS             string `json:"os"`
+	OSVersion      string `json:"os_version"`
+	AppVersion     string `json:"app_version"`
+	LastSeenAt     string `json:"last_seen_at,omitempty"`
 }
 
 func (h *DeviceHandler) toDeviceItem(d *models.Device, remark string, online bool) deviceItem {
-	lastSeen := ""
-	if !d.LastSeenAt.IsZero() {
-		lastSeen = d.LastSeenAt.UTC().Format("2006-01-02T15:04:05Z")
-	}
 	return deviceItem{
-		DeviceID:   d.DeviceID,
-		DeviceName: d.DeviceName,
-		Remark:     remark,
-		Online:     online,
-		LoggedIn:   d.LoggedIn && online,
-		AccessCode: d.AccessCode,
-		OS:         d.OS,
-		OSVersion:  d.OSVersion,
-		AppVersion: d.AppVersion,
-		LastSeenAt: lastSeen,
+		DeviceID:       d.DeviceID,
+		DeviceName:     d.DeviceName,
+		RestaurantName: d.RestaurantName,
+		StationName:    d.StationName,
+		Remark:         remark,
+		Online:         online,
+		LoggedIn:       d.LoggedIn && online,
+		AccessCode:     d.AccessCode,
+		OS:             d.OS,
+		OSVersion:      d.OSVersion,
+		AppVersion:     d.AppVersion,
+		LastSeenAt:     service.FormatLastSeen(d.LastSeenAt),
 	}
 }
 
@@ -230,15 +230,17 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 		First(&ud)
 	item := h.toDeviceItem(result.Device, ud.Remark, online)
 	deviceEventData := map[string]interface{}{
-		"device_id":    item.DeviceID,
-		"device_name":  item.DeviceName,
-		"remark":       item.Remark,
-		"online":       item.Online,
-		"logged_in":    item.LoggedIn,
-		"os":           item.OS,
-		"os_version":   item.OSVersion,
-		"app_version":  item.AppVersion,
-		"last_seen_at": item.LastSeenAt,
+		"device_id":       item.DeviceID,
+		"device_name":     item.DeviceName,
+		"restaurant_name": item.RestaurantName,
+		"station_name":    item.StationName,
+		"remark":          item.Remark,
+		"online":          item.Online,
+		"logged_in":       item.LoggedIn,
+		"os":              item.OS,
+		"os_version":      item.OSVersion,
+		"app_version":     item.AppVersion,
+		"last_seen_at":    item.LastSeenAt,
 	}
 
 	// Event fan-out. Takeover → (ownership.lost to old owner) + (added to new).

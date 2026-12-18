@@ -10,6 +10,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode"
 
 	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/repository"
@@ -32,7 +33,10 @@ type DeviceService struct {
 	secrets *DeviceSecretService
 }
 
-const heartbeatDBUpdateInterval = 5 * time.Minute
+// One minute keeps last_seen_at useful as "last seen" for an offline device.
+const heartbeatDBUpdateInterval = time.Minute
+
+const maxStationNameLen = 128
 
 func NewDeviceService(repo *repository.DeviceRepository, secrets *DeviceSecretService) *DeviceService {
 	return &DeviceService{repo: repo, secrets: secrets}
@@ -174,6 +178,28 @@ func (s *DeviceService) RotateSecret(ctx context.Context, deviceID string) (stri
 // write storm when many hosts heartbeat every few seconds.
 func (s *DeviceService) Heartbeat(ctx context.Context, deviceID, os, osVersion, appVersion string) error {
 	return s.repo.UpdateHeartbeatIfStale(ctx, deviceID, os, osVersion, appVersion, time.Now().UTC().Add(-heartbeatDBUpdateInterval))
+}
+
+// UpdateStationInfo stores the restaurant / station name reported by the
+// device and returns the device when a name changed (nil when nothing did).
+func (s *DeviceService) UpdateStationInfo(ctx context.Context, deviceID, restaurant, station string) (*models.Device, error) {
+	changed, err := s.repo.UpdateStationInfo(ctx, deviceID, cleanStationName(restaurant), cleanStationName(station))
+	if err != nil || !changed {
+		return nil, err
+	}
+	return s.repo.GetByDeviceID(ctx, deviceID)
+}
+
+// cleanStationName makes a reported name safe for a one-line list: control
+// characters and repeated spaces collapse to one space, length is capped.
+func cleanStationName(name string) string {
+	name = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(name, ""), func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if r := []rune(name); len(r) > maxStationNameLen {
+		name = strings.TrimSpace(string(r[:maxStationNameLen]))
+	}
+	return name
 }
 
 // SetAccessCode writes the plaintext access_code into DB. Called from
