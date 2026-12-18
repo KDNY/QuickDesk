@@ -147,7 +147,12 @@ class HostSession {
     _transport = WebSocketTransport(
       signalingUrl: signalingUrl,
       onMessage: _onSignalingMessage,
-      onAuthOk: () => _log('host signaling auth_ok'),
+      onAuthOk: () {
+        _log('host signaling auth_ok');
+        // Now, not after the await below: a viewer's session-initiate can
+        // arrive in the same burst and would be dropped.
+        if (!_stopping) _setState(HostSessionState.listening);
+      },
       onClose: (code, reason) {
         _log('host signaling closed: $code $reason');
         if (state != HostSessionState.closed) {
@@ -164,9 +169,7 @@ class HostSession {
     );
     if (_stopping) {
       _transport?.disconnect();
-      return;
     }
-    _setState(HostSessionState.listening);
   }
 
   Future<void> stop() async {
