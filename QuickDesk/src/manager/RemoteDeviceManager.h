@@ -57,11 +57,14 @@ signals:
     void deviceRemoved(const QString& deviceId);
 
 private:
-    // Encrypt password using simple XOR + Base64 (Qt built-in)
+    // Encrypt password with core::protectSecret (XOR where that has no store)
     QString encryptPassword(const QString& password) const;
     
-    // Decrypt password
+    // Decrypt password, including the XOR form written by older versions
     QString decryptPassword(const QString& encryptedPassword) const;
+
+    // Re-encrypt passwords saved by older versions
+    void upgradeStoredPasswords();
 
     // Clean old devices (keep max 50 non-favorite devices)
     void cleanOldDevices();
@@ -73,7 +76,7 @@ private:
     QVector<core::RemoteDevice> m_devices;
     
     static constexpr int MAX_DEVICE_COUNT = 50;
-    // Simple XOR key for password encryption
+    // Key of the old XOR form
     static constexpr char ENCRYPTION_KEY[] = "QuickDeskRemote2024";
 };
 

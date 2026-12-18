@@ -215,8 +215,12 @@ void SecurityManager::logAudit(const QString& clientId,
                                const QJsonObject& params,
                                bool allowed,
                                const QString& denialReason) {
+    QJsonObject logged = params;
+    if (logged.contains("accessCode")) {
+        logged["accessCode"] = "***"; // connectToHost
+    }
     auto paramsStr = QString::fromUtf8(
-        QJsonDocument(params).toJson(QJsonDocument::Compact));
+        QJsonDocument(logged).toJson(QJsonDocument::Compact));
     if (paramsStr.length() > 500) {
         paramsStr = paramsStr.left(497) + "...";
     }

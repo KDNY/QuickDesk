@@ -32,6 +32,7 @@ type AdminConfig struct {
 type SecurityConfig struct {
 	APIKey         string   // API Key for client authentication; empty means disabled
 	AllowedOrigins []string // Allowed Origin domains for WebClient; empty means disabled
+	AccessCodeKey  string   // Encrypts device access codes in the database; required
 }
 
 // RecordingConfig controls where uploaded session-recording artifacts land and
@@ -135,6 +136,7 @@ func Load() *Config {
 
 	viper.SetDefault("API_KEY", "")
 	viper.SetDefault("ALLOWED_ORIGINS", "")
+	viper.SetDefault("ACCESS_CODE_KEY", "")
 
 	viper.SetDefault("RECORDING_DIR", "data/recordings")
 	viper.SetDefault("RECORDING_MAX_UPLOAD_MB", 2048)
@@ -203,6 +205,7 @@ func Load() *Config {
 	cfg.Security = SecurityConfig{
 		APIKey:         viper.GetString("API_KEY"),
 		AllowedOrigins: allowedOrigins,
+		AccessCodeKey:  viper.GetString("ACCESS_CODE_KEY"),
 	}
 	// Playback tickets reuse the API key when no dedicated secret is set, so a
 	// self-hosted deployment that already gates its API gets working playback

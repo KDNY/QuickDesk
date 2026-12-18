@@ -517,7 +517,6 @@ Item {
         console.log("mainController:", mainController)
         if (mainController) {
             console.log("  deviceId:", mainController.deviceId)
-            console.log("  accessCode:", mainController.accessCode)
         }
     }
     

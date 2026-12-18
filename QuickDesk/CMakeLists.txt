@@ -102,6 +102,8 @@ set(CORE_SOURCES
     src/core/db/appconfigdatabase.cpp
     src/core/db/userdatadatabase.h
     src/core/db/userdatadatabase.cpp
+    src/core/secretstore.h
+    src/core/secretstore.cpp
     src/core/localconfigcenter.h
     src/core/localconfigcenter.cpp
     src/core/userdatacenter.h
@@ -312,6 +314,9 @@ target_link_libraries(QuickDesk
     base
     infra
 )
+if(WIN32)
+    target_link_libraries(QuickDesk PRIVATE crypt32) # DPAPI, see secretstore.cpp
+endif()
 
 # -------------------------------------------------------------------------
 # RapidOCR 链接（与 quick-recoil-assistant 方式一致）
