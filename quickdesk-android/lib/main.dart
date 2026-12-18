@@ -54,7 +54,7 @@ class QuickDeskApp extends StatelessWidget {
       valueListenable: LocaleController.instance.locale,
       builder: (context, _, __) {
         return MaterialApp(
-          title: 'QuickDesk',
+          title: 'DialPOS Support',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),

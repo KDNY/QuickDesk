@@ -77,7 +77,7 @@ class HostService : Service() {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_HOST, "Remote support", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "QuickDesk is ready for remote support"
+                    description = "DialPOS Support is ready for remote support"
                     setShowBadge(false)
                 },
             )
@@ -105,7 +105,7 @@ class HostService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             return Notification.Builder(context, CHANNEL_HOST)
-                .setContentTitle("QuickDesk remote support is on")
+                .setContentTitle("DialPOS Support is on")
                 .setContentText("A technician with the access code can connect")
                 .setSmallIcon(android.R.drawable.ic_menu_share)
                 .setContentIntent(openAppIntent(context))

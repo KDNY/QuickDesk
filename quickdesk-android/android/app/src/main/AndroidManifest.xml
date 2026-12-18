@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 
     <application
-        android:label="QuickDesk"
+        android:label="DialPOS Support"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
@@ -73,7 +73,7 @@
         <service
             android:name=".InputAccessibilityService"
             android:exported="false"
-            android:label="QuickDesk 被控输入"
+            android:label="DialPOS Support 被控输入"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>

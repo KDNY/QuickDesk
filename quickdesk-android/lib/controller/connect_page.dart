@@ -318,7 +318,7 @@ class _ConnectPageState extends State<ConnectPage> {
               ),
               const SizedBox(height: 2),
               Text(
-                'QuickDesk',
+                'DialPOS Support',
                 style: TextStyle(color: scheme.outline, fontSize: 13),
               ),
             ],
