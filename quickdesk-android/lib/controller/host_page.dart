@@ -28,6 +28,8 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   bool _batteryExempt = false;
   bool _aiTools = false;
   bool _promptSkipped = false;
+  bool _deviceOwner = false;
+  bool _deviceTools = false;
 
   final InputInjector _injector = InputInjector();
   bool _shizukuRunning = false;
@@ -77,8 +79,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
       final battery = await _runtime.isBatteryExempt();
       final aiTools = await ChannelSkillDevice.isEnabled();
       final promptSkipped = await _runtime.isSharePromptSkipped();
+      final deviceOwner = await ChannelSkillDevice.isDeviceOwner();
+      final deviceTools = await ChannelSkillDevice.isDeviceToolsEnabled();
       if (!mounted) return;
       setState(() {
+        _deviceOwner = deviceOwner;
+        _deviceTools = deviceTools;
         _promptSkipped = promptSkipped;
         _overlayAllowed = overlay;
         _batteryExempt = battery;
@@ -514,10 +520,65 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                 if (mounted) setState(() => _aiTools = v);
               },
             ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(L10n.t('host.deviceOwner')),
+              subtitle: _deviceOwner
+                  ? null
+                  : SelectableText(
+                      L10n.t('host.deviceOwnerHint'),
+                      style: TextStyle(fontSize: 12, color: scheme.outline),
+                    ),
+              trailing: _deviceOwner
+                  ? TextButton(
+                      onPressed: _confirmClearDeviceOwner,
+                      child: Text(L10n.t('host.deviceOwnerRemove')),
+                    )
+                  : Text(L10n.t('host.deviceOwnerNo'),
+                      style: TextStyle(color: scheme.outline)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(L10n.t('host.allowDeviceTools')),
+              subtitle: Text(
+                L10n.t('host.allowDeviceToolsHint'),
+                style: TextStyle(fontSize: 12, color: scheme.outline),
+              ),
+              value: _deviceOwner && _deviceTools,
+              onChanged: _deviceOwner
+                  ? (v) async {
+                      await ChannelSkillDevice.setDeviceToolsEnabled(v);
+                      if (mounted) setState(() => _deviceTools = v);
+                    }
+                  : null,
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _confirmClearDeviceOwner() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(L10n.t('host.deviceOwnerRemoveTitle')),
+        content: Text(L10n.t('host.deviceOwnerRemoveBody')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(L10n.t('common.cancel'))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(L10n.t('host.deviceOwnerRemove'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ChannelSkillDevice.clearDeviceOwner();
+    } catch (_) {}
+    await _refreshUnattended();
   }
 
   Widget _buildAccessibilityPrompt(ColorScheme scheme) {

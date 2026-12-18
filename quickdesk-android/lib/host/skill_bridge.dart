@@ -32,6 +32,20 @@ class ChannelSkillDevice implements SkillDevice {
 
   static Future<void> setEnabled(bool enabled) =>
       _channel.invokeMethod('setEnabled', {'enabled': enabled});
+
+  /// M4: QuickDesk is Device Owner (set over ADB on a freshly reset device).
+  static Future<bool> isDeviceOwner() async =>
+      await _channel.invokeMethod<bool>('isDeviceOwner') ?? false;
+
+  /// Gives up Device Owner and switches "Allow updates and restart" off.
+  static Future<void> clearDeviceOwner() =>
+      _channel.invokeMethod('clearDeviceOwner');
+
+  static Future<bool> isDeviceToolsEnabled() async =>
+      await _channel.invokeMethod<bool>('isDeviceToolsEnabled') ?? false;
+
+  static Future<void> setDeviceToolsEnabled(bool enabled) =>
+      _channel.invokeMethod('setDeviceToolsEnabled', {'enabled': enabled});
 }
 
 /// Answers "qd-skill-bridge" extension messages the way quickdesk-skill-host does:

@@ -42,7 +42,7 @@ class AppSettings {
     }
     return AppSettings(
       signalingUrl: signalingUrl,
-      apiKey: prefs.getString(_kApiKey) ?? kBuildTimeApiKey,
+      apiKey: cleanApiKey(prefs.getString(_kApiKey) ?? kBuildTimeApiKey),
       lastDeviceId: prefs.getString(_kLastDeviceId) ?? '',
     );
   }
@@ -54,12 +54,17 @@ class AppSettings {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kSignalingUrl, signalingUrl.trim());
-    await prefs.setString(_kApiKey, apiKey.trim());
+    await prefs.setString(_kApiKey, cleanApiKey(apiKey));
     changes.value++;
     if (lastDeviceId != null) {
       await prefs.setString(_kLastDeviceId, lastDeviceId.trim());
     }
   }
+
+  /// A pasted key can carry invisible characters (the Android emulator's clipboard pads it with NULs),
+  /// which make every request fail with "Invalid HTTP header field value". Keys never contain them.
+  static String cleanApiKey(String value) =>
+      value.replaceAll(RegExp(r'[\x00-\x20\x7F]'), '');
 
   static bool isSecureSignalingUrl(String value) {
     final uri = Uri.tryParse(value.trim());

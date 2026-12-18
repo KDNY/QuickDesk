@@ -53,6 +53,15 @@
                 android:value="Remote support host for the device owner: keeps the device reachable by its technician" />
         </service>
         <receiver android:name=".HostService$DisconnectReceiver" android:exported="false" />
+        <receiver
+            android:name=".oem.QdDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".HostBootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
