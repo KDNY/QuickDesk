@@ -236,7 +236,7 @@ test('copy downloaded file is an explicit task-ID action, never a snapshot side 
     assert.doesNotMatch(windowSource, /function onFileTransferProgress|function findTransferByFilename/);
 });
 
-test('no log statement prints an access code', () => {
+test('no log statement prints an access code, a sign-in token or the API key', () => {
     const root = new URL('../../QuickDesk/', import.meta.url);
     const found = [];
     for (const name of readdirSync(root, { recursive: true })) {
@@ -245,7 +245,7 @@ test('no log statement prints an access code', () => {
             .replace(/"(?:\\.|[^"\\\n])*"/g, '""'); // only printed values matter, not the message text
         // A C++ statement up to its semicolon, or a QML console line.
         for (const [statement] of source.matchAll(/\b(?:LOG_[A-Z]+\s*\(|q(?:Debug|Info|Warning|Critical)\s*\()[^;]*;|console\.\w+\(.*/g)) {
-            if (/access_?code\b|access_?password|\bcurrentCode\b|\blatestCode\b/i.test(statement))
+            if (/access_?code\b|access_?password|\bcurrentCode\b|\blatestCode\b|api_?key|(?:access|refresh|user)_?token/i.test(statement))
                 found.push(`${name}: ${statement.slice(0, 120)}`);
         }
     }
