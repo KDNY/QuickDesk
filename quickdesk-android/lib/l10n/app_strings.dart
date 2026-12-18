@@ -106,7 +106,7 @@ class L10n {
     "account.error.RATE_LIMITED": "请求过于频繁，请稍后重试",
     "account.error.SESSION_EXPIRED": "登录已过期，请重新登录",
     // 通用
-    'app.name': 'QuickDesk',
+    'app.name': 'DialPOS Support',
     'common.back': '返回',
     'common.cancel': '取消',
     'common.copy': '复制',
@@ -115,8 +115,8 @@ class L10n {
     // 首页 / 模式
     'home.controller': '主控',
     'home.host': '被控',
-    'home.titleController': 'QuickDesk · 主控',
-    'home.titleHost': 'QuickDesk · 被控',
+    'home.titleController': 'DialPOS Support · 主控',
+    'home.titleHost': 'DialPOS Support · 被控',
     'home.language': '语言',
 
     // 连接页
@@ -222,12 +222,12 @@ class L10n {
     'host.shizukuHint': '提示：安装并启动 Shizuku 后可解锁增强档（更流畅、支持完整键盘）。',
     'host.a11yTitle': '需要开启无障碍服务',
     'host.a11yDesc':
-        '被控时需要「QuickDesk 被控输入」无障碍服务来执行远程点击与滑动。'
+        '被控时需要「DialPOS Support 被控输入」无障碍服务来执行远程点击与滑动。'
         '点击下方按钮前往系统设置开启，然后重新点「开启被控」。',
     'host.a11yGo': '前往无障碍设置',
     // 被控端 controller 状态消息
     'host.msgCheckA11y': '检查无障碍权限',
-    'host.msgNeedA11y': '请先开启 QuickDesk 无障碍服务',
+    'host.msgNeedA11y': '请先开启 DialPOS Support 无障碍服务',
     'host.msgProvisioning': '注册设备中',
     'host.msgConnecting': '连接信令服务器',
     'host.msgOnline': '已上线，等待连接',
@@ -247,9 +247,9 @@ class L10n {
     'host.deviceOwnerHint': '静默更新和重启需要。仅可在刚恢复出厂设置的设备上通过 USB 设置：adb shell dpm set-device-owner com.quickcoder.quickdesk_android/.oem.QdDeviceAdminReceiver',
     'host.deviceOwnerRemove': '移除',
     'host.deviceOwnerRemoveTitle': '移除设备所有者？',
-    'host.deviceOwnerRemoveBody': 'QuickDesk 将无法再静默更新应用或重启本设备。之后只能在恢复出厂设置后再次设置。',
+    'host.deviceOwnerRemoveBody': 'DialPOS Support 将无法再静默更新应用或重启本设备。之后只能在恢复出厂设置后再次设置。',
     'host.allowDeviceTools': '允许更新和重启',
-    'host.allowDeviceToolsHint': '已连接的技术人员的 AI 可安装经我们签名的 DialPOS 和 QuickDesk 更新，并可重启本设备。需要设备所有者和“允许 AI 工具”。',
+    'host.allowDeviceToolsHint': '已连接的技术人员的 AI 可安装经我们签名的 DialPOS 和 DialPOS Support 更新，并可重启本设备。需要设备所有者和“允许 AI 工具”。',
     'host.msgSignalDropped': '信令连接断开',
     'host.msgServerError': '服务器错误: {code}',
     'host.msgStartFailed': '启动失败: {e}',
@@ -347,7 +347,7 @@ class L10n {
     "account.error.INVALID_PASSWORD": "Password does not meet the requirements",
     "account.error.RATE_LIMITED": "Too many requests. Please try again later",
     "account.error.SESSION_EXPIRED": "Session expired. Please sign in again",
-    'app.name': 'QuickDesk',
+    'app.name': 'DialPOS Support',
     'common.back': 'Back',
     'common.cancel': 'Cancel',
     'common.copy': 'Copy',
@@ -355,8 +355,8 @@ class L10n {
 
     'home.controller': 'Control',
     'home.host': 'Share',
-    'home.titleController': 'QuickDesk · Control',
-    'home.titleHost': 'QuickDesk · Share',
+    'home.titleController': 'DialPOS Support · Control',
+    'home.titleHost': 'DialPOS Support · Share',
     'home.language': 'Language',
 
     'connect.title': 'Connect to a device',
@@ -461,13 +461,13 @@ class L10n {
         '(smoother, full keyboard).',
     'host.a11yTitle': 'Accessibility service required',
     'host.a11yDesc':
-        'Sharing needs the "QuickDesk input" accessibility service to '
+        'Sharing needs the "DialPOS Support input" accessibility service to '
         'perform remote taps and swipes. Tap below to enable it in system settings, '
         'then tap "Start sharing" again.',
     'host.a11yGo': 'Open accessibility settings',
     'host.msgCheckA11y': 'Checking accessibility permission',
     'host.msgNeedA11y':
-        'Please enable the QuickDesk accessibility service first',
+        'Please enable the DialPOS Support accessibility service first',
     'host.msgProvisioning': 'Registering device',
     'host.msgConnecting': 'Connecting to signaling server',
     'host.msgOnline': 'Online, waiting for connections',
@@ -487,9 +487,9 @@ class L10n {
     'host.deviceOwnerHint': 'Needed for silent updates and restart. Can only be set over USB on a freshly reset device: adb shell dpm set-device-owner com.quickcoder.quickdesk_android/.oem.QdDeviceAdminReceiver',
     'host.deviceOwnerRemove': 'Remove',
     'host.deviceOwnerRemoveTitle': 'Remove device owner?',
-    'host.deviceOwnerRemoveBody': 'QuickDesk will no longer be able to update apps silently or restart this device. Setting it again needs a factory reset.',
+    'host.deviceOwnerRemoveBody': 'DialPOS Support will no longer be able to update apps silently or restart this device. Setting it again needs a factory reset.',
     'host.allowDeviceTools': 'Allow updates and restart',
-    'host.allowDeviceToolsHint': "A connected technician's AI can install DialPOS and QuickDesk updates signed with our keys, and restart this device. Needs device owner and \"Allow AI tools\".",
+    'host.allowDeviceToolsHint': "A connected technician's AI can install DialPOS and DialPOS Support updates signed with our keys, and restart this device. Needs device owner and \"Allow AI tools\".",
     'host.msgSignalDropped': 'Signaling connection dropped',
     'host.msgServerError': 'Server error: {code}',
     'host.msgStartFailed': 'Start failed: {e}',

@@ -73,7 +73,7 @@ class ScreenCaptureService : Service() {
                 "屏幕共享",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "QuickDesk 正在被远程控制/共享屏幕"
+                description = "DialPOS Support 正在被远程控制/共享屏幕"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -87,7 +87,7 @@ class ScreenCaptureService : Service() {
         }
 
         return builder
-            .setContentTitle("QuickDesk 屏幕共享中")
+            .setContentTitle("DialPOS Support 屏幕共享中")
             .setContentText("您的屏幕正在被远程访问")
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setOngoing(true)
