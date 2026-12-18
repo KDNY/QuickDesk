@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../component"
-import "../util/DeviceSort.js" as DeviceSort
+import "../util/ClientRows.js" as ClientRows
 
 ColumnLayout {
     id: root
@@ -13,7 +13,7 @@ ColumnLayout {
     readonly property var cloud: mainController ? mainController.cloudDeviceManager : null
     readonly property bool isLoggedIn: !!(mainController && mainController.authManager
                                           && mainController.authManager.isLoggedIn)
-    readonly property var clients: DeviceSort.clientRows(
+    readonly property var clients: ClientRows.clientRows(
         isLoggedIn && cloud ? cloud.myDevices : [],
         mainController ? mainController.deviceId : "", searchBox.text)
     property string selectedDeviceId: ""
