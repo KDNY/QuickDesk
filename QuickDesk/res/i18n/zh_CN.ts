@@ -45,36 +45,159 @@
     </message>
 </context>
 <context>
-    <name>ConnectionListPanel</name>
+    <name>AddClientDialog</name>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="14"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="57"/>
+        <source>The access code is not correct</source>
+        <translation>访问码不正确</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="59"/>
+        <source>No device has this Device ID</source>
+        <translation>没有使用此设备 ID 的设备</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="61"/>
+        <source>Too many attempts. Wait a while and try again.</source>
+        <translation>尝试次数过多，请稍后再试。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="63"/>
+        <source>The device could not be added. Check the connection and try again.</source>
+        <translation>无法添加设备，请检查网络连接后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="72"/>
+        <source>Add client</source>
+        <translation>添加客户端</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="79"/>
+        <source>Enter the Device ID and access code shown in DialPOS Support on the device. It stays in your list after this, also while offline.</source>
+        <translation>请输入设备上 DialPOS Support 显示的设备 ID 和访问码。添加后设备会一直保留在列表中，离线时也不会消失。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="88"/>
+        <source>Enter 9-digit device ID</source>
+        <translation>输入 9 位设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="96"/>
+        <source>Enter access code</source>
+        <translation>输入访问码</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="113"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="120"/>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+</context>
+<context>
+    <name>ClientListPanel</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="29"/>
+        <source>This device is offline</source>
+        <translation>该设备已离线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="34"/>
+        <source>Last seen: %1</source>
+        <translation>最后在线：%1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="35"/>
+        <source>Not seen yet</source>
+        <translation>从未上线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="48"/>
         <source>Connected Clients</source>
         <translation>已连接的客户端</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="14"/>
-        <source>My Remote Connections</source>
-        <translation>我的远程连接</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="57"/>
+        <source>Online: %1</source>
+        <translation>在线：%1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="51"/>
-        <source>No clients connected</source>
-        <translation>暂无客户端连接</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="58"/>
+        <source>Offline: %1</source>
+        <translation>离线：%1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="52"/>
-        <source>No remote connections</source>
-        <translation>暂无远程连接</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="102"/>
+        <source>Sign in with the support account to see its client devices</source>
+        <translation>登录支持账号以查看其客户端设备</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="152"/>
-        <source>View Remote Desktop</source>
-        <translation>查看远程桌面</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="111"/>
+        <source>Sign in</source>
+        <translation>登录</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ConnectionListPanel.qml" line="175"/>
-        <source>Disconnect</source>
-        <translation>断开连接</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="132"/>
+        <source>Search restaurant, station or device ID</source>
+        <translation>搜索餐厅、站点或设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="136"/>
+        <source>Add client</source>
+        <translation>添加客户端</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="147"/>
+        <source>Reconnecting to the server. Statuses may be out of date.</source>
+        <translation>正在重新连接服务器，状态可能不是最新。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="176"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="177"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="178"/>
+        <source>Device ID</source>
+        <translation>设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="179"/>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
+        <source>Online</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="327"/>
+        <source>Double-click to fill in its Device ID</source>
+        <translation>双击以填入其设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="339"/>
+        <source>No device matches your search</source>
+        <translation>没有符合搜索条件的设备</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="340"/>
+        <source>No client devices yet. Add one with its Device ID and access code.</source>
+        <translation>还没有客户端设备。请使用设备 ID 和访问码添加。</translation>
     </message>
 </context>
 <context>
@@ -1318,6 +1441,21 @@
         <location filename="../../qml/pages/RemoteControlPage.qml" line="495"/>
         <source>Refresh failed: </source>
         <translation>刷新失败：</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="257"/>
+        <source>Viewing this PC: %1</source>
+        <translation>正在查看此电脑：%1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="273"/>
+        <source>Disconnect</source>
+        <translation>断开连接</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="460"/>
+        <source>Device %1 added</source>
+        <translation>已添加设备 %1</translation>
     </message>
 </context>
 <context>

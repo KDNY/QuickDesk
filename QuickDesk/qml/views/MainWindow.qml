@@ -12,18 +12,19 @@ import "../quickdeskcomponent"
 
 ApplicationWindow {
     id: root
-    width: 900
-    height: 600
+    width: 1100
+    height: 680
     minimumWidth: 900
-    maximumWidth: 900
     minimumHeight: 600
-    maximumHeight: 600
     visible: true
     title: qsTr("DialPOS Support")
     color: Theme.background
     
+    property bool wasMaximized: false
+
     onClosing: function(close) {
         close.accepted = false
+        wasMaximized = visibility === Window.Maximized
         root.hide()
         SystemTrayManager.minimizeToTray()
     }
@@ -274,7 +275,8 @@ ApplicationWindow {
     Connections {
         target: SystemTrayManager
         function onShowWindowRequested() {
-            root.show()
+            if (!root.visible && root.wasMaximized) root.showMaximized()
+            else if (root.visibility !== Window.Maximized) root.show()
             root.raise()
             root.requestActivate()
         }
@@ -781,7 +783,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             
-            isExpanded: true
+            isExpanded: root.width >= 1000   // narrow window: icons only, more room for the page
             collapsedWidth: 48
             expandedWidth: 200
             
@@ -829,8 +831,8 @@ ApplicationWindow {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: Theme.spacingMedium
-                        anchors.rightMargin: Theme.spacingMedium
+                        anchors.leftMargin: navigationView.isExpanded ? Theme.spacingMedium : 6
+                        anchors.rightMargin: anchors.leftMargin
                         spacing: Theme.spacingSmall
 
                         // User avatar / icon
@@ -1060,15 +1062,6 @@ ApplicationWindow {
                             delete root.pendingDeviceCredentials[deviceId]
                             remoteControlPage.resetConnectingState()
                         }
-                    }
-                    onViewConnectionRequested: function(deviceId) {
-                        console.log("View connection requested:", deviceId)
-                        root.showOrSwitchToDevice(deviceId)
-                    }
-                    onDisconnectRequested: function(deviceId) {
-                        console.log("Disconnect requested from RemoteControlPage:", deviceId)
-                        // Use unified disconnect function
-                        root.disconnectFromRemoteHost(deviceId)
                     }
                 }
 

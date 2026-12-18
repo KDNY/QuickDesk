@@ -42,6 +42,8 @@ class CloudDeviceManager : public QObject {
     Q_PROPERTY(QVariantList myDevices READ myDevices NOTIFY myDevicesChanged)
     Q_PROPERTY(QVariantList myFavorites READ myFavorites NOTIFY myFavoritesChanged)
     Q_PROPERTY(QVariantList connectionLogs READ connectionLogs NOTIFY connectionLogsChanged)
+    // False while the events socket is down: online states may be out of date.
+    Q_PROPERTY(bool synced READ synced NOTIFY syncedChanged)
 
 public:
     explicit CloudDeviceManager(ServerManager* serverManager,
@@ -53,6 +55,9 @@ public:
     // My Devices
     Q_INVOKABLE void fetchMyDevices();
     Q_INVOKABLE void autoBindDevice(const QString& deviceId);
+    // Adds a client device to the signed-in account. The server requires the
+    // device's current access code as proof; result via addDeviceFinished.
+    Q_INVOKABLE void addDevice(const QString& deviceId, const QString& accessCode);
     Q_INVOKABLE void unbindDevice(const QString& deviceId);
     Q_INVOKABLE void setDeviceRemark(const QString& deviceId, const QString& remark);
 
@@ -111,8 +116,12 @@ public:
     QVariantList myDevices() const;
     QVariantList myFavorites() const;
     QVariantList connectionLogs() const;
+    bool synced() const { return m_syncBootstrapComplete; }
 
 signals:
+    void syncedChanged();
+    // errorCode: "" on success, else the server's problem code or "NETWORK".
+    void addDeviceFinished(const QString& deviceId, const QString& errorCode);
     void myDevicesChanged();
     void myFavoritesChanged();
     void connectionLogsChanged();
@@ -142,6 +151,7 @@ private:
     void applyFavoriteEvent(const QString& type, const QJsonObject& data);
     void refreshDeviceAccessCode(const QString& deviceId, qint64 eventRev);
     void sendAuthFrame();
+    void setSynced(bool synced);
     bool shouldApplyWireFrame(const QString& type, qint64 rev);
     void setDeviceRev(const QString& deviceId, qint64 rev);
     qint64 deviceRev(const QString& deviceId) const;
