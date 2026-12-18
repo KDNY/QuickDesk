@@ -103,7 +103,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings.js'
@@ -115,6 +115,10 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const settingsStore = useSettingsStore()
+// The browser tab follows the Site Name setting.
+watch(() => settingsStore.siteName, (name) => {
+  if (name) document.title = name + ' Admin'
+})
 const locale = ref(getLocale())
 const currentLocale = computed(() => locale.value)
 const activeMenu = computed(() => {

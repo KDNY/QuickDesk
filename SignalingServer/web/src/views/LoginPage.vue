@@ -108,7 +108,6 @@ async function loadSiteName() {
     const data = await getSettings()
     if (data.site_name) {
       siteName.value = data.site_name
-      document.title = data.site_name + ' Admin'
     }
   } catch (e) {
     console.error('Failed to load site name:', e)
