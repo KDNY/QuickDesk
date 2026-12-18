@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QString>
 #include <QHash>
+#include <QSet>
 #include <QVariantList>
 #include <QWebSocket>
 
@@ -58,8 +59,14 @@ public:
     // Adds a client device to the signed-in account. The server requires the
     // device's current access code as proof; result via addDeviceFinished.
     Q_INVOKABLE void addDevice(const QString& deviceId, const QString& accessCode);
-    Q_INVOKABLE void unbindDevice(const QString& deviceId);
-    Q_INVOKABLE void setDeviceRemark(const QString& deviceId, const QString& remark);
+    // Stores the account's own names for a registered device or a favorite.
+    // |names| holds only what changed: restaurant_name / station_name; an empty
+    // name goes back to the one the device reports. Result via clientSaved.
+    Q_INVOKABLE void renameClient(const QString& deviceId, const QVariantMap& names);
+    // Removes a client: its registration with the account (the server also drops
+    // the favorite), or just the favorite if it is not registered. Connection
+    // logs stay. Result via clientDeleted.
+    Q_INVOKABLE void deleteClient(const QString& deviceId);
 
     // §2.23: access_code upload. Uses device_secret (Bearer) + X-API-Key.
     // Host delivers device_secret through native-messaging at hostReady;
@@ -106,7 +113,6 @@ public:
     // My Favorites
     Q_INVOKABLE void fetchFavorites();
     Q_INVOKABLE void addFavorite(const QString& deviceId, const QString& name, const QString& password);
-    Q_INVOKABLE void updateFavorite(const QString& deviceId, const QString& name, const QString& password);
     Q_INVOKABLE void removeFavorite(const QString& deviceId);
 
     // Realtime events WebSocket (§2.8)
@@ -122,6 +128,8 @@ signals:
     void syncedChanged();
     // errorCode: "" on success, else the server's problem code or "NETWORK".
     void addDeviceFinished(const QString& deviceId, const QString& errorCode);
+    void clientSaved(const QString& deviceId, const QString& errorCode);
+    void clientDeleted(const QString& deviceId, const QString& errorCode);
     void myDevicesChanged();
     void myFavoritesChanged();
     void connectionLogsChanged();
@@ -172,6 +180,9 @@ private:
     QVariantList m_myFavorites;
     QVariantList m_connectionLogs;
     QHash<QString, qint64> m_deviceRevs;
+    // Devices removed since the last snapshot. An event that was already on its
+    // way must not put them back in the list.
+    QSet<QString> m_removedDevices;
 
     // De-dup guard for syncAccessCode (R28): three MainController
     // listeners (hostReady / accessCodeChanged / deviceSecretReady) can

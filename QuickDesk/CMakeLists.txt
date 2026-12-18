@@ -252,7 +252,11 @@ qt_add_qml_module(QuickDesk
         qml/quickdeskcomponent/FloatingToolButton.qml
         qml/quickdeskcomponent/TrustConfirmationDialog.qml
         qml/quickdeskcomponent/ClientListPanel.qml
+        qml/quickdeskcomponent/ClientTable.qml
+        qml/quickdeskcomponent/ClientActions.qml
         qml/quickdeskcomponent/AddClientDialog.qml
+        qml/quickdeskcomponent/EditClientDialog.qml
+        qml/quickdeskcomponent/DeleteClientDialog.qml
         qml/quickdeskcomponent/RemoteDeviceSelector.qml
         qml/quickdeskcomponent/VideoStatsOverlay.qml
         qml/quickdeskcomponent/LoginDialog.qml        

@@ -80,6 +80,35 @@ QList<QPair<QString, QString>> CloudDeviceManager::deviceSecretHeaders() const
 // My Devices
 // ========================================================================
 
+namespace {
+
+// True if |rows| has the device; also takes it out unless |remove| is false.
+bool removeRow(QVariantList& rows, const QString& deviceId, bool remove = true)
+{
+    for (int i = 0; i < rows.size(); ++i) {
+        if (rows[i].toMap()["device_id"].toString() != deviceId) continue;
+        if (remove) rows.removeAt(i);
+        return true;
+    }
+    return false;
+}
+
+// "Restaurant - Station" as the lists show it (see ClientRows.js).
+QString clientName(const QVariantMap& row)
+{
+    QString station;
+    for (const char* key : {"station_name", "remark", "device_name"}) {
+        station = row[key].toString().trimmed();
+        if (!station.isEmpty()) break;
+    }
+    const QString restaurant = row["restaurant_name"].toString().trimmed();
+    return restaurant.isEmpty() ? station
+         : station.isEmpty()    ? restaurant
+                                : restaurant + " - " + station;
+}
+
+} // namespace
+
 void CloudDeviceManager::fetchMyDevices()
 {
     if (!m_authManager->isLoggedIn()) return;
@@ -187,64 +216,62 @@ void CloudDeviceManager::addDevice(const QString& deviceId, const QString& acces
         });
 }
 
-void CloudDeviceManager::unbindDevice(const QString& deviceId)
+void CloudDeviceManager::renameClient(const QString& deviceId, const QVariantMap& names)
 {
-    if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
-
-    QUrl url(httpBaseUrl() + "v1/me/devices/" + deviceId);
-
-    m_authManager->request("DELETE", url, QString(),
+    m_authManager->request("PATCH", QUrl(httpBaseUrl() + "v1/me/devices/" + deviceId),
+        QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(names)).toJson(QJsonDocument::Compact)),
         [this, deviceId](int statusCode, const std::string& errorMsg, const std::string& data) {
-            Q_UNUSED(data);
-            QMetaObject::invokeMethod(this, [this, statusCode, errorMsg, deviceId]() {
-                if (statusCode != 200 || !errorMsg.empty()) {
-                    LOG_WARN("[CloudDeviceManager] unbindDevice({}) failed: status={} err={}",
+            QMetaObject::invokeMethod(this, [this, deviceId, statusCode, errorMsg, data]() {
+                const QJsonObject reply = QJsonDocument::fromJson(QByteArray::fromStdString(data)).object();
+                if (statusCode != 200) {
+                    LOG_WARN("[CloudDeviceManager] renameClient({}) failed: status={} err={}",
                              deviceId.toStdString(), statusCode, errorMsg);
+                    emit clientSaved(deviceId, reply["code"].toString("NETWORK"));
                     return;
                 }
-                LOG_INFO("[CloudDeviceManager] Device unbound: {}",
-                         deviceId.toStdString());
-                // Realtime will emit device.unbound; patch local cache
-                // proactively so the UI updates instantly.
-                for (int i = m_myDevices.size() - 1; i >= 0; --i) {
-                    if (m_myDevices[i].toMap()["device_id"].toString() == deviceId) {
-                        m_myDevices.removeAt(i);
+                // The server also sends an event; patch now so every list on
+                // this PC changes at once, even while the events socket is down.
+                auto patch = [&](QVariantList& rows) {
+                    bool changed = false;
+                    for (auto& value : rows) {
+                        QVariantMap row = value.toMap();
+                        if (row["device_id"].toString() != deviceId) continue;
+                        for (const char* key : {"restaurant_name", "station_name"}) {
+                            row[key] = reply[QLatin1String(key)].toString();
+                        }
+                        value = row;
+                        changed = true;
                     }
-                }
-                emit myDevicesChanged();
+                    return changed;
+                };
+                if (patch(m_myDevices)) emit myDevicesChanged();
+                if (patch(m_myFavorites)) emit myFavoritesChanged();
+                emit clientSaved(deviceId, QString());
             });
         });
 }
 
-void CloudDeviceManager::setDeviceRemark(const QString& deviceId, const QString& remark)
+void CloudDeviceManager::deleteClient(const QString& deviceId)
 {
-    if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
-
-    // §2.2: PATCH /v1/me/devices/:device_id {remark?, device_name?}
-    QUrl url(httpBaseUrl() + "v1/me/devices/" + deviceId);
-    QJsonObject body;
-    body["remark"] = remark;
-    QString bodyData = QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    m_authManager->request("PATCH", url, bodyData,
+    if (!removeRow(m_myDevices, deviceId, false)) {
+        removeFavorite(deviceId);
+        return;
+    }
+    m_authManager->request("DELETE", QUrl(httpBaseUrl() + "v1/me/devices/" + deviceId), QString(),
         [this, deviceId](int statusCode, const std::string& errorMsg, const std::string& data) {
-            Q_UNUSED(data);
-            QMetaObject::invokeMethod(this, [statusCode, errorMsg, deviceId]() {
-                if (statusCode != 200 || !errorMsg.empty()) {
-                    LOG_WARN("[CloudDeviceManager] setDeviceRemark({}) failed: status={} err={}",
+            QMetaObject::invokeMethod(this, [this, deviceId, statusCode, errorMsg, data]() {
+                if (statusCode != 200) {
+                    LOG_WARN("[CloudDeviceManager] deleteClient({}) failed: status={} err={}",
                              deviceId.toStdString(), statusCode, errorMsg);
+                    emit clientDeleted(deviceId, QJsonDocument::fromJson(QByteArray::fromStdString(data))
+                                                     .object()["code"].toString("NETWORK"));
                     return;
                 }
-                LOG_INFO("[CloudDeviceManager] Remark updated for {}",
-                         deviceId.toStdString());
-                // Local patch — server will emit device.remark.changed
-                // via realtime too, but we front-run for snappier UI.
-                // Field name is intentionally `remark` (matches server envelope).
-                // Note: we don't have the new value echoed back in the
-                // response envelope, so rely on the next realtime event
-                // for an authoritative refresh. Still, patch what we set
-                // ourselves for immediate visibility.
-                // (realtime event will overwrite on arrival)
+                LOG_INFO("[CloudDeviceManager] Client deleted: {}", deviceId.toStdString());
+                m_removedDevices.insert(deviceId);
+                if (removeRow(m_myDevices, deviceId)) emit myDevicesChanged();
+                if (removeRow(m_myFavorites, deviceId)) emit myFavoritesChanged();
+                emit clientDeleted(deviceId, QString());
             });
         });
 }
@@ -321,7 +348,7 @@ void CloudDeviceManager::refreshDeviceAccessCodeNow(
                     }
                 }
 
-                if (idx < 0) {
+                if (idx < 0 && !m_removedDevices.contains(deviceId)) {
                     QVariantMap row = obj.toVariantMap();
                     if (m_serverRev > deviceRev(deviceId)) {
                         setDeviceRev(deviceId, m_serverRev);
@@ -330,6 +357,11 @@ void CloudDeviceManager::refreshDeviceAccessCodeNow(
                     emit myDevicesChanged();
                     LOG_INFO("[CloudDeviceManager] Refreshed access_code and inserted device: {}",
                              deviceId.toStdString());
+                    if (onSuccess) onSuccess(accessCode);
+                    return;
+                }
+
+                if (idx < 0) {
                     if (onSuccess) onSuccess(accessCode);
                     return;
                 }
@@ -527,29 +559,14 @@ QString CloudDeviceManager::getDeviceOs(const QString& deviceId) const
 
 QString CloudDeviceManager::getDeviceDisplayName(const QString& deviceId) const
 {
-    for (const auto& v : m_myDevices) {
-        QVariantMap d = v.toMap();
-        if (d["device_id"].toString() == deviceId) {
-            QString remark = d["remark"].toString();
-            if (!remark.isEmpty())
-                return remark + " (" + deviceId + ")";
-            QString name = d["device_name"].toString();
-            if (!name.isEmpty())
-                return name + " (" + deviceId + ")";
-            break;
+    for (const auto* rows : {&m_myDevices, &m_myFavorites}) {
+        for (const auto& value : *rows) {
+            const QVariantMap row = value.toMap();
+            if (row["device_id"].toString() != deviceId) continue;
+            const QString name = clientName(row);
+            if (!name.isEmpty()) return name + " (" + deviceId + ")";
         }
     }
-
-    for (const auto& v : m_myFavorites) {
-        QVariantMap f = v.toMap();
-        if (f["device_id"].toString() == deviceId) {
-            QString name = f["device_name"].toString();
-            if (!name.isEmpty())
-                return name + " (" + deviceId + ")";
-            break;
-        }
-    }
-
     return deviceId;
 }
 
@@ -603,7 +620,7 @@ void CloudDeviceManager::recordConnection(const QString& deviceId, int duration,
     if (!errorMsg.isEmpty()) body["error_msg"] = errorMsg;
     // Best-effort enrichment: look up display name from current cache.
     QString name = getDeviceDisplayName(deviceId);
-    if (name != deviceId) body["device_name"] = name;
+    if (name != deviceId) body["device_name"] = name.left(100);  // server column size
 
     QString bodyData = QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact));
 
@@ -721,33 +738,6 @@ void CloudDeviceManager::addFavorite(const QString& deviceId,
         });
 }
 
-void CloudDeviceManager::updateFavorite(const QString& deviceId,
-                                         const QString& name,
-                                         const QString& password)
-{
-    if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
-
-    QUrl url(httpBaseUrl() + "v1/me/favorites/" + deviceId);
-    QJsonObject body;
-    if (!name.isEmpty())     body["device_name"]     = name;
-    if (!password.isEmpty()) body["access_password"] = password;
-    QString bodyData = QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    m_authManager->request("PATCH", url, bodyData,
-        [this](int statusCode, const std::string& errorMsg, const std::string& data) {
-            Q_UNUSED(data);
-            QMetaObject::invokeMethod(this, [this, statusCode, errorMsg]() {
-                if (statusCode != 200 || !errorMsg.empty()) {
-                    LOG_WARN("[CloudDeviceManager] updateFavorite failed: status={} err={}",
-                             statusCode, errorMsg);
-                    return;
-                }
-                LOG_INFO("[CloudDeviceManager] Favorite updated");
-                fetchFavorites();
-            });
-        });
-}
-
 void CloudDeviceManager::removeFavorite(const QString& deviceId)
 {
     if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
@@ -761,16 +751,12 @@ void CloudDeviceManager::removeFavorite(const QString& deviceId)
                 if (statusCode != 200 || !errorMsg.empty()) {
                     LOG_WARN("[CloudDeviceManager] removeFavorite failed: status={} err={}",
                              statusCode, errorMsg);
+                    emit clientDeleted(deviceId, QStringLiteral("NETWORK"));
                     return;
                 }
                 LOG_INFO("[CloudDeviceManager] Favorite removed");
-                // Local patch plus refetch fallback.
-                for (int i = m_myFavorites.size() - 1; i >= 0; --i) {
-                    if (m_myFavorites[i].toMap()["device_id"].toString() == deviceId) {
-                        m_myFavorites.removeAt(i);
-                    }
-                }
-                emit myFavoritesChanged();
+                if (removeRow(m_myFavorites, deviceId)) emit myFavoritesChanged();
+                emit clientDeleted(deviceId, QString());
             });
         });
 }
@@ -1002,6 +988,7 @@ void CloudDeviceManager::handleSnapshotFrame(const QJsonObject& msg)
     QJsonArray devices = data["devices"].toArray();
     m_myDevices.clear();
     m_deviceRevs.clear();
+    m_removedDevices.clear();
     int onlineCount = 0;
     int loggedInCount = 0;
     QStringList diagParts;
@@ -1076,6 +1063,7 @@ void CloudDeviceManager::applyDeviceEvent(const QString& type, const QJsonObject
     }
 
     if (type == "device.unbound" || type == "device.ownership.lost") {
+        m_removedDevices.insert(deviceId);
         if (idx >= 0) {
             m_myDevices.removeAt(idx);
             emit myDevicesChanged();
@@ -1084,6 +1072,7 @@ void CloudDeviceManager::applyDeviceEvent(const QString& type, const QJsonObject
         return;
     }
     if (type == "device.bound" || type == "device.added") {
+        m_removedDevices.remove(deviceId);
         // Insert or patch from the event payload only. The snapshot is the
         // authoritative full baseline; subsequent events are revision-ordered
         // patches. Avoid HTTP refetch here so cross-channel ordering cannot
@@ -1109,6 +1098,7 @@ void CloudDeviceManager::applyDeviceEvent(const QString& type, const QJsonObject
         }
         return;
     }
+    if (m_removedDevices.contains(deviceId)) return;
     // For update events, patch selected fields on the existing row.
     if (idx < 0) {
         // A revision-ordered event for a device missing from the local

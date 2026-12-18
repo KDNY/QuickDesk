@@ -1076,7 +1076,8 @@ ApplicationWindow {
 
                     onConnectToDevice: function(deviceId, accessCode) {
                         navigationView.currentIndex = 0
-                        remoteControlPage.connectWithCredentials(deviceId, accessCode)
+                        if (accessCode) remoteControlPage.connectWithCredentials(deviceId, accessCode)
+                        else remoteControlPage.askForPassword(deviceId)
                     }
 
                     onShowToast: function(message, toastType) {

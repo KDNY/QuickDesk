@@ -63,7 +63,11 @@
         <file>qml/quickdeskcomponent/RemoteTabBar.qml</file>
         <file>qml/quickdeskcomponent/FloatingToolButton.qml</file>
         <file>qml/quickdeskcomponent/ClientListPanel.qml</file>
+        <file>qml/quickdeskcomponent/ClientTable.qml</file>
+        <file>qml/quickdeskcomponent/ClientActions.qml</file>
         <file>qml/quickdeskcomponent/AddClientDialog.qml</file>
+        <file>qml/quickdeskcomponent/EditClientDialog.qml</file>
+        <file>qml/quickdeskcomponent/DeleteClientDialog.qml</file>
         <file>qml/quickdeskcomponent/RemoteDeviceSelector.qml</file>
         <file>qml/quickdeskcomponent/VideoStatsOverlay.qml</file>
         <file>qml/quickdeskcomponent/LoginDialog.qml</file>        

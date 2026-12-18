@@ -16,24 +16,12 @@ ColumnLayout {
     readonly property var clients: ClientRows.clientRows(
         isLoggedIn && cloud ? cloud.myDevices : [],
         mainController ? mainController.deviceId : "", searchBox.text)
-    property string selectedDeviceId: ""
 
-    // An online client was chosen: the page fills in its ID, nothing else.
-    signal clientChosen(string deviceId)
+    signal connectRequested(var row)
+    signal editRequested(var row)
+    signal deleteRequested(var row)
     signal loginRequested()
     signal addClientRequested()
-    signal showToast(string message, int toastType)
-
-    function choose(row) {
-        if (row.online) root.clientChosen(row.deviceId)
-        else root.showToast(qsTr("This device is offline"), QDToast.Type.Info)
-    }
-
-    function lastSeenText(row) {
-        var seen = row.lastSeen ? new Date(row.lastSeen) : null
-        return seen && !isNaN(seen) ? qsTr("Last seen: %1").arg(seen.toLocaleString(Qt.locale(), Locale.ShortFormat))
-                                    : qsTr("Not seen yet")
-    }
 
     spacing: Theme.spacingSmall
 
@@ -150,185 +138,16 @@ ColumnLayout {
                 elide: Text.ElideRight
             }
 
-            Item {
+            ClientTable {
                 id: table
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-
-                // Device ID and Status never shrink; the two names share the rest.
-                readonly property int pad: Theme.spacingSmall
-                readonly property int gap: Theme.spacingMedium
-                readonly property int idWidth: 76
-                readonly property int statusWidth: 72
-                readonly property int rowWidth: width - 12   // room for the scroll bar
-                readonly property real namesWidth: Math.max(0, rowWidth - pad * 2 - gap * 3 - idWidth - statusWidth)
-                readonly property real restaurantWidth: Math.floor(namesWidth * 0.55)
-                readonly property real stationWidth: Math.floor(namesWidth - restaurantWidth)
-
-                Row {
-                    id: header
-                    x: table.pad
-                    height: 28
-                    spacing: table.gap
-
-                    Repeater {
-                        model: [
-                            { label: qsTr("Restaurant Name"), w: table.restaurantWidth },
-                            { label: qsTr("Station Name"), w: table.stationWidth },
-                            { label: qsTr("Device ID"), w: table.idWidth },
-                            { label: qsTr("Status"), w: table.statusWidth }
-                        ]
-                        Text {
-                            required property var modelData
-                            width: modelData.w
-                            height: header.height
-                            text: modelData.label
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.weight: Font.DemiBold
-                            color: Theme.textSecondary
-                            elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                }
-
-                Rectangle {
-                    id: headerLine
-                    anchors.top: header.bottom
-                    width: table.rowWidth
-                    height: 1
-                    color: Theme.border
-                }
-
-                ListView {
-                    id: list
-                    objectName: "clientList"
-                    anchors.top: headerLine.bottom
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    activeFocusOnTab: true
-                    ScrollBar.vertical: QDScrollBar {
-                        objectName: "clientScrollBar"
-                        autoHide: false
-                    }
-
-                    // The model is the row count, so a status change updates rows in
-                    // place: the scroll position and a double-click in progress survive.
-                    readonly property var rows: root.clients.rows
-                    onRowsChanged: {
-                        var y = contentY
-                        if (model !== rows.length) model = rows.length
-                        contentY = Math.max(0, Math.min(y, contentHeight - height))
-                    }
-                    model: 0
-
-                    function step(by) {
-                        if (!rows.length) return
-                        var at = rows.findIndex(function(r) { return r.deviceId === root.selectedDeviceId })
-                        at = Math.max(0, Math.min(rows.length - 1, at + by))
-                        root.selectedDeviceId = rows[at].deviceId
-                        positionViewAtIndex(at, ListView.Contain)
-                    }
-                    Keys.onUpPressed: step(-1)
-                    Keys.onDownPressed: step(1)
-                    Keys.onReturnPressed: {
-                        var row = rows.find(function(r) { return r.deviceId === root.selectedDeviceId })
-                        if (row) root.choose(row)
-                    }
-
-                    delegate: Rectangle {
-                        id: line
-                        required property int index
-                        readonly property var row: list.rows[index]
-                            || ({ deviceId: "", restaurant: "", station: "", online: false, lastSeen: "" })
-                        objectName: "clientRow"
-                        width: table.rowWidth
-                        height: 34
-                        radius: Theme.radiusSmall
-                        color: row.deviceId === root.selectedDeviceId
-                               ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
-                               : mouse.containsMouse ? Theme.surfaceHover : "transparent"
-
-                        Accessible.role: Accessible.ListItem
-                        Accessible.name: [row.restaurant, row.station, row.deviceId, statusText.text].join(", ")
-
-                        Row {
-                            x: table.pad
-                            height: parent.height
-                            spacing: table.gap
-
-                            Text {
-                                width: table.restaurantWidth
-                                height: parent.height
-                                text: line.row.restaurant || "\u2014"
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.weight: Font.DemiBold
-                                color: line.row.online ? Theme.text : Theme.textSecondary
-                                elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            Text {
-                                width: table.stationWidth
-                                height: parent.height
-                                text: line.row.station || "\u2014"
-                                font.pixelSize: Theme.fontSizeMedium
-                                color: line.row.online ? Theme.text : Theme.textSecondary
-                                elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            Text {
-                                width: table.idWidth
-                                height: parent.height
-                                text: line.row.deviceId
-                                font.family: Theme.fontFamilyMono
-                                font.pixelSize: Theme.fontSizeMedium
-                                color: line.row.online ? Theme.text : Theme.textSecondary
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            Row {
-                                width: table.statusWidth
-                                height: parent.height
-                                spacing: 6
-                                Rectangle {
-                                    width: 8
-                                    height: 8
-                                    radius: 4
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: line.row.online ? Theme.success : Theme.textDisabled
-                                }
-                                Text {
-                                    id: statusText
-                                    height: parent.height
-                                    text: line.row.online ? qsTr("Online") : qsTr("Offline")
-                                    font.pixelSize: Theme.fontSizeMedium
-                                    color: line.row.online ? Theme.success : Theme.textSecondary
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: mouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: {
-                                list.forceActiveFocus()
-                                root.selectedDeviceId = line.row.deviceId
-                            }
-                            onDoubleClicked: root.choose(line.row)
-                        }
-
-                        QDToolTip {
-                            visible: mouse.containsMouse
-                            text: (line.row.restaurant ? line.row.restaurant + "\n" : "")
-                                  + (line.row.station ? line.row.station + "\n" : "")
-                                  + (line.row.online ? qsTr("Double-click to fill in its Device ID")
-                                                     : root.lastSeenText(line.row))
-                        }
-                    }
-                }
+                listName: "clientList"
+                scrollBarName: "clientScrollBar"
+                rows: root.clients.rows
+                onConnectRequested: function(row) { root.connectRequested(row) }
+                onEditRequested: function(row) { root.editRequested(row) }
+                onDeleteRequested: function(row) { root.deleteRequested(row) }
 
                 Text {
                     objectName: "clientEmpty"

@@ -29,14 +29,19 @@ class Cloud(QObject):
     myDevicesChanged = Signal()
     myFavoritesChanged = Signal()
     syncedChanged = Signal()
+    connectionLogsChanged = Signal()
     addDeviceFinished = Signal(str, str)
+    clientSaved = Signal(str, str)
+    clientDeleted = Signal(str, str)
 
     def __init__(self):
         super().__init__()
-        self.devices, self.is_synced, self.adds = [], True, []
+        self.devices, self.favorites, self.logs, self.is_synced = [], [], [], True
+        self.adds, self.codes, self.renames, self.deletes, self.unfavorites = [], {}, [], [], []
 
     myDevices = Property("QVariantList", lambda s: s.devices, notify=myDevicesChanged)
-    myFavorites = Property("QVariantList", lambda s: [], notify=myFavoritesChanged)
+    myFavorites = Property("QVariantList", lambda s: s.favorites, notify=myFavoritesChanged)
+    connectionLogs = Property("QVariantList", lambda s: s.logs, notify=connectionLogsChanged)
     synced = Property(bool, lambda s: s.is_synced, notify=syncedChanged)
 
     def show(self, devices):
@@ -46,6 +51,22 @@ class Cloud(QObject):
     @Slot(str, str)
     def addDevice(self, id_, code):
         self.adds.append((id_, code))
+
+    @Slot(str, "QVariantMap")
+    def renameClient(self, id_, names):
+        self.renames.append((id_, names))
+
+    @Slot(str)
+    def deleteClient(self, id_):
+        self.deletes.append(id_)
+
+    @Slot(str)
+    def removeFavorite(self, id_):
+        self.unfavorites.append(id_)
+
+    @Slot(str, result=str)
+    def getDeviceAccessCode(self, id_):
+        return self.codes.get(id_, "")
 
     @Slot(str, result=str)
     def getDeviceDisplayName(self, id_):
@@ -226,10 +247,10 @@ if __name__ == "__main__":
         check(abs(panel.x() + panel.width() - (window.width() - 16)) < 1 and abs(panel.height() - (window.height() - 32)) < 1,
               f"{name}: the list fills the right column")
         for r in items(root, "clientRow"):
-            cells = [c for c in r.childItems()[0].childItems()]
-            check(cells[-1].x() + cells[-1].width() <= r.width() and cells[2].width() >= cells[2].property("contentWidth"),
-                  f"{name}: device ID and status fit")
-            check(cells[0].width() >= 130 and cells[1].width() >= 110, f"{name}: name columns usable")
+            names, id_, status, actions = next(c for c in r.childItems() if len(c.childItems()) == 4).childItems()
+            check(actions.x() + actions.width() <= r.width() and id_.width() >= id_.property("contentWidth"),
+                  f"{name}: device ID, status and buttons fit")
+            check(min(t.width() for t in names.childItems()) >= 110, f"{name}: name columns usable")
     shoot("normal", 1180, 700)
 
     window.setProperty("theme", 1)
@@ -253,17 +274,23 @@ if __name__ == "__main__":
     search.setProperty("text", "")
     QTest.qWait(50)
 
-    # --- double-click: fills the ID only; password still needed; offline does nothing
+    # --- double-click: connects with the account's access code; without one it
+    # fills in the ID and asks for the password; offline does nothing
     page = one("page")
     password = next(f for f in page.findChildren(QObject) if f.property("placeholderText") == "Enter access password")
     selector = next(f for f in page.findChildren(QObject) if f.property("placeholderText") == "Enter 9-digit device ID"
                     and f.property("deviceId") is not None)
     connect = next(b for b in page.findChildren(QObject) if b.property("connectingState") is not None)
+    cloud.codes["100000003"] = "fake-code"
+    click(row("100000003"), double=True)
+    check(window.property("asked").toVariant() == ["100000003/fake-code"], "double-click connects a device of the account")
+    check(selector.property("deviceId") == "100000003", "its Device ID is filled in")
+    connect.setProperty("connectingState", False)
     password.setProperty("text", "old-device-password")
     click(row("100000001"), double=True)
     check(selector.property("deviceId") == "100000001", "double-click fills the Device ID")
     check(password.property("text") == "" and password.property("activeFocus"), "the password must still be typed")
-    check(not connect.property("enabled") and list(window.property("asked").toVariant()) == [], "nothing connects by itself")
+    check(not connect.property("enabled") and len(window.property("asked").toVariant()) == 1, "nothing connects without it")
     click(row("100000005"), double=True)
     check(selector.property("deviceId") == "100000001", "an offline device is not filled in")
     check("This device is offline" in window.property("toasts").toVariant(), "offline is explained")

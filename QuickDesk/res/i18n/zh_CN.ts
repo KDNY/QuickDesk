@@ -100,211 +100,314 @@
 <context>
     <name>ClientListPanel</name>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="29"/>
-        <source>This device is offline</source>
-        <translation>该设备已离线</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="34"/>
-        <source>Last seen: %1</source>
-        <translation>最后在线：%1</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="35"/>
-        <source>Not seen yet</source>
-        <translation>从未上线</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="48"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="36"/>
         <source>Connected Clients</source>
         <translation>已连接的客户端</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="57"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="45"/>
         <source>Online: %1</source>
         <translation>在线：%1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="58"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="46"/>
         <source>Offline: %1</source>
         <translation>离线：%1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="102"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="90"/>
         <source>Sign in with the support account to see its client devices</source>
         <translation>登录支持账号以查看其客户端设备</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="111"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="99"/>
         <source>Sign in</source>
         <translation>登录</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="132"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="120"/>
         <source>Search restaurant, station or device ID</source>
         <translation>搜索餐厅、站点或设备 ID</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="136"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="124"/>
         <source>Add client</source>
         <translation>添加客户端</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="147"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="135"/>
         <source>Reconnecting to the server. Statuses may be out of date.</source>
         <translation>正在重新连接服务器，状态可能不是最新。</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="176"/>
-        <source>Restaurant Name</source>
-        <translation>餐厅名称</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="177"/>
-        <source>Station Name</source>
-        <translation>站点名称</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="178"/>
-        <source>Device ID</source>
-        <translation>设备 ID</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="179"/>
-        <source>Status</source>
-        <translation>状态</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
-        <source>Online</source>
-        <translation>在线</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
-        <source>Offline</source>
-        <translation>离线</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="327"/>
-        <source>Double-click to fill in its Device ID</source>
-        <translation>双击以填入其设备 ID</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="339"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="158"/>
         <source>No device matches your search</source>
         <translation>没有符合搜索条件的设备</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="340"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="159"/>
         <source>No client devices yet. Add one with its Device ID and access code.</source>
         <translation>还没有客户端设备。请使用设备 ID 和访问码添加。</translation>
     </message>
 </context>
 <context>
-    <name>DeviceListPage</name>
+    <name>ClientActions</name>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="40"/>
-        <source>Please login to view device list</source>
-        <translation>请登录以查看设备列表</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="19"/>
+        <source>This is the PC you are using</source>
+        <translation>这是您正在使用的电脑</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="47"/>
-        <source>Login</source>
-        <translation>登录</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="21"/>
+        <source>This device is offline</source>
+        <translation>该设备已离线</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="68"/>
-        <source>My Devices</source>
-        <translation>我的设备</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="36"/>
+        <source>Client saved</source>
+        <translation>客户端已保存</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="80"/>
-        <source>No devices bound yet</source>
-        <translation>暂无绑定设备</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="42"/>
+        <source>Client deleted</source>
+        <translation>客户端已删除</translation>
+    </message>
+</context>
+<context>
+    <name>ClientTable</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="42"/>
+        <source>Last seen: %1</source>
+        <translation>最后在线：%1</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="126"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="243"/>
-        <source>Device</source>
-        <translation>设备</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="43"/>
+        <source>Not seen yet</source>
+        <translation>从未上线</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="139"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="255"/>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="47"/>
+        <source>This is the PC you are using</source>
+        <translation>这是您正在使用的电脑</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="48"/>
+        <source>Not in My Devices, so its status is not known</source>
+        <translation>不在“我的设备”中，因此状态未知</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="49"/>
+        <source>Double-click to connect</source>
+        <translation>双击以连接</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="110"/>
+        <source>Device ID</source>
+        <translation>设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="111"/>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="112"/>
+        <source>Actions</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="250"/>
+        <source>This PC</source>
+        <translation>本机</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="250"/>
+        <source>Unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="251"/>
+        <source>Online</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="251"/>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="268"/>
         <source>Connect</source>
         <translation>连接</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="146"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="172"/>
-        <source>Access code not available</source>
-        <translation>访问码不可用</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="270"/>
+        <source>This device is offline</source>
+        <translation>该设备已离线</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="183"/>
-        <source>My Favorites</source>
-        <translation>我的收藏</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="277"/>
+        <source>Edit</source>
+        <translation>编辑</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="195"/>
-        <source>No favorites yet</source>
-        <translation>暂无收藏</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="284"/>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+</context>
+<context>
+    <name>DeleteClientDialog</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="47"/>
+        <source>The client could not be deleted. Check the connection and try again.</source>
+        <translation>无法删除客户端，请检查网络连接后重试。</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="262"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="287"/>
-        <source>No password saved for this device</source>
-        <translation>该设备无保存密码</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="56"/>
+        <source>Delete this client?</source>
+        <translation>要删除此客户端吗？</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="299"/>
-        <source>Connection Logs</source>
-        <translation>连接日志</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="69"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="310"/>
-        <source>No connection logs</source>
-        <translation>暂无连接日志</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="70"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="381"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="448"/>
-        <source>Set Remark</source>
-        <translation>设置备注</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="71"/>
+        <source>Device ID</source>
+        <translation>设备 ID</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="391"/>
-        <source>Remove</source>
-        <translation>移除</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="89"/>
+        <source>It is removed from Connected Clients, My Devices and My Favorites. Connection logs stay, and nothing is uninstalled on the device. To get it back, add it again with its access code.</source>
+        <translation>它将从“已连接的客户端”“我的设备”和“我的收藏”中移除。连接记录会保留，设备上的软件不会被卸载。如需恢复，请使用访问码重新添加。</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="405"/>
-        <source>Edit Remark</source>
-        <translation>编辑备注</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="90"/>
+        <source>It is removed from My Favorites. Connection logs stay, and nothing is uninstalled on the device.</source>
+        <translation>它将从“我的收藏”中移除。连接记录会保留，设备上的软件不会被卸载。</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="415"/>
-        <source>Remove Favorite</source>
-        <translation>取消收藏</translation>
-    </message>
-    <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="457"/>
-        <source>Enter remark name</source>
-        <translation>输入备注名称</translation>
-    </message>
-    <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="465"/>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="110"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="470"/>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="116"/>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+</context>
+<context>
+    <name>EditClientDialog</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="65"/>
+        <source>The names could not be saved. Check the connection and try again.</source>
+        <translation>无法保存名称，请检查网络连接后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="79"/>
+        <source>Edit client</source>
+        <translation>编辑客户端</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="87"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="100"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="113"/>
+        <source>Device ID</source>
+        <translation>设备 ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="125"/>
+        <source>Leave a name empty to use the one the device reports.</source>
+        <translation>名称留空则使用设备上报的名称。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="142"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="148"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
+</context>
+<context>
+    <name>DeviceListPage</name>
     <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="34"/>
         <source>Screen Wall</source>
         <translation>屏幕墙</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="60"/>
+        <source>Please login to view device list</source>
+        <translation>请登录以查看设备列表</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="67"/>
+        <source>Login</source>
+        <translation>登录</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="88"/>
+        <source>My Devices</source>
+        <translation>我的设备</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="100"/>
+        <source>No devices bound yet</source>
+        <translation>暂无绑定设备</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="122"/>
+        <source>My Favorites</source>
+        <translation>我的收藏</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="134"/>
+        <source>No favorites yet</source>
+        <translation>暂无收藏</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="163"/>
+        <source>Connection Logs</source>
+        <translation>连接日志</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="174"/>
+        <source>No connection logs</source>
+        <translation>暂无连接日志</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="244"/>
+        <source>Remove Favorite</source>
+        <translation>取消收藏</translation>
     </message>
 </context>
 <context>
@@ -1456,6 +1559,16 @@
         <location filename="../../qml/pages/RemoteControlPage.qml" line="460"/>
         <source>Device %1 added</source>
         <translation>已添加设备 %1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="25"/>
+        <source>This is the PC you are using</source>
+        <translation>这是您正在使用的电脑</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="48"/>
+        <source>Enter the access password of this device, then press Connect</source>
+        <translation>请输入此设备的访问密码，然后点击“连接”</translation>
     </message>
 </context>
 <context>

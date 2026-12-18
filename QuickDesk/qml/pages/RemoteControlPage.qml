@@ -21,6 +21,10 @@ Item {
     
     // All connection entry points fill the same form and use the same flow.
     function connectWithCredentials(deviceId, password) {
+        if (deviceId === mainController.deviceId) {
+            root.showToast(qsTr("This is the PC you are using"), 2)
+            return
+        }
         remoteDeviceSelector.deviceId = deviceId
         remotePasswordInput.text = password
         if (!/^\d{9}$/.test(deviceId)) {
@@ -35,12 +39,13 @@ Item {
         root.connectRequested(deviceId, password)
     }
 
-    // Double-click in the client list: the ID only. The technician still enters
-    // the device's access password and presses Connect.
-    function fillDeviceId(deviceId) {
+    // A client without a known password: fill in its ID, the technician enters
+    // the access password and presses Connect.
+    function askForPassword(deviceId) {
         remoteDeviceSelector.deviceId = deviceId
         remotePasswordInput.text = ""
         remotePasswordInput.forceActiveFocus()
+        root.showToast(qsTr("Enter the access password of this device, then press Connect"), QDToast.Type.Info)
     }
 
     // Function to reset connecting state (called when duplicate connection detected)
@@ -441,17 +446,26 @@ Item {
             anchors.margins: Theme.spacingLarge
             mainController: root.mainController
 
-            onClientChosen: function(deviceId) { root.fillDeviceId(deviceId) }
+            onConnectRequested: function(row) { clientActions.connectTo(row) }
+            onEditRequested: function(row) { clientActions.edit(row) }
+            onDeleteRequested: function(row) { clientActions.remove(row) }
             onLoginRequested: loginDialog.open()
             onAddClientRequested: addClientDialog.openFor(
                 /^\d{9}$/.test(remoteDeviceSelector.deviceId) ? remoteDeviceSelector.deviceId : "")
-            onShowToast: function(message, toastType) { root.showToast(message, toastType) }
         }
     }
 
     LoginDialog {
         id: loginDialog
         mainController: root.mainController
+    }
+
+    ClientActions {
+        id: clientActions
+        mainController: root.mainController
+        onConnectRequested: function(deviceId, password) { root.connectWithCredentials(deviceId, password) }
+        onPasswordNeeded: function(deviceId) { root.askForPassword(deviceId) }
+        onShowToast: function(message, toastType) { root.showToast(message, toastType) }
     }
 
     AddClientDialog {
