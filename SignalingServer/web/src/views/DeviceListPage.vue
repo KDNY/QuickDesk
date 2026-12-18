@@ -15,7 +15,7 @@
           v-model="filters.search"
           :placeholder="t('devices.searchPlaceholder')"
           clearable
-          style="width: 240px"
+          style="width: 330px"
           @clear="handleSearch"
           @keyup.enter="handleSearch"
         >
@@ -58,6 +58,12 @@
       >
         <el-table-column type="selection" width="40" />
         <el-table-column prop="device_id" :label="t('devices.deviceId')" width="110" sortable="custom" />
+        <el-table-column :label="t('devices.restaurant')" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.restaurant_name || '-' }}</template>
+        </el-table-column>
+        <el-table-column :label="t('devices.station')" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.station_name || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="device_uuid" label="UUID" min-width="180" show-overflow-tooltip />
         <el-table-column :label="t('devices.os')" min-width="120" sortable="custom" prop="os">
           <template #default="{ row }">
@@ -244,6 +250,8 @@ function handleRowClick(row) {
 function handleExport() {
   const columns = [
     { key: 'device_id', label: 'Device ID' },
+    { key: 'restaurant_name', label: 'Restaurant Name' },
+    { key: 'station_name', label: 'Station Name' },
     { key: 'device_uuid', label: 'UUID' },
     { key: 'os', label: 'OS' },
     { key: 'app_version', label: 'Version' },

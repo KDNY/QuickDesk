@@ -197,6 +197,27 @@ func (s *DeviceService) Registrations(ctx context.Context, userID uint, deviceID
 	return registrations(s.repo.DB(ctx), userID, deviceIDs)
 }
 
+// OwnerRegistrations returns each device's registration with the account that
+// owns it, keyed by device_id, for views across accounts.
+func (s *DeviceService) OwnerRegistrations(ctx context.Context, deviceIDs ...string) map[string]models.UserDevice {
+	out := make(map[string]models.UserDevice, len(deviceIDs))
+	if len(deviceIDs) == 0 {
+		return out
+	}
+	var rows []models.UserDevice
+	err := s.repo.DB(ctx).
+		Joins("JOIN devices ON devices.device_id = user_devices.device_id AND devices.user_id = user_devices.user_id").
+		Where("user_devices.device_id IN ?", deviceIDs).
+		Find(&rows).Error
+	if err != nil {
+		log.Printf("[Device] owner registrations lookup failed: %v", err)
+	}
+	for _, r := range rows {
+		out[r.DeviceID] = r
+	}
+	return out
+}
+
 func registrations(db *gorm.DB, userID uint, deviceIDs []string) map[string]models.UserDevice {
 	out := make(map[string]models.UserDevice, len(deviceIDs))
 	if len(deviceIDs) == 0 {

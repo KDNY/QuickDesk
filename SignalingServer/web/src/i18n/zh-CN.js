@@ -96,7 +96,9 @@ export default {
     trends: '趋势图'
   },
   devices: {
-    searchPlaceholder: '搜索设备ID/名称',
+    searchPlaceholder: '搜索设备ID、餐厅或站点',
+    restaurant: '餐厅名称',
+    station: '站点名称',
     filterOS: '操作系统',
     filterOnline: '在线状态',
     online: '在线',

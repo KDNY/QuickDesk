@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"quickdesk/signaling/internal/models"
@@ -187,7 +188,12 @@ func (r *DeviceRepository) ListAdmin(ctx context.Context, p AdminListParams) ([]
 	query := r.db.WithContext(ctx).Model(&models.Device{})
 	if p.Search != "" {
 		like := "%" + p.Search + "%"
-		query = query.Where("device_id LIKE ? OR device_name LIKE ?", like, like)
+		query = query.Where(`device_id LIKE @q OR device_name LIKE @q
+			OR LOWER(restaurant_name) LIKE LOWER(@q) OR LOWER(station_name) LIKE LOWER(@q)
+			OR EXISTS (SELECT 1 FROM user_devices ud
+				WHERE ud.device_id = devices.device_id AND ud.user_id = devices.user_id
+				AND (LOWER(ud.restaurant_name) LIKE LOWER(@q) OR LOWER(ud.station_name) LIKE LOWER(@q)))`,
+			sql.Named("q", like))
 	}
 	if p.OS != "" {
 		query = query.Where("os = ?", p.OS)
