@@ -6,7 +6,7 @@
 
 - Qt：`QuickDesk/src/manager/AuthManager.cpp`、`CloudDeviceManager.cpp`、`QuickDesk/qml/quickdeskcomponent/LoginDialog.qml`、`QuickDesk/qml/pages/DeviceListPage.qml`。
 - 服务端：`SignalingServer/docs/user-api-docs.md` 以及对应 handler；接口文档不是新增语义授权。
-- App：`quickdesk-android/lib/account/` 提供账户与设备服务；`controller/home_page.dart` 提供页面入口，`api/signaling_api.dart` 保留远控连接接口。
+- App：`quickdesk-android/lib/account/` 提供账户与设备服务；全局唯一的 `AccountHub` 供各页共用；`controller/clients/` 是「远程支持」页，`controller/wall/` 是「屏幕墙」页；`api/signaling_api.dart` 保留远控连接接口。
 - Web：`WebClient/src/views/DevicesPage.vue`、`RecordingsPage.vue`、`ResetPasswordPage.vue`。
 
 ## 对齐矩阵
@@ -19,8 +19,10 @@
 | 会话恢复/轮转 | access + refresh；401 刷新后仅重试一次 | 无 | 安全存储、按服务器隔离、合并刷新、拒绝失效会话 |
 | 临时网络故障 | 保留可恢复 session | 无 | 不把超时/5xx 当永久失效 |
 | 退出/服务端撤销 | 当前 session 撤销；显式退出可清设备意图 | 无 | 清本地账户及缓存；显式退出清当前服务器的 Host 登录意图，失败时提示未确认 |
-| 我的设备 | 在线/登录状态、备注、解绑、连接 | 无 | 列表、刷新、动作确认及现有访问码连接路径 |
-| 我的收藏 | 增删改、保存名称/访问密码、连接 | 仅本地历史 | 云端收藏，不迁移/覆盖原本地历史 |
+| 我的设备 | 在线状态、餐厅/站点名称、解绑、连接 | 无 | 按餐厅分组、搜索、总数/在线/离线计数、添加（需访问码）、编辑名称、删除；实时状态未确认时显示「状态未知」 |
+| 我的收藏 | 增删、连接 | 仅本地历史 | 云端收藏，**不提交访问码**，不迁移/覆盖原本地历史 |
+| 屏幕墙 | Qt 有多设备画面 | 无 | 最多 4 个只读预览，10 分钟自动停止；点按进入远控页 |
+| 远控会话 | 断线重连 | 无 | 短时断网后重新验证访问码并重连；设备从账户移除即结束；15 分钟无操作结束 |
 | 实时同步 | 首帧认证、revision、snapshot、撤销事件 | 无 | 有序应用及断线恢复，令牌不放 URL |
 | 列表排序 | 三端缺一致规则 | 无账户列表 | 三端共享规则及黄金测试夹具，见下文 |
 | 设备绑定/归属转移 | POST /v1/me/devices 可转移设备归属 | Host 凭据为全局键，无服务器来源 | **不自动绑定**。Host 凭据按服务器/API key 隔离；显式确认本机 ID、账户、服务器及归属转移风险后绑定 |
@@ -48,6 +50,7 @@
 ## 安全与验收边界
 
 - 测试只用 mock/fixture；不创建真实账户、不发真实验证码、不建立真实设备归属或信任授权。
+- 本机访问码改存 Android Keystore 加密存储（旧的 SharedPreferences 值首次启动时迁移并删除）；离线名称缓存不含访问码、在线状态，退出登录即删除；`allowBackup=false`。
 - 令牌不写日志、不写 SharedPreferences、不跨服务器重用；不放宽 TLS 校验。对沿用的明文服务器配置显示风险提示。
 - 代码审阅、格式化和 CI 不替代真机验证；lint/test/APK 构建结果须对应被验证的提交 SHA。
 - Android 真机需另验安全存储、输入法/大字/横屏、网络切换、后台恢复、扫码/Host 互通。CI 通过不替代这些检查。

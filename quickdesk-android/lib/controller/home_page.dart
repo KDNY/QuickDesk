@@ -1,37 +1,53 @@
-/// home_page.dart - 顶层页面：主控 / 被控 两个模式切换
+/// home_page.dart - Remote Support, Screen Wall, Receive Support and Account
 library;
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_strings.dart';
+import '../account/account_hub.dart';
 import '../account/account_page.dart';
+import '../l10n/app_strings.dart';
 import '../l10n/locale_controller.dart';
-import 'connect_page.dart';
+import 'clients/clients_page.dart';
 import 'host_page.dart';
+import 'wall/screen_wall_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.hub});
+
+  /// For tests; otherwise the page makes its own.
+  final AccountHub? hub;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
+  static const _wall = 1;
+  static const _account = 3;
   int _index = 0;
+  late final AccountHub _hub = widget.hub ?? AccountHub();
 
-  // IndexedStack 保活两个页面：被控页在切走后仍保持会话
-  final _pages = const [ConnectPage(), HostPage(), AccountPage()];
+  @override
+  void dispose() {
+    if (widget.hub == null) _hub.dispose();
+    super.dispose();
+  }
+
+  void _signIn() => setState(() => _index = _account);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _index == 0
-              ? L10n.t('home.titleController')
-              : _index == 1
-              ? L10n.t('home.titleHost')
-              : L10n.t('account.title'),
+          L10n.t(
+            const [
+              'home.remoteTitle',
+              'home.wallTitle',
+              'home.receiveTitle',
+              'account.title',
+            ][_index],
+          ),
         ),
         actions: [
           TextButton(
@@ -47,19 +63,36 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       body: SafeArea(
-        child: IndexedStack(index: _index, children: _pages),
+        // IndexedStack 保活页面：被控页在切走后仍保持会话
+        child: IndexedStack(
+          index: _index,
+          children: [
+            ClientsPage(hub: _hub, onSignIn: _signIn),
+            ScreenWallPage(
+              hub: _hub,
+              visible: _index == _wall,
+              onSignIn: _signIn,
+            ),
+            const HostPage(),
+            AccountPage(hub: _hub),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
           NavigationDestination(
-            icon: const Icon(Icons.desktop_windows_outlined),
-            label: L10n.t('home.controller'),
+            icon: const Icon(Icons.support_agent),
+            label: L10n.t('home.remote'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.grid_view),
+            label: L10n.t('home.wall'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.smartphone_outlined),
-            label: L10n.t('home.host'),
+            label: L10n.t('home.receive'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline),

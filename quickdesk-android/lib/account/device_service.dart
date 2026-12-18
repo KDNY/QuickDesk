@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'account_service.dart';
+import 'device_cache.dart';
 import 'device_sort.dart';
 
 /// The event transport is injectable; tests never connect to a real account.
@@ -16,7 +17,10 @@ abstract class DeviceEventSocket {
 
 class _IoDeviceEventSocket implements DeviceEventSocket {
   final WebSocket socket;
-  _IoDeviceEventSocket(this.socket);
+  _IoDeviceEventSocket(this.socket) {
+    // Notice a dead link (a phone leaving Wi-Fi) instead of showing old statuses.
+    socket.pingInterval = const Duration(seconds: 10);
+  }
   @override
   Stream<dynamic> get messages => socket;
   @override
@@ -35,6 +39,9 @@ typedef DeviceSocketConnector = Future<DeviceEventSocket> Function(String url);
 class DeviceService extends ChangeNotifier {
   final AccountService account;
   final DeviceSocketConnector _connect;
+  final DeviceCache? cache;
+  bool _loaded = false;
+  String _cachedFor = '';
   List<Map<String, dynamic>> _devices = [];
   List<Map<String, dynamic>> _favorites = [];
   List<Map<String, dynamic>> _connections = [];
@@ -60,7 +67,7 @@ class DeviceService extends ChangeNotifier {
   bool _hasSnapshot = false;
   String? _family;
 
-  DeviceService(this.account, {DeviceSocketConnector? connector})
+  DeviceService(this.account, {DeviceSocketConnector? connector, this.cache})
     : _connect =
           connector ??
           ((url) async => _IoDeviceEventSocket(
@@ -103,14 +110,68 @@ class DeviceService extends ChangeNotifier {
       _revision = 0;
       _favoritesRevision = 0;
       _hasSnapshot = false;
+      _loaded = false;
       loading = false;
       error = null;
       notifyListeners();
+      if (account.isLoggedIn) {
+        unawaited(_restoreCache().catchError((Object _) {}));
+      } else if (_cachedFor.isNotEmpty) {
+        // Signed out or revoked: the next user of this phone sees nothing.
+        unawaited(
+          cache
+              ?.clear(account.httpBase, _cachedFor)
+              .catchError((Object _) {}),
+        );
+        _cachedFor = '';
+      }
       if (_started && account.isLoggedIn) {
         unawaited(refresh());
         unawaited(_open());
       }
     }
+  }
+
+  /// Names from the last visit, until the server answers.
+  Future<void> _restoreCache() async {
+    final store = cache;
+    if (store == null || account.username.isEmpty) {
+      return;
+    }
+    final epoch = account.sessionEpoch;
+    _cachedFor = account.username;
+    final saved = await store.read(account.httpBase, _cachedFor);
+    if (saved == null || _loaded || !_current(epoch)) {
+      return;
+    }
+    _devices = saved.devices.toList();
+    _favorites = saved.favorites.toList();
+    notifyListeners();
+  }
+
+  void _saveCache() {
+    if (cache == null || !_loaded || account.username.isEmpty) {
+      return;
+    }
+    _cachedFor = account.username;
+    unawaited(
+      cache!
+          .write(account.httpBase, _cachedFor, _devices, _favorites)
+          .catchError((Object _) {}),
+    );
+  }
+
+  /// Reconnect now instead of waiting for the next retry, for example when the
+  /// app comes back to the front.
+  void reconnect() {
+    if (!_started || !_current(_epoch)) {
+      return;
+    }
+    _closeTransport();
+    _attempt = 0;
+    notifyListeners();
+    unawaited(refresh());
+    unawaited(_open());
   }
 
   void stop() {
@@ -189,6 +250,8 @@ class DeviceService extends ChangeNotifier {
         _favorites = lists[1];
       }
       _connections = lists[2];
+      _loaded = true;
+      _saveCache();
     } catch (e) {
       if (_current(epoch) && generation == _refreshGeneration) {
         error = e;
@@ -205,22 +268,33 @@ class DeviceService extends ChangeNotifier {
   String _favoritePath(String id) =>
       '/v1/me/favorites/${Uri.encodeComponent(id)}';
 
-  Future<void> bind(String id) async {
-    await account.request('POST', '/v1/me/devices', body: {'device_id': id});
+  /// Add a device to the account. The server wants its access code as proof,
+  /// unless the account owns it already.
+  Future<void> bind(String id, {String? accessCode}) async {
+    await account.request(
+      'POST',
+      '/v1/me/devices',
+      body: {
+        'device_id': id,
+        if (accessCode != null && accessCode.isNotEmpty)
+          'access_code': accessCode,
+      },
+    );
     await refresh();
   }
 
-  Future<void> setRemark(String id, String remark) async {
-    final epoch = account.sessionEpoch;
-    final revision = _revision;
-    await account.request('PATCH', _devicePath(id), body: {'remark': remark});
-    if (!_current(epoch)) {
-      return;
-    }
-    if (_revision == revision) {
-      _patchDevice(id, {'remark': remark});
-    }
-    notifyListeners();
+  /// Change the names shown for a device or favorite; null leaves a name alone,
+  /// empty goes back to the name the device reports.
+  Future<void> rename(String id, {String? restaurant, String? station}) async {
+    await account.request(
+      'PATCH',
+      _devicePath(id),
+      body: {
+        if (restaurant != null) 'restaurant_name': restaurant,
+        if (station != null) 'station_name': station,
+      },
+    );
+    await refresh();
   }
 
   Future<void> unbind(String id) async {
@@ -231,6 +305,8 @@ class DeviceService extends ChangeNotifier {
       return;
     }
     _devices.removeWhere((row) => row['device_id'] == id);
+    _favorites.removeWhere((row) => row['device_id'] == id);
+    _saveCache();
     notifyListeners();
   }
 
@@ -248,34 +324,14 @@ class DeviceService extends ChangeNotifier {
     return code;
   }
 
-  Future<void> addFavorite(
-    String id, {
-    String name = '',
-    String password = '',
-  }) async {
+  /// Never sends an access code: the server would keep it readable.
+  Future<void> addFavorite(String id, {String name = ''}) async {
     await account.request(
       'POST',
       '/v1/me/favorites',
       body: {
         'device_id': id,
         if (name.isNotEmpty) 'device_name': name,
-        if (password.isNotEmpty) 'access_password': password,
-      },
-    );
-    await _refreshFavorites();
-  }
-
-  Future<void> updateFavorite(
-    String id, {
-    String? name,
-    String? password,
-  }) async {
-    await account.request(
-      'PATCH',
-      _favoritePath(id),
-      body: {
-        if (name != null) 'device_name': name,
-        if (password != null) 'access_password': password,
       },
     );
     await _refreshFavorites();
@@ -300,6 +356,7 @@ class DeviceService extends ChangeNotifier {
       return;
     }
     _favorites = rows;
+    _saveCache();
     notifyListeners();
   }
 
@@ -430,6 +487,7 @@ class DeviceService extends ChangeNotifier {
       _favorites = favorites;
       ++_favoritesRevision;
       _hasSnapshot = true;
+      _loaded = true;
     } else if (type == 'session.revoked') {
       final family = data['family_id'];
       if (family == null || family == _family || _family == null) {
@@ -466,6 +524,7 @@ class DeviceService extends ChangeNotifier {
       }
     }
     _revision = rev;
+    _saveCache();
     notifyListeners();
   }
 

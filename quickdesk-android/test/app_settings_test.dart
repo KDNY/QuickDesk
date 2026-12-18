@@ -15,4 +15,11 @@ void main() {
     await AppSettings.save(signalingUrl: 'wss://x', apiKey: 'k2\u0000\t');
     expect((await SharedPreferences.getInstance()).getString('api_key'), 'k2');
   });
+
+  test('a fresh install uses the DialPOS server; a chosen one is kept', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect((await AppSettings.load()).signalingUrl, 'wss://desk.dialpos.com');
+    SharedPreferences.setMockInitialValues({'signaling_url': 'wss://own.example'});
+    expect((await AppSettings.load()).signalingUrl, 'wss://own.example');
+  });
 }

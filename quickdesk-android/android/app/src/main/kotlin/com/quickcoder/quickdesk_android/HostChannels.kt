@@ -88,6 +88,12 @@ object HostChannels {
                     val (w, h) = realScreenSize(app)
                     result.success(mapOf("width" to w, "height" to h))
                 }
+                "repeatFrame" -> try {
+                    IdleFrames.repeat(call.arguments as String)
+                    result.success(true)
+                } catch (error: Throwable) {
+                    result.error("REPEAT_FRAME_FAILED", error.toString(), null)
+                }
                 else -> result.notImplemented()
             }
         }

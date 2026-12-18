@@ -503,7 +503,8 @@ class AccountService extends ChangeNotifier {
               bearer: bearer,
             );
           } on AccountException catch (error) {
-            if (error.statusCode != 404) {
+            // Not a device of this account: it has no session to clear.
+            if (error.statusCode != 404 && error.statusCode != 403) {
               failure = error;
             }
           }

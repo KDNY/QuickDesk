@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../api/signaling_api.dart';
@@ -32,45 +33,84 @@ import 'cursor_painter.dart';
 import 'remote_toolbar.dart';
 import 'remote_keyboard.dart';
 import 'quality_sheet.dart';
+import 'remote_launcher.dart';
+import 'session_bar.dart';
+import 'session_policy.dart';
 import 'stats_panel.dart';
 import 'transfer_sheet.dart';
 
 class RemotePage extends StatefulWidget {
   final String signalingUrl;
+  final String? apiKey;
   final String deviceId;
+
+  /// Restaurant and station, or the Device ID.
+  final String title;
   final String accessCode;
   final String signalToken;
   final List<IceServerEntry> iceServers;
   final ConnectionLogAttempt? connectionLog;
 
+  /// A new log entry for a retry by hand: the first one is written by then.
+  final ConnectionLogAttempt? Function()? newConnectionLog;
+
+  /// See [RemoteOpener].
+  final Listenable? authority;
+  final bool Function()? authorized;
+
   const RemotePage({
     super.key,
     required this.signalingUrl,
+    this.apiKey,
     required this.deviceId,
+    String? title,
     required this.accessCode,
     required this.signalToken,
     required this.iceServers,
     this.connectionLog,
-  });
+    this.newConnectionLog,
+    this.authority,
+    this.authorized,
+  }) : title = title ?? deviceId;
 
   @override
   State<RemotePage> createState() => _RemotePageState();
 }
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
-  late final ClientSession _session;
+  late ClientSession _session;
   late final TouchInputController _touch;
   late final TouchPointerRouter _pointerRouter;
   final _renderer = RTCVideoRenderer();
 
   SessionState _state = SessionState.idle;
-  String _statusText = '';
+  late ConnectionLogAttempt? _log = widget.connectionLog;
+
+  /// Set when the session is over for good; the page then offers a retry.
+  String? _failure;
+  bool _reconnecting = false;
+  bool _leaving = false;
+  bool _everConnected = false;
+  int _attempt = 0;
+  DateTime? _connectedAt;
+  Timer? _retryTimer;
+  Timer? _graceTimer;
+
+  DateTime _lastActivity = DateTime.now();
+  late final Timer _idleTimer;
+  bool _idleWarning = false;
+
+  bool _fullScreen = false;
+  LinkQuality _quality = LinkQuality.unknown;
+  int _lost = 0;
   bool _rendererReady = false;
   final _textInputCtrl = TextEditingController();
   late final RemoteTextInputRelay _textRelay;
   final _textFocus = FocusNode();
   bool _keyboardVisible = false;
   bool _imeWasVisible = false;
+
+  /// Listeners of the current [_session].
   final List<StreamSubscription> _subs = [];
 
   // 多显示器
@@ -84,7 +124,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _historyRecorded = false;
 
   // 性能统计
-  VideoStatsCollector? _stats;
+  late final VideoStatsCollector _stats;
   VideoStatsData? _statsData;
   bool _statsVisible = false;
 
@@ -103,17 +143,28 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    _statusText = L10n.t('remote.connecting');
-    _session = ClientSession(
-      signalingUrl: widget.signalingUrl,
-      iceServers: widget.iceServers,
+    _session = _newSession(widget.iceServers);
+    _stats = VideoStatsCollector(
+      fetch: () => _session.getStats(),
+      onUpdate: _onStats,
     );
+    _idleTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _checkIdle(),
+    );
+    widget.authority?.addListener(_checkAuthorized);
     _textRelay = RemoteTextInputRelay(_textInputCtrl, (text) {
+      _onActivity();
       if (_state == SessionState.connected) {
         _session.dcHandler.sendTextEvent(text);
       }
     }, () => _sendControlKey(0x2a));
     _touch = TouchInputController(_session.dcHandler);
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) {
+        setState(() => _touch.directTouch = prefs.getBool(_kDirectTouch) ?? false);
+      }
+    });
     _pointerRouter = TouchPointerRouter(_touch);
     _touch.onCursorMoved = () {
       if (mounted) setState(() {});
@@ -123,6 +174,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     };
     _applyOrientation();
     _init();
+  }
+
+  static const _kDirectTouch = 'remote_direct_touch';
+
+  Future<void> _toggleTouchMode() async {
+    _cancelAllInput();
+    setState(() => _touch.directTouch = !_touch.directTouch);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kDirectTouch, _touch.directTouch);
   }
 
   Future<void> _applyOrientation() async {
@@ -148,6 +208,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreOrientation() async {
+    // edgeToEdge alone leaves the bars hidden on Android 15.
+    await SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
   }
@@ -158,53 +223,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     setState(() => _rendererReady = true);
 
     WakelockPlus.enable();
-
-    _subs.add(
-      _session.onStateChange.listen((s) {
-        if (!mounted) return;
-        setState(() {
-          _state = s;
-          _statusText = switch (s) {
-            SessionState.connecting => L10n.t('remote.stateConnecting'),
-            SessionState.initiating => L10n.t('remote.stateInitiating'),
-            SessionState.accepting => L10n.t('remote.stateAccepting'),
-            SessionState.authenticating => L10n.t('remote.stateAuthenticating'),
-            SessionState.connected => '',
-            SessionState.failed =>
-              '${L10n.t('remote.stateFailed')}${_session.failureReason != null ? ': ${_session.failureReason}' : ''}',
-            SessionState.closed => L10n.t('remote.stateClosed'),
-            _ => '',
-          };
-        });
-        if (s != SessionState.connected) {
-          _cancelAllInput();
-          _clipboard?.dispose();
-          _clipboard = null;
-        }
-        if (s == SessionState.closed || s == SessionState.failed) {
-          _fileTransfer?.dispose();
-          _fileTransfer = null;
-        }
-        if (s == SessionState.failed) {
-          unawaited(
-            widget.connectionLog?.finish(failureCode: 'SESSION_FAILED'),
-          );
-        }
-        if (s == SessionState.closed) {
-          unawaited(widget.connectionLog?.finish());
-        }
-        if (s == SessionState.connected) {
-          widget.connectionLog?.connected();
-          _onConnected();
-        }
-        if (s == SessionState.closed && mounted) {
-          Navigator.of(context).maybePop();
-        }
-      }),
-    );
-
-    // 新流到达 → 刷新渲染
-    _subs.add(_session.onRemoteStreamsChanged.listen((_) => _applyStream()));
 
     // 首帧已绘制 → 去掉「等待画面」遮罩
     _renderer.onFirstFrameRendered = () {
@@ -233,6 +251,239 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     };
 
+    await _openSession(widget.signalToken);
+  }
+
+  // ==================== Session, reconnection and end ====================
+
+  ClientSession _newSession(List<IceServerEntry> iceServers) =>
+      ClientSession(signalingUrl: widget.signalingUrl, iceServers: iceServers);
+
+  String get _statusText => _failure != null
+      ? connectFailureText(_failure!)
+      : _reconnecting
+          ? L10n.t('remote.reconnecting', {
+              'n': _attempt,
+              'max': reconnectDelays.length,
+            })
+          : switch (_state) {
+              SessionState.initiating => L10n.t('remote.stateInitiating'),
+              SessionState.accepting => L10n.t('remote.stateAccepting'),
+              SessionState.authenticating =>
+                L10n.t('remote.stateAuthenticating'),
+              _ => L10n.t('remote.stateConnecting'),
+            };
+
+  void _onState(ClientSession session, SessionState s) {
+    if (!mounted || !identical(session, _session) || _leaving) return;
+    setState(() => _state = s);
+    if (s == SessionState.connected) {
+      _retryTimer?.cancel();
+      _graceTimer?.cancel();
+      _reconnecting = false;
+      _everConnected = true;
+      _connectedAt = DateTime.now();
+      _log?.connected();
+      _onConnected();
+      return;
+    }
+    _stopUsingSession();
+    if (s == SessionState.failed) {
+      _lostSession(session.failureReason ?? 'SESSION_FAILED');
+    } else if (s == SessionState.closed) {
+      if (!endedOnPurpose(session.terminateReason)) {
+        _lostSession('SESSION_FAILED');
+      } else if (_everConnected) {
+        unawaited(_leave(message: 'remote.endedByDevice'));
+      } else {
+        _fail('DECLINED');
+      }
+    }
+  }
+
+  void _onInterrupted() {
+    _graceTimer?.cancel();
+    if (!mounted || _leaving) return;
+    if (_session.interrupted.value && _state == SessionState.connected) {
+      _cancelAllInput();
+      _graceTimer = Timer(interruptionGrace, () {
+        if (mounted && _session.interrupted.value) {
+          _lostSession('CONNECTION_LOST');
+        }
+      });
+    }
+    setState(() {});
+  }
+
+  /// Nothing more may be sent into this session.
+  void _stopUsingSession() {
+    _cancelAllInput();
+    _clipboard?.dispose();
+    _clipboard = null;
+    if (_state == SessionState.closed || _state == SessionState.failed) {
+      _fileTransfer?.dispose();
+      _fileTransfer = null;
+    }
+  }
+
+  void _lostSession(String code) {
+    if (_leaving || _failure != null) return;
+    if (!_everConnected || !canRetry(code)) {
+      _fail(code);
+      return;
+    }
+    final connectedAt = _connectedAt;
+    _connectedAt = null;
+    if (connectedAt != null &&
+        DateTime.now().difference(connectedAt) >= stableConnection) {
+      _attempt = 0;
+    }
+    if (_attempt >= reconnectDelays.length) {
+      _fail('CONNECTION_LOST');
+      return;
+    }
+    _closeSession();
+    final delay = Duration(seconds: reconnectDelays[_attempt++]);
+    setState(() => _reconnecting = true);
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, _reconnect);
+  }
+
+  /// A fresh session: the server and the device check the access code again.
+  Future<void> _reconnect() async {
+    final attempt = _attempt;
+    bool current() =>
+        mounted &&
+        !_leaving &&
+        _failure == null &&
+        _reconnecting &&
+        attempt == _attempt;
+    if (!current()) return;
+    _retryTimer = Timer(reconnectAttemptTimeout, () {
+      if (current()) _lostSession('TIMEOUT');
+    });
+    try {
+      final api = SignalingApi(widget.signalingUrl, apiKey: widget.apiKey);
+      final token = await api.verifyAccessCode(
+        widget.deviceId,
+        widget.accessCode,
+      );
+      final ice = await api.getIceServers();
+      if (!current()) return;
+      final idle = _session;
+      _session = _newSession(ice);
+      _touch.dcHandler = _session.dcHandler;
+      idle.dispose();
+      await _openSession(token);
+    } catch (error) {
+      if (current()) _lostSession(connectFailureCode(error));
+    }
+  }
+
+  /// Over for good, with the reason on screen.
+  void _fail(String code) {
+    _retryTimer?.cancel();
+    _graceTimer?.cancel();
+    _stats.stop();
+    _closeSession();
+    unawaited(_log?.finish(failureCode: code));
+    setState(() {
+      _failure = code;
+      _reconnecting = false;
+    });
+  }
+
+  void _retry() {
+    _log = widget.newConnectionLog?.call();
+    _lastActivity = DateTime.now();
+    setState(() {
+      _failure = null;
+      _reconnecting = true;
+      _attempt = 1;
+    });
+    // From here a failure is final again unless the session had connected.
+    _everConnected = false;
+    unawaited(_reconnect());
+  }
+
+  void _closeSession() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _subs.clear();
+    _session.interrupted.removeListener(_onInterrupted);
+    _state = SessionState.closed;
+    _stopUsingSession();
+    final old = _session;
+    unawaited(old.disconnect().catchError((Object _) {}).whenComplete(old.dispose));
+    // Keeps every sender valid until a new session takes over; it sends nothing.
+    _session = _newSession(const []);
+    _touch.dcHandler = _session.dcHandler;
+  }
+
+  /// End the session and close the page.
+  Future<void> _leave({String? message}) async {
+    if (_leaving) return;
+    _leaving = true;
+    _retryTimer?.cancel();
+    _graceTimer?.cancel();
+    _cancelAllInput();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final route = ModalRoute.of(context);
+    unawaited(_log?.finish());
+    await _session.disconnect().catchError((Object _) {});
+    if (!mounted) return;
+    // Also closes a sheet or dialog that is open above this page.
+    navigator
+      ..popUntil((top) => identical(top, route))
+      ..pop();
+    if (message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(L10n.t(message))));
+    }
+  }
+
+  void _checkAuthorized() {
+    if (widget.authorized?.call() == false) {
+      unawaited(_leave(message: 'remote.accessRemoved'));
+    }
+  }
+
+  void _onActivity([Object? _]) {
+    _lastActivity = DateTime.now();
+    if (_idleWarning) setState(() => _idleWarning = false);
+  }
+
+  void _checkIdle() {
+    if (!mounted || _leaving || _failure != null) return;
+    final idle = DateTime.now().difference(_lastActivity);
+    if (idle >= idleTimeout) {
+      unawaited(_leave(message: 'remote.idleEnded'));
+    } else if (_idleWarning != (idle >= idleTimeout - idleWarning)) {
+      setState(() => _idleWarning = !_idleWarning);
+    }
+  }
+
+  void _onStats(VideoStatsData data) {
+    if (!mounted || _state != SessionState.connected) return;
+    setState(() {
+      _statsData = data;
+      _quality = linkQuality(
+        rttMs: data.rttMs,
+        lostPerSecond: data.packetsLost - _lost,
+      );
+      _lost = data.packetsLost;
+    });
+  }
+
+  Future<void> _openSession(String signalToken) async {
+    final session = _session;
+    _subs.add(session.onStateChange.listen((s) => _onState(session, s)));
+    session.interrupted.addListener(_onInterrupted);
+
+    // 新流到达 → 刷新渲染
+    _subs.add(session.onRemoteStreamsChanged.listen((_) => _applyStream()));
+
     // control 通道就绪后发送初始配置（对照 remote-main.js _sendInitialConfig）
     _subs.add(
       _session.dcHandler.onControlReady.listen((_) {
@@ -251,13 +502,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _subs.add(_session.dcHandler.onVideoLayout.listen(_onVideoLayout));
 
     try {
-      await _session.connect(
-        widget.deviceId,
-        widget.accessCode,
-        widget.signalToken,
-      );
+      await session.connect(widget.deviceId, widget.accessCode, signalToken);
     } catch (_) {
-      unawaited(widget.connectionLog?.finish(failureCode: 'SESSION_FAILED'));
       // 状态流里已处理
     }
   }
@@ -295,12 +541,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     // 记录连接历史（一次）
     if (!_historyRecorded) {
       _historyRecorded = true;
-      _history.recordConnection(widget.deviceId);
+      _history.recordConnection(
+        widget.deviceId,
+        name: widget.title == widget.deviceId ? '' : widget.title,
+      );
     }
     // 启用剪贴板同步
     _clipboard ??= ClipboardSync(_session.dcHandler)..enable();
     // 文件传输管理器
     _fileTransfer ??= FileTransferManager(() => _session.peerConnection!);
+    _lost = 0;
+    _stats.start();
   }
 
   bool get _supportsFileTransfer => _hostCaps.contains('fileTransfer');
@@ -387,20 +638,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     ).whenComplete(() => _transferSheetOpen = false);
   }
 
-  void _toggleStats() {
-    setState(() => _statsVisible = !_statsVisible);
-    if (_statsVisible) {
-      _stats ??= VideoStatsCollector(
-        fetch: _session.getStats,
-        onUpdate: (d) {
-          if (mounted) setState(() => _statsData = d);
-        },
-      );
-      _stats!.start();
-    } else {
-      _stats?.stop();
-    }
-  }
+  void _toggleStats() => setState(() => _statsVisible = !_statsVisible);
 
   // ==================== 多显示器 ====================
 
@@ -510,6 +748,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final Set<int> _pressedKeys = {};
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    _onActivity();
     final releasedUsb = KeycodeMapper.logicalToUsb(event.logicalKey);
     if (event is KeyUpEvent &&
         releasedUsb != null &&
@@ -573,7 +812,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _cancelAllInput();
+    if (state != AppLifecycleState.resumed) {
+      _cancelAllInput();
+    } else {
+      // Timers sleep with the phone.
+      _checkIdle();
+    }
   }
 
   @override
@@ -602,7 +846,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       builder: (context) => AlertDialog(
         title: Text(L10n.t('remote.gestureHelp')),
         content: SingleChildScrollView(
-          child: Text(L10n.t('remote.gestureInstructions')),
+          child: Text(
+            L10n.t(
+              _touch.directTouch
+                  ? 'remote.directInstructions'
+                  : 'remote.gestureInstructions',
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -632,185 +882,241 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           _toggleKeyboard();
           return;
         }
-        _cancelAllInput();
-        await _session.disconnect();
-        if (context.mounted) Navigator.of(context).pop();
+        if (_fullScreen) {
+          setState(() => _fullScreen = false);
+          return;
+        }
+        await _leave();
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: Stack(
-                  children: [
-                    // 视频画面：捏合缩放 / 平移由 TouchInputController 驱动
-                    if (_rendererReady)
-                      Positioned.fill(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            _touch.setViewportSize(
-                              constraints.maxWidth,
-                              constraints.maxHeight,
-                            );
-                            return Listener(
-                              onPointerDown: _pointerRouter.down,
-                              onPointerMove: _pointerRouter.move,
-                              onPointerUp: _pointerRouter.up,
-                              onPointerCancel: _pointerRouter.cancelPointer,
-                              behavior: HitTestBehavior.opaque,
-                              child: ClipRect(
-                                child: Transform(
-                                  transform: _touch.buildTransformMatrix(),
-                                  child: _buildRemoteVideo(),
+          child: Listener(
+            onPointerDown: _onActivity,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      // 视频画面：捏合缩放 / 平移由 TouchInputController 驱动
+                      if (_rendererReady)
+                        Positioned.fill(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              _touch.setViewportSize(
+                                constraints.maxWidth,
+                                constraints.maxHeight,
+                              );
+                              return Listener(
+                                onPointerDown: _pointerRouter.down,
+                                onPointerMove: _pointerRouter.move,
+                                onPointerUp: _pointerRouter.up,
+                                onPointerCancel: _pointerRouter.cancelPointer,
+                                behavior: HitTestBehavior.opaque,
+                                child: ClipRect(
+                                  child: Transform(
+                                    transform: _touch.buildTransformMatrix(),
+                                    child: _buildRemoteVideo(),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                      // 已连接但还没收到远程画面时的提示
+                      if (connected && !_firstFrame)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: Container(
+                              color: Colors.black,
+                              alignment: Alignment.center,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const CircularProgressIndicator(),
+                                  const SizedBox(height: 20),
+                                  Text(
+                                    L10n.t('remote.waitingFrame'),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      // 虚拟光标（随画布缩放平移）
+                      if (connected && _firstFrame && _touch.remoteWidth > 0)
+                        _buildVirtualCursor(context),
+
+                      // 左键按住提示
+                      if (connected &&
+                          (_touch.leftButtonHeld || _touch.dragArmed))
+                        Positioned(
+                          left: 12,
+                          bottom: 12,
+                          child: Material(
+                            color: Colors.orange.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                L10n.t(
+                                  _touch.dragArmed
+                                      ? 'remote.dragArmed'
+                                      : 'remote.leftHold',
+                                ),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
                                 ),
                               ),
-                            );
-                          },
+                            ),
+                          ),
                         ),
-                      ),
 
-                    // 已连接但还没收到远程画面时的提示
-                    if (connected && !_firstFrame)
-                      Positioned.fill(
-                        child: IgnorePointer(
+                      // 连接状态遮罩
+                      if (!connected && !_leaving)
+                        Positioned.fill(
                           child: Container(
-                            color: Colors.black,
-                            alignment: Alignment.center,
+                            color: Colors.black87,
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const CircularProgressIndicator(),
-                                const SizedBox(height: 20),
+                                if (_failure == null)
+                                  const CircularProgressIndicator(),
+                                const SizedBox(height: 24),
                                 Text(
-                                  L10n.t('remote.waitingFrame'),
+                                  _statusText,
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 15,
+                                    fontSize: 16,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // 虚拟光标（随画布缩放平移）
-                    if (connected && _firstFrame && _touch.remoteWidth > 0)
-                      _buildVirtualCursor(context),
-
-                    // 左键按住提示
-                    if (connected &&
-                        (_touch.leftButtonHeld || _touch.dragArmed))
-                      Positioned(
-                        left: 12,
-                        bottom: 12,
-                        child: Material(
-                          color: Colors.orange.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              L10n.t(
-                                _touch.dragArmed
-                                    ? 'remote.dragArmed'
-                                    : 'remote.leftHold',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // 连接状态遮罩
-                    if (!connected && _state != SessionState.closed)
-                      Positioned.fill(
-                        child: Container(
-                          color: Colors.black87,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (_state != SessionState.failed)
-                                const CircularProgressIndicator(),
-                              const SizedBox(height: 24),
-                              Text(
-                                _statusText,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              if (_state == SessionState.failed) ...[
                                 const SizedBox(height: 24),
-                                FilledButton(
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  child: Text(L10n.t('common.back')),
+                                Wrap(
+                                  spacing: 12,
+                                  children: [
+                                    if (_failure != null)
+                                      FilledButton(
+                                        onPressed: _retry,
+                                        child: Text(L10n.t('remote.retry')),
+                                      ),
+                                    FilledButton.tonal(
+                                      onPressed: _leave,
+                                      child: Text(
+                                        L10n.t(
+                                          _failure != null
+                                              ? 'common.back'
+                                              : 'common.cancel',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
 
-                    // 性能统计叠层
-                    if (connected && _statsVisible)
-                      Positioned(
-                        top: 56,
-                        right: 8,
-                        child: StatsPanel(data: _statsData),
-                      ),
-                  ],
-                ),
-              ),
-              if (connected && !_keyboardVisible)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: RemoteToolbar(
-                    displays: _displays,
-                    activeDisplayIndex: _activeDisplayIndex,
-                    landscape: _landscape,
-                    zoomed: _touch.isZoomed,
-                    keyboardVisible: _keyboardVisible,
-                    statsVisible: _statsVisible,
-                    supportsFileTransfer: _supportsFileTransfer,
-                    onSelectDisplay: _selectDisplay,
-                    onToggleOrientation: _toggleOrientation,
-                    onResetZoom: () {
-                      _cancelAllInput();
-                      _touch.resetZoom();
-                      setState(() {});
-                    },
-                    onToggleKeyboard: _toggleKeyboard,
-                    onHelp: _showGestureHelp,
-                    onQuality: _showQuality,
-                    onLeftClick: () => _touch.click(),
-                    onRightClick: () => _touch.click(right: true),
-                    onToggleDrag: _touch.toggleDrag,
-                    dragArmed: _touch.dragArmed || _touch.leftButtonHeld,
-                    onControlKey: _sendControlKey,
-                    onSendClipboard: () async => _clipboard?.syncNow(),
-                    onToggleStats: _toggleStats,
-                    onUpload: _pickAndUpload,
-                    onDownload: _startDownload,
-                    onTransfers: () {
-                      final manager = _fileTransfer;
-                      if (manager != null) _showTransferProgress(manager);
-                    },
-                    onDisconnect: () async {
-                      _cancelAllInput();
-                      await _session.disconnect();
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
+                      // 性能统计叠层
+                      if (connected && _statsVisible)
+                        Positioned(
+                          top: 56,
+                          right: 8,
+                          child: StatsPanel(data: _statsData),
+                        ),
+
+                      if (connected && _idleWarning)
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: Card(
+                            margin: const EdgeInsets.all(12),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(L10n.t('remote.idleWarning')),
+                                  ),
+                                  TextButton(
+                                    onPressed: _onActivity,
+                                    child: Text(L10n.t('remote.stayConnected')),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      if (connected && _fullScreen)
+                        Positioned.fill(
+                          child: ExitFullScreenButton(
+                            onPressed: () => setState(() => _fullScreen = false),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              if (_keyboardVisible) _buildKeyboard(),
-            ],
+                if (connected && !_keyboardVisible && !_fullScreen)
+                  SessionBar(
+                    title: widget.title,
+                    quality: _quality,
+                    rttMs: _statsData?.rttMs ?? 0,
+                    interrupted: _session.interrupted.value,
+                    onFullScreen: () {
+                      _cancelAllInput();
+                      setState(() => _fullScreen = true);
+                    },
+                    onDisconnect: _leave,
+                    toolbar: RemoteToolbar(
+                      displays: _displays,
+                      activeDisplayIndex: _activeDisplayIndex,
+                      landscape: _landscape,
+                      zoomed: _touch.isZoomed,
+                      keyboardVisible: _keyboardVisible,
+                      statsVisible: _statsVisible,
+                      supportsFileTransfer: _supportsFileTransfer,
+                      onSelectDisplay: _selectDisplay,
+                      onToggleOrientation: _toggleOrientation,
+                      onResetZoom: () {
+                        _cancelAllInput();
+                        _touch.resetZoom();
+                        setState(() {});
+                      },
+                      onToggleKeyboard: _toggleKeyboard,
+                      onHelp: _showGestureHelp,
+                      directTouch: _touch.directTouch,
+                      onToggleTouchMode: _toggleTouchMode,
+                      onQuality: _showQuality,
+                      onLeftClick: () => _touch.click(),
+                      onRightClick: () => _touch.click(right: true),
+                      onToggleDrag: _touch.toggleDrag,
+                      dragArmed: _touch.dragArmed || _touch.leftButtonHeld,
+                      onControlKey: _sendControlKey,
+                      onSendClipboard: () async => _clipboard?.syncNow(),
+                      onToggleStats: _toggleStats,
+                      onUpload: _pickAndUpload,
+                      onDownload: _startDownload,
+                      onTransfers: () {
+                        final manager = _fileTransfer;
+                        if (manager != null) _showTransferProgress(manager);
+                      },
+                      onDisconnect: _leave,
+                    ),
+                  ),
+                if (_keyboardVisible) _buildKeyboard(),
+              ],
+            ),
           ),
         ),
       ),
@@ -906,7 +1212,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    unawaited(widget.connectionLog?.finish());
+    unawaited(_log?.finish());
+    _leaving = true;
+    widget.authority?.removeListener(_checkAuthorized);
+    _retryTimer?.cancel();
+    _graceTimer?.cancel();
+    _idleTimer.cancel();
+    _session.interrupted.removeListener(_onInterrupted);
     WidgetsBinding.instance.removeObserver(this);
     _touch.onCursorMoved = null;
     _touch.onTransformChanged = null;
@@ -917,7 +1229,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     }
     _fileTransfer?.dispose();
     _clipboard?.dispose();
-    _stats?.stop();
+    _stats.stop();
     WakelockPlus.disable();
     _restoreOrientation();
     _touch.dispose();

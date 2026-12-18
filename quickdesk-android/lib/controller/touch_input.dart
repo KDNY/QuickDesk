@@ -8,6 +8,10 @@
 ///   长按         → 右键
 ///   双指捏合     → 绕捏合中心缩放（1x–5x），不跳动
 ///   双指滑动     → 任意缩放下滚轮；捏合开始后锁定缩放/平移
+///
+/// Direct touch ([TouchInputController.directTouch]): the finger is the pointer.
+/// Tap = click where you touch, slide = drag, long press = right click (a long
+/// press on an Android device). Two fingers work the same in both modes.
 library;
 
 import 'dart:async';
@@ -28,7 +32,8 @@ const _minScale = 1.0;
 const _maxScale = 5.0;
 
 class TouchInputController {
-  final DataChannelHandler dcHandler;
+  /// Replaced when the session reconnects; zoom and cursor stay.
+  DataChannelHandler dcHandler;
 
   int remoteWidth = 0;
   int remoteHeight = 0;
@@ -49,6 +54,7 @@ class TouchInputController {
 
   bool leftButtonHeld = false;
   bool dragArmed = false;
+  bool directTouch = false;
 
   void Function()? onCursorMoved;
   void Function()? onTransformChanged;
@@ -183,6 +189,16 @@ class TouchInputController {
       _lastSinglePos = event.position;
       _moved = false;
       _twoFingerMode = 'pending';
+      if (directTouch) {
+        dragArmed = false;
+        if (!_pointAt(event.position)) {
+          cancelGesture();
+          _suppressUntilUp = true;
+          return;
+        }
+        _startLongPress();
+        return;
+      }
       _secondTap = _isSecondTap(event.position);
       if (!_secondTap) {
         _lastTapTime = null;
@@ -230,6 +246,15 @@ class TouchInputController {
         _cancelLongPress();
       }
       if (!_moved) return;
+
+      if (directTouch) {
+        if (!_dragging) {
+          _pressLeftButton();
+          _dragging = true;
+        }
+        _pointAt(event.position, clamp: true);
+        return;
+      }
 
       // RustDesk 鼠标模式：单指始终移动光标；放大时画布自动跟随
       // A second tap followed by movement is the common mobile drag gesture.
@@ -307,7 +332,10 @@ class TouchInputController {
   }) {
     _cancelLongPress();
     if (_suppressUntilUp) {
-      if (remainingPointers == 0) _suppressUntilUp = false;
+      if (remainingPointers == 0) {
+        _suppressUntilUp = false;
+        _activeTouches = 0;
+      }
       return;
     }
 
@@ -395,6 +423,28 @@ class TouchInputController {
 
   // ==================== 输入注入 ====================
 
+  /// Move the cursor to the remote pixel under [screen]. False when the touch is
+  /// on the black border beside the picture, unless [clamp] takes the nearest pixel.
+  bool _pointAt(Offset screen, {bool clamp = false}) {
+    if (remoteWidth <= 0 || remoteHeight <= 0) return false;
+    if (viewportWidth <= 0 || viewportHeight <= 0) return false;
+    final rect = fitContain(
+      contentW: remoteWidth.toDouble(),
+      contentH: remoteHeight.toDouble(),
+      boxW: viewportWidth,
+      boxH: viewportHeight,
+    );
+    final local =
+        _center + (screen - _center - Offset(translateX, translateY)) / scale;
+    final x = (local.dx - rect.left) / rect.width * remoteWidth;
+    final y = (local.dy - rect.top) / rect.height * remoteHeight;
+    if (!clamp && (x < 0 || y < 0 || x > remoteWidth || y > remoteHeight)) {
+      return false;
+    }
+    _moveCursor(x - cursorX, y - cursorY);
+    return true;
+  }
+
   void _moveCursor(double dx, double dy) {
     if (remoteWidth <= 0 || remoteHeight <= 0) return;
     cursorX = (cursorX + dx).clamp(0, remoteWidth - 1.0);
@@ -468,6 +518,8 @@ class TouchInputController {
       if (!_moved && !leftButtonHeld) {
         _sendClick(MouseButton.right);
         _moved = true;
+        // The finger is still down: moving it must not start a drag.
+        if (directTouch) _suppressUntilUp = true;
       }
     });
   }
