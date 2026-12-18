@@ -15,7 +15,7 @@ Window {
     height: 660
     minimumWidth: 650
     minimumHeight: 450
-    title: qsTr("Screen Wall · QuickDesk")
+    title: qsTr("Screen Wall · DialPOS Support")
     color: Theme.background
 
     required property var clientManager
