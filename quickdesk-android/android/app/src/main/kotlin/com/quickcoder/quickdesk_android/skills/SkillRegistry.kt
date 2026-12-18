@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -25,6 +26,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.quickcoder.quickdesk_android.HostPrefs
 import com.quickcoder.quickdesk_android.InputAccessibilityService
+import com.quickcoder.quickdesk_android.oem.OemPlatform
 import com.quickcoder.quickdesk_android.ShizukuInputInjector
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -66,8 +68,30 @@ object SkillRegistry {
                     result.success(true)
                 }
                 "listTools" -> result.success(
-                    if (HostPrefs.aiToolsEnabled(app)) SkillSchemas.TOOLS.toString() else "[]",
+                    when {
+                        !HostPrefs.aiToolsEnabled(app) -> "[]"
+                        deviceToolsAllowed(app) -> JSONArray().also { all ->
+                            for (i in 0 until SkillSchemas.TOOLS.length()) all.put(SkillSchemas.TOOLS.get(i))
+                            for (i in 0 until SkillSchemas.DEVICE_TOOLS.length()) all.put(SkillSchemas.DEVICE_TOOLS.get(i))
+                        }.toString()
+                        else -> SkillSchemas.TOOLS.toString()
+                    },
                 )
+                "isDeviceOwner" -> result.success(OemPlatform.isDeviceOwner(app))
+                "clearDeviceOwner" -> {
+                    try {
+                        OemPlatform.clearDeviceOwner(app)
+                        HostPrefs.setDeviceToolsEnabled(app, false)
+                        result.success(true)
+                    } catch (e: Throwable) {
+                        result.error("clear_failed", e.message, null)
+                    }
+                }
+                "isDeviceToolsEnabled" -> result.success(HostPrefs.deviceToolsEnabled(app))
+                "setDeviceToolsEnabled" -> {
+                    HostPrefs.setDeviceToolsEnabled(app, call.argument<Boolean>("enabled") ?: false)
+                    result.success(true)
+                }
                 "call" -> {
                     val tool = call.argument<String>("tool") ?: ""
                     val argsJson = call.argument<String>("args") ?: "{}"
@@ -107,6 +131,8 @@ object SkillRegistry {
 
     private class SkillError(message: String) : Exception(message)
 
+    private fun deviceToolsAllowed(app: Context) = HostPrefs.deviceToolsEnabled(app) && OemPlatform.isDeviceOwner(app)
+
     private val ACTIONS = setOf("tap_node", "tap_xy", "swipe", "input_text", "global_action", "launch_app")
 
     private fun invalidateSnapshot() {
@@ -131,6 +157,20 @@ object SkillRegistry {
     private fun run(app: Context, tool: String, a: JSONObject): JSONObject = when (tool) {
         "device_info" -> McpResult.json(deviceInfo(app))
         "pos_diagnostics" -> McpResult.json(posDiagnostics())
+        "install_app" -> {
+            requireDeviceTools(app)
+            McpResult.json(installApp(app, a.optString("url"), a.optString("sha256").lowercase()))
+        }
+        "restart_device" -> {
+            requireDeviceTools(app)
+            val platform = OemPlatform.current(app)
+            // Reply first; the restart follows.
+            Thread {
+                Thread.sleep(2000)
+                platform.reboot()
+            }.start()
+            McpResult.text("restarting in 2 s")
+        }
         "get_ui_tree" -> {
             guard(app)
             McpResult.json(takeSnapshot(a.optInt("max_depth", 25), a.optBoolean("include_invisible", false)))
@@ -474,6 +514,113 @@ object SkillRegistry {
             .put("shizuku", ShizukuInputInjector.isShizukuRunning())
             .put("dialpos_apps", dialpos)
     }
+
+    // ---------------------------------------------------------------- install / restart (M4)
+
+    private const val MAX_APK_BYTES = 300L * 1024 * 1024
+
+    private fun requireDeviceTools(app: Context) {
+        if (!OemPlatform.isDeviceOwner(app)) throw SkillError("refused: QuickDesk is not Device Owner on this device")
+        if (!HostPrefs.deviceToolsEnabled(app)) {
+            throw SkillError("refused: \"Allow updates and restart\" is switched off on this device")
+        }
+    }
+
+    private fun installApp(app: Context, url: String, sha256: String): JSONObject {
+        if (!ApkPolicy.urlAllowed(url)) throw SkillError("refused: the URL must be https (or http://127.0.0.1)")
+        if (!ApkPolicy.sha256Valid(sha256)) throw SkillError("refused: sha256 must be 64 hex characters")
+        val dir = File(app.cacheDir, "skill-install").apply { mkdirs() }
+        val apk = File(dir, "download-${System.currentTimeMillis()}.apk")
+        try {
+            val digest = download(url, apk)
+            if (digest != sha256) throw SkillError("refused: SHA-256 is $digest, not the expected $sha256")
+
+            val pm = app.packageManager
+            @Suppress("DEPRECATION")
+            val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val info = pm.getPackageArchiveInfo(apk.path, flags) ?: throw SkillError("refused: not a readable APK")
+            val pkg = info.packageName
+            @Suppress("DEPRECATION")
+            val signatures = (if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else null)
+                ?: info.signatures ?: emptyArray()
+            val signers = signatures.map { sha256Hex(it.toByteArray()) }
+            @Suppress("DEPRECATION")
+            val newVersion = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            val installed = try {
+                val p = pm.getPackageInfo(pkg, 0)
+                @Suppress("DEPRECATION")
+                if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong()
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+            ApkPolicy.refusal(pkg, app.packageName, signers, newVersion, installed)?.let { throw SkillError(it) }
+
+            val out = JSONObject()
+                .put("package", pkg)
+                .put("version", "${info.versionName} ($newVersion)")
+                .put("installed_before", installed ?: JSONObject.NULL)
+                .put("signer", if (pkg == app.packageName) "QuickDesk key" else "DialPOS release key")
+            val platform = OemPlatform.current(app)
+            if (pkg == app.packageName) {
+                // Installing ourselves ends this process: reply first, install a moment later.
+                val keep = File(dir, "self.apk")
+                apk.renameTo(keep)
+                Thread {
+                    Thread.sleep(1500)
+                    try {
+                        platform.install(keep, pkg, wait = false)
+                    } catch (_: Throwable) {
+                    }
+                }.start()
+                return out.put("status", "installing QuickDesk itself: this session drops and reconnects")
+            }
+            val wasInFront = InputAccessibilityService.instance?.rootInActiveWindow?.packageName?.toString() == pkg
+            val status = platform.install(apk, pkg, wait = true)
+            out.put("status", status)
+            // A DialPOS app that was on screen comes back after its update.
+            if (status == "installed" && wasInFront) {
+                pm.getLaunchIntentForPackage(pkg)?.let {
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { app.startActivity(it) }
+                    out.put("relaunched", true)
+                }
+            }
+            return out
+        } finally {
+            apk.delete()
+        }
+    }
+
+    /** Downloads [url] into [dest] (at most [MAX_APK_BYTES]) and returns the file's SHA-256. */
+    private fun download(url: String, dest: File): String {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 30_000
+        try {
+            if (conn.responseCode !in 200..299) throw SkillError("download failed: HTTP ${conn.responseCode}")
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            conn.inputStream.use { input ->
+                dest.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_APK_BYTES) throw SkillError("refused: the APK is larger than 300 MB")
+                        md.update(buf, 0, n)
+                        output.write(buf, 0, n)
+                    }
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     // ---------------------------------------------------------------- POS diagnostics
 

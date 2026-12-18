@@ -153,6 +153,7 @@ object HostPrefs {
     private const val FILE = "quickdesk_host"
     private const val KEY_AUTOSTART = "autostart"
     private const val KEY_AI_TOOLS = "ai_tools"
+    private const val KEY_DEVICE_TOOLS = "device_tools"
 
     fun autostart(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_AUTOSTART, false)
@@ -167,5 +168,13 @@ object HostPrefs {
 
     fun setAiToolsEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_AI_TOOLS, enabled).apply()
+    }
+
+    /** "Allow updates and restart" (M4, Device Owner only) — off until switched on on the device itself. */
+    fun deviceToolsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_DEVICE_TOOLS, false)
+
+    fun setDeviceToolsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_DEVICE_TOOLS, enabled).apply()
     }
 }

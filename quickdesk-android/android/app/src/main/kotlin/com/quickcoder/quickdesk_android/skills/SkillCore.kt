@@ -144,6 +144,64 @@ object McpResult {
 }
 
 /** The tools as skill_list_tools reports them (MCP Tool objects). */
+/**
+ * What a silent install (M4, Device Owner only) may put on the device: DialPOS apps and QuickDesk itself,
+ * signed only by certificates listed here, never an older version, fetched over HTTPS (or from this device).
+ */
+object ApkPolicy {
+    /** SHA-256 of the DialPOS release signing certificate: the only key a com.dialpos.* APK may carry. */
+    const val DIALPOS_CERT = "3e41cfcef630ef14499c1253505ae46889e71cf52e7023a294ba0e1c7f0cc993"
+
+    /**
+     * The only key a QuickDesk APK may carry. Still the build PC's own debug key (which also signs DialPOS
+     * debug builds, so it must never be accepted for com.dialpos.*); replace with a release key before rollout.
+     */
+    const val QUICKDESK_CERT = "875c07aae9a8441ca0f1971e9b025beec40ca1e075e92e265e61bbbf0aff9b09"
+
+    private val SHA256 = Regex("^[0-9a-f]{64}$")
+
+    fun sha256Valid(hex: String): Boolean = SHA256.matches(hex)
+
+    /** https to any host, or plain http to this device only (the network config allows no other cleartext). */
+    fun urlAllowed(url: String): Boolean {
+        val u = try {
+            java.net.URI(url)
+        } catch (_: Throwable) {
+            return false
+        }
+        val host = u.host?.lowercase() ?: return false
+        return when (u.scheme?.lowercase()) {
+            "https" -> true
+            "http" -> host == "127.0.0.1" || host == "localhost"
+            else -> false
+        }
+    }
+
+    /** Null when the APK may be installed, else why not. */
+    fun refusal(
+        packageName: String,
+        selfPackage: String,
+        signerSha256: List<String>,
+        newVersion: Long,
+        installedVersion: Long?,
+    ): String? {
+        val expected = when {
+            packageName == selfPackage -> QUICKDESK_CERT
+            packageName.startsWith("com.dialpos.") -> DIALPOS_CERT
+            else -> return "refused: only DialPOS apps and QuickDesk can be installed (APK is $packageName)"
+        }
+        return when {
+            signerSha256.isEmpty() -> "refused: the APK is not signed"
+            signerSha256.any { it.lowercase() != expected } ->
+                "refused: signed by a certificate that is not the one for $packageName " +
+                    "(${signerSha256.first().take(16)}…)"
+            installedVersion != null && newVersion < installedVersion ->
+                "refused: version $newVersion is older than the installed $installedVersion"
+            else -> null
+        }
+    }
+}
+
 object SkillSchemas {
     private fun prop(type: String, description: String, extra: JSONObject.() -> Unit = {}) =
         JSONObject().put("type", type).put("description", description).apply(extra)
@@ -164,6 +222,33 @@ object SkillSchemas {
         "node_id" to prop("integer", "id from get_ui_tree / find_node"),
         "snapshot" to prop("integer", "snapshot number the node_id came from; a stale one is refused"),
     )
+
+    /** Listed only on a Device Owner with "Allow updates and restart" switched on. */
+    val DEVICE_TOOLS: JSONArray by lazy {
+        JSONArray(
+            listOf(
+                tool(
+                    "install_app",
+                    "Android (Device Owner): silently install or update a DialPOS app or QuickDesk from an APK URL " +
+                        "(https, or http://127.0.0.1 on the device). Only APKs signed with our certificates, never an " +
+                        "older version. The app restarts: ask staff first, never during service or a payment. " +
+                        "Updating QuickDesk itself drops this session; it reconnects.",
+                    mapOf(
+                        "url" to prop("string", "APK download URL"),
+                        "sha256" to prop("string", "expected SHA-256 of the APK file, 64 hex characters"),
+                    ),
+                    listOf("url", "sha256"),
+                ),
+                tool(
+                    "restart_device",
+                    "Android (Device Owner): restart the device. Ask staff first; never during service or a " +
+                        "payment. This session drops and reconnects after boot (screen lock permitting).",
+                    emptyMap(),
+                    emptyList(),
+                ),
+            ),
+        )
+    }
 
     val TOOLS: JSONArray by lazy {
         JSONArray(

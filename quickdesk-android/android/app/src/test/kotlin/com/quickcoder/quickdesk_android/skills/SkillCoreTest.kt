@@ -91,4 +91,45 @@ class SkillCoreTest {
         assertEquals("image", img.getJSONArray("content").getJSONObject(0).getString("type"))
         assertEquals(2, img.getJSONArray("content").length())
     }
+
+    private val dialpos = "3e41cfcef630ef14499c1253505ae46889e71cf52e7023a294ba0e1c7f0cc993"
+    private val self = "com.quickcoder.quickdesk_android"
+
+    @Test fun apkPolicy_allowsOurSignedApps_upgradeOrSameVersion() {
+        assertNull(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos), 6, 6))
+        assertNull(ApkPolicy.refusal("com.dialpos.kds", self, listOf(dialpos.uppercase()), 3, null))
+        assertNull(ApkPolicy.refusal(self, self, listOf("875c07aae9a8441ca0f1971e9b025beec40ca1e075e92e265e61bbbf0aff9b09"), 2, 1))
+    }
+
+    @Test fun apkPolicy_refusesOtherApps_otherKeys_downgrades_unsigned() {
+        assertTrue(ApkPolicy.refusal("com.android.vending", self, listOf(dialpos), 9, null)!!.contains("only DialPOS"))
+        assertTrue(ApkPolicy.refusal("com.dialposx.evil", self, listOf(dialpos), 9, null)!!.contains("only DialPOS"))
+        assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf("ab".repeat(32)), 9, 6)!!.contains("not the one"))
+        // Every signer must be ours, not just one of them.
+        assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos, "cd".repeat(32)), 9, 6)!!.contains("not the one"))
+        // Each key is tied to its app: the build-PC key (QuickDesk, also DialPOS debug builds) never passes for DialPOS,
+        // and the DialPOS key does not pass for QuickDesk.
+        assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(ApkPolicy.QUICKDESK_CERT), 9, null)!!.contains("not the one"))
+        assertTrue(ApkPolicy.refusal(self, self, listOf(dialpos), 9, 1)!!.contains("not the one"))
+        assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos), 5, 6)!!.contains("older"))
+        assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, emptyList(), 9, 6)!!.contains("not signed"))
+    }
+
+    @Test fun apkPolicy_urlsAndHashes() {
+        assertTrue(ApkPolicy.urlAllowed("https://desk.dialpos.com/apk/dialpos.apk"))
+        assertTrue(ApkPolicy.urlAllowed("http://127.0.0.1:8080/a.apk"))
+        assertTrue(ApkPolicy.urlAllowed("http://localhost/a.apk"))
+        assertFalse(ApkPolicy.urlAllowed("http://192.168.1.10/a.apk"))
+        assertFalse(ApkPolicy.urlAllowed("file:///sdcard/a.apk"))
+        assertFalse(ApkPolicy.urlAllowed("ftp://x/a.apk"))
+        assertFalse(ApkPolicy.urlAllowed("not a url"))
+        assertTrue(ApkPolicy.sha256Valid(dialpos))
+        assertFalse(ApkPolicy.sha256Valid("xyz"))
+        assertFalse(ApkPolicy.sha256Valid(dialpos.uppercase()))
+    }
+
+    @Test fun deviceToolSchemas() {
+        val names = (0 until SkillSchemas.DEVICE_TOOLS.length()).map { SkillSchemas.DEVICE_TOOLS.getJSONObject(it).getString("name") }
+        assertEquals(listOf("install_app", "restart_device"), names)
+    }
 }
