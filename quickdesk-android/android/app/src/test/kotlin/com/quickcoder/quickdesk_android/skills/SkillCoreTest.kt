@@ -98,7 +98,7 @@ class SkillCoreTest {
     @Test fun apkPolicy_allowsOurSignedApps_upgradeOrSameVersion() {
         assertNull(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos), 6, 6))
         assertNull(ApkPolicy.refusal("com.dialpos.kds", self, listOf(dialpos.uppercase()), 3, null))
-        assertNull(ApkPolicy.refusal(self, self, listOf("875c07aae9a8441ca0f1971e9b025beec40ca1e075e92e265e61bbbf0aff9b09"), 2, 1))
+        assertNull(ApkPolicy.refusal(self, self, listOf(ApkPolicy.QUICKDESK_CERT), 2, 1))
     }
 
     @Test fun apkPolicy_refusesOtherApps_otherKeys_downgrades_unsigned() {
@@ -107,10 +107,13 @@ class SkillCoreTest {
         assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf("ab".repeat(32)), 9, 6)!!.contains("not the one"))
         // Every signer must be ours, not just one of them.
         assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos, "cd".repeat(32)), 9, 6)!!.contains("not the one"))
-        // Each key is tied to its app: the build-PC key (QuickDesk, also DialPOS debug builds) never passes for DialPOS,
+        // Each key is tied to its app: the QuickDesk key never passes for DialPOS,
         // and the DialPOS key does not pass for QuickDesk.
         assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(ApkPolicy.QUICKDESK_CERT), 9, null)!!.contains("not the one"))
         assertTrue(ApkPolicy.refusal(self, self, listOf(dialpos), 9, 1)!!.contains("not the one"))
+        // The build PC's debug key (old QuickDesk builds, DialPOS debug builds) passes for nothing.
+        val debugKey = "875c07aae9a8441ca0f1971e9b025beec40ca1e075e92e265e61bbbf0aff9b09"
+        assertTrue(ApkPolicy.refusal(self, self, listOf(debugKey), 9, 1)!!.contains("not the one"))
         assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, listOf(dialpos), 5, 6)!!.contains("older"))
         assertTrue(ApkPolicy.refusal("com.dialpos.tablet", self, emptyList(), 9, 6)!!.contains("not signed"))
     }
