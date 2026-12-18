@@ -100,211 +100,314 @@
 <context>
     <name>ClientListPanel</name>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="29"/>
-        <source>This device is offline</source>
-        <translation>This device is offline</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="34"/>
-        <source>Last seen: %1</source>
-        <translation>Last seen: %1</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="35"/>
-        <source>Not seen yet</source>
-        <translation>Not seen yet</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="48"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="36"/>
         <source>Connected Clients</source>
         <translation>Connected Clients</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="57"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="45"/>
         <source>Online: %1</source>
         <translation>Online: %1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="58"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="46"/>
         <source>Offline: %1</source>
         <translation>Offline: %1</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="102"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="90"/>
         <source>Sign in with the support account to see its client devices</source>
         <translation>Sign in with the support account to see its client devices</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="111"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="99"/>
         <source>Sign in</source>
         <translation>Sign in</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="132"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="120"/>
         <source>Search restaurant, station or device ID</source>
         <translation>Search restaurant, station or device ID</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="136"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="124"/>
         <source>Add client</source>
         <translation>Add client</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="147"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="135"/>
         <source>Reconnecting to the server. Statuses may be out of date.</source>
         <translation>Reconnecting to the server. Statuses may be out of date.</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="176"/>
-        <source>Restaurant Name</source>
-        <translation>Restaurant Name</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="177"/>
-        <source>Station Name</source>
-        <translation>Station Name</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="178"/>
-        <source>Device ID</source>
-        <translation>Device ID</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="179"/>
-        <source>Status</source>
-        <translation>Status</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
-        <source>Online</source>
-        <translation>Online</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="304"/>
-        <source>Offline</source>
-        <translation>Offline</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="327"/>
-        <source>Double-click to fill in its Device ID</source>
-        <translation>Double-click to fill in its Device ID</translation>
-    </message>
-    <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="339"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="158"/>
         <source>No device matches your search</source>
         <translation>No device matches your search</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="340"/>
+        <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="159"/>
         <source>No client devices yet. Add one with its Device ID and access code.</source>
         <translation>No client devices yet. Add one with its Device ID and access code.</translation>
     </message>
 </context>
 <context>
-    <name>DeviceListPage</name>
+    <name>ClientActions</name>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="40"/>
-        <source>Please login to view device list</source>
-        <translation>Please login to view device list</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="19"/>
+        <source>This is the PC you are using</source>
+        <translation>This is the PC you are using</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="47"/>
-        <source>Login</source>
-        <translation>Login</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="21"/>
+        <source>This device is offline</source>
+        <translation>This device is offline</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="68"/>
-        <source>My Devices</source>
-        <translation>My Devices</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="36"/>
+        <source>Client saved</source>
+        <translation>Client saved</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="80"/>
-        <source>No devices bound yet</source>
-        <translation>No devices bound yet</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientActions.qml" line="42"/>
+        <source>Client deleted</source>
+        <translation>Client deleted</translation>
+    </message>
+</context>
+<context>
+    <name>ClientTable</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="42"/>
+        <source>Last seen: %1</source>
+        <translation>Last seen: %1</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="126"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="243"/>
-        <source>Device</source>
-        <translation>Device</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="43"/>
+        <source>Not seen yet</source>
+        <translation>Not seen yet</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="139"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="255"/>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="47"/>
+        <source>This is the PC you are using</source>
+        <translation>This is the PC you are using</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="48"/>
+        <source>Not in My Devices, so its status is not known</source>
+        <translation>Not in My Devices, so its status is not known</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="49"/>
+        <source>Double-click to connect</source>
+        <translation>Double-click to connect</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="110"/>
+        <source>Device ID</source>
+        <translation>Device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="111"/>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="112"/>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="250"/>
+        <source>This PC</source>
+        <translation>This PC</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="250"/>
+        <source>Unknown</source>
+        <translation>Unknown</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="251"/>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="251"/>
+        <source>Offline</source>
+        <translation>Offline</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="268"/>
         <source>Connect</source>
         <translation>Connect</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="146"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="172"/>
-        <source>Access code not available</source>
-        <translation>Access code not available</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="270"/>
+        <source>This device is offline</source>
+        <translation>This device is offline</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="183"/>
-        <source>My Favorites</source>
-        <translation>My Favorites</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="277"/>
+        <source>Edit</source>
+        <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="195"/>
-        <source>No favorites yet</source>
-        <translation>No favorites yet</translation>
+        <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="284"/>
+        <source>Delete</source>
+        <translation>Delete</translation>
+    </message>
+</context>
+<context>
+    <name>DeleteClientDialog</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="47"/>
+        <source>The client could not be deleted. Check the connection and try again.</source>
+        <translation>The client could not be deleted. Check the connection and try again.</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="262"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="287"/>
-        <source>No password saved for this device</source>
-        <translation>No password saved for this device</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="56"/>
+        <source>Delete this client?</source>
+        <translation>Delete this client?</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="299"/>
-        <source>Connection Logs</source>
-        <translation>Connection Logs</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="69"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="310"/>
-        <source>No connection logs</source>
-        <translation>No connection logs</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="70"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="381"/>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="448"/>
-        <source>Set Remark</source>
-        <translation>Set Remark</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="71"/>
+        <source>Device ID</source>
+        <translation>Device ID</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="391"/>
-        <source>Remove</source>
-        <translation>Remove</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="89"/>
+        <source>It is removed from Connected Clients, My Devices and My Favorites. Connection logs stay, and nothing is uninstalled on the device. To get it back, add it again with its access code.</source>
+        <translation>It is removed from Connected Clients, My Devices and My Favorites. Connection logs stay, and nothing is uninstalled on the device. To get it back, add it again with its access code.</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="405"/>
-        <source>Edit Remark</source>
-        <translation>Edit Remark</translation>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="90"/>
+        <source>It is removed from My Favorites. Connection logs stay, and nothing is uninstalled on the device.</source>
+        <translation>It is removed from My Favorites. Connection logs stay, and nothing is uninstalled on the device.</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="415"/>
-        <source>Remove Favorite</source>
-        <translation>Remove Favorite</translation>
-    </message>
-    <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="457"/>
-        <source>Enter remark name</source>
-        <translation>Enter remark name</translation>
-    </message>
-    <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="465"/>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="110"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/DeviceListPage.qml" line="470"/>
+        <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="116"/>
+        <source>Delete</source>
+        <translation>Delete</translation>
+    </message>
+</context>
+<context>
+    <name>EditClientDialog</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="65"/>
+        <source>The names could not be saved. Check the connection and try again.</source>
+        <translation>The names could not be saved. Check the connection and try again.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="79"/>
+        <source>Edit client</source>
+        <translation>Edit client</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="87"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="100"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="113"/>
+        <source>Device ID</source>
+        <translation>Device ID</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="125"/>
+        <source>Leave a name empty to use the one the device reports.</source>
+        <translation>Leave a name empty to use the one the device reports.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="142"/>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="148"/>
         <source>Save</source>
         <translation>Save</translation>
     </message>
+</context>
+<context>
+    <name>DeviceListPage</name>
     <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="34"/>
         <source>Screen Wall</source>
         <translation>Screen Wall</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="60"/>
+        <source>Please login to view device list</source>
+        <translation>Please login to view device list</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="67"/>
+        <source>Login</source>
+        <translation>Login</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="88"/>
+        <source>My Devices</source>
+        <translation>My Devices</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="100"/>
+        <source>No devices bound yet</source>
+        <translation>No devices bound yet</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="122"/>
+        <source>My Favorites</source>
+        <translation>My Favorites</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="134"/>
+        <source>No favorites yet</source>
+        <translation>No favorites yet</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="163"/>
+        <source>Connection Logs</source>
+        <translation>Connection Logs</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="174"/>
+        <source>No connection logs</source>
+        <translation>No connection logs</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/DeviceListPage.qml" line="244"/>
+        <source>Remove Favorite</source>
+        <translation>Remove Favorite</translation>
     </message>
 </context>
 <context>
@@ -1456,6 +1559,16 @@
         <location filename="../../qml/pages/RemoteControlPage.qml" line="460"/>
         <source>Device %1 added</source>
         <translation>Device %1 added</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="25"/>
+        <source>This is the PC you are using</source>
+        <translation>This is the PC you are using</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="48"/>
+        <source>Enter the access password of this device, then press Connect</source>
+        <translation>Enter the access password of this device, then press Connect</translation>
     </message>
 </context>
 <context>

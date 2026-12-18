@@ -24,6 +24,14 @@ No artificial “recent” timestamp or cross-list presence inference is added.
 Refresh/replay of unchanged data keeps the same order regardless of arrival
 order; presence changes and rename/remark changes intentionally reposition rows.
 
+## Desktop app (DialPOS Support)
+
+The Windows app shows restaurant and station names, so Connected Clients, My
+Devices and My Favorites use `qml/util/ClientRows.js` instead: online first, then
+restaurant (unnamed last), station and device ID, compared with the same
+`natural`/`lexical` helpers. My Favorites takes names and status from the
+registered device. Web and Flutter keep the order above.
+
 ## Verification
 
 `test/fixtures/device-sort.json` is the shared contract with sparse/null fields,

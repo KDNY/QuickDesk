@@ -26,13 +26,32 @@ var (
 	ErrFavoriteExists   = errors.New("favorite already exists for this device")
 )
 
-func (s *FavoriteService) List(ctx context.Context, userID uint) ([]models.UserFavorite, error) {
-	var out []models.UserFavorite
-	err := s.db.WithContext(ctx).
+// FavoriteItem is a favorite plus the names this account typed for the device.
+// Names reported by a device the account does not own are never included.
+type FavoriteItem struct {
+	models.UserFavorite
+	RestaurantName string `json:"restaurant_name"`
+	StationName    string `json:"station_name"`
+}
+
+func (s *FavoriteService) List(ctx context.Context, userID uint) ([]FavoriteItem, error) {
+	var favorites []models.UserFavorite
+	if err := s.db.WithContext(ctx).
 		Where("user_id = ?", userID).
 		Order("updated_at DESC").
-		Find(&out).Error
-	return out, err
+		Find(&favorites).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(favorites))
+	for _, f := range favorites {
+		ids = append(ids, f.DeviceID)
+	}
+	own := registrations(s.db.WithContext(ctx), userID, ids)
+	out := make([]FavoriteItem, 0, len(favorites))
+	for _, f := range favorites {
+		out = append(out, FavoriteItem{f, own[f.DeviceID].RestaurantName, own[f.DeviceID].StationName})
+	}
+	return out, nil
 }
 
 type FavoriteInput struct {

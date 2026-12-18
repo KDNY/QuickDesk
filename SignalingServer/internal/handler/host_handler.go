@@ -144,14 +144,17 @@ func (h *HostHandler) Heartbeat(c *gin.Context) {
 		// Names are display data: never fail the heartbeat (= presence) over them.
 		log.Printf("[Device] station info update failed device=%s: %v", deviceID, err)
 	} else if d != nil && d.UserID != nil {
+		// What the owner sees: a name the owner typed still wins.
+		own := h.devices.Registrations(c.Request.Context(), *d.UserID, deviceID)[deviceID]
+		restaurant, station := service.DisplayNames(d, own)
 		h.bus.Publish(c.Request.Context(), service.Event{
 			Type:     service.EventDeviceInfoChanged,
 			UserID:   *d.UserID,
 			DeviceID: deviceID,
 			Data: map[string]interface{}{
 				"device_id":       deviceID,
-				"restaurant_name": d.RestaurantName,
-				"station_name":    d.StationName,
+				"restaurant_name": restaurant,
+				"station_name":    station,
 			},
 		})
 	}

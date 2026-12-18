@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS user_devices (
     user_id         BIGINT    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     device_id       VARCHAR(9) NOT NULL,
     remark          VARCHAR(128),
+    restaurant_name VARCHAR(128) NOT NULL DEFAULT '',  -- typed by the account; '' = as reported by the device
+    station_name    VARCHAR(128) NOT NULL DEFAULT '',  -- typed by the account; '' = as reported by the device
     first_bound_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_connect_at TIMESTAMPTZ,
     connect_count   INTEGER     NOT NULL DEFAULT 0,
@@ -78,6 +80,9 @@ CREATE TABLE IF NOT EXISTS user_devices (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_user_device UNIQUE (user_id, device_id)
 );
+-- Added after the table shipped (existing registrations keep everything they had).
+ALTER TABLE user_devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE user_devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_user_devices_user_id   ON user_devices(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_devices_device_id ON user_devices(device_id);
 

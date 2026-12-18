@@ -7,6 +7,11 @@ import "time"
 // flipped to status=false on unbind or takeover. `remark` lets a user label
 // devices they've connected to (e.g. "mom's laptop") without affecting the
 // device's own display name.
+//
+// restaurant_name / station_name are the names this account typed over the
+// ones the device reports (empty = show what the device reports). They live here
+// and not on devices, so a heartbeat can never overwrite them. A favorite the
+// account does not own keeps its names here too, with status=false.
 type UserDevice struct {
 	ID            uint      `gorm:"primaryKey" json:"id"`
 	UserID        uint      `gorm:"not null;uniqueIndex:idx_user_device;index" json:"user_id"`
@@ -16,6 +21,9 @@ type UserDevice struct {
 	LastConnectAt time.Time `json:"last_connect_at"`
 	ConnectCount  int       `gorm:"default:0" json:"connect_count"`
 	Status        bool      `gorm:"not null;default:true" json:"status"` // true = active binding, false = unbound/taken-over
+
+	RestaurantName string `gorm:"size:128;not null;default:''" json:"restaurant_name"`
+	StationName    string `gorm:"size:128;not null;default:''" json:"station_name"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
