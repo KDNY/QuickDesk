@@ -142,7 +142,10 @@ func (r *DeviceRepository) SetLoggedIn(ctx context.Context, deviceID string, int
 func (r *DeviceRepository) SetAccessCode(ctx context.Context, deviceID, code string) error {
 	return r.db.WithContext(ctx).Model(&models.Device{}).
 		Where("device_id = ?", deviceID).
-		Update("access_code", code).Error
+		// A struct, not Update(column, value): only struct fields go through
+		// the encrypting serializer.
+		Select("access_code").
+		Updates(&models.Device{AccessCode: code}).Error
 }
 
 func (r *DeviceRepository) SetDeviceSecretHash(ctx context.Context, deviceID, hash string) error {

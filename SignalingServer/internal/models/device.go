@@ -33,7 +33,8 @@ type Device struct {
 	// client list and kept while the device is offline.
 	RestaurantName string `gorm:"size:128;not null;default:''" json:"restaurant_name"`
 	StationName    string `gorm:"size:128;not null;default:''" json:"station_name"`
-	AccessCode     string `gorm:"size:32" json:"access_code"` // plaintext (confirmed decision §0)
+	// Encrypted in the database; see package accesscode.
+	AccessCode string `gorm:"type:text;serializer:accesscode" json:"access_code"`
 
 	// User intent — set true on POST /v1/me/devices, cleared on
 	// DELETE /v1/me/devices/:id/session or DELETE /v1/me/devices/:id.

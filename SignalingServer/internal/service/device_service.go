@@ -318,14 +318,14 @@ func cleanStationName(name string) string {
 	return name
 }
 
-// SetAccessCode writes the plaintext access_code into DB. Called from
+// SetAccessCode stores the access_code (encrypted at rest). Called from
 // PUT /v1/devices/:id/access-code (host-reported, Qt-uploaded).
 func (s *DeviceService) SetAccessCode(ctx context.Context, deviceID, code string) error {
 	return s.repo.SetAccessCode(ctx, deviceID, code)
 }
 
 // VerifyAccessCode does a constant-time comparison against the stored
-// plaintext code in DB. Used by POST /v1/devices/:id/access-code:verify
+// code. Used by POST /v1/devices/:id/access-code:verify
 // (and only there — host signaling auth goes through signal_token).
 func (s *DeviceService) VerifyAccessCode(ctx context.Context, deviceID, code string) (deviceExists, matches bool, err error) {
 	d, err := s.repo.GetByDeviceID(ctx, deviceID)

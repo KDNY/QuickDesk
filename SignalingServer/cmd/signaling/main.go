@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	signaling "quickdesk/signaling"
+	"quickdesk/signaling/internal/accesscode"
 	"quickdesk/signaling/internal/config"
 	"quickdesk/signaling/internal/database"
 	"quickdesk/signaling/internal/handler"
@@ -38,6 +40,8 @@ import (
 var Version string
 
 func main() {
+	decryptCodes := flag.Bool("decrypt-access-codes", false,
+		"Put stored access codes back to plain text and exit (only for rolling back to a version without encryption)")
 	cfg := config.Load()
 	logPath, err := observability.Configure(observability.Config{
 		Dir:        cfg.Runtime.LogDir,
@@ -61,8 +65,22 @@ func main() {
 		}
 	}
 
+	codeCipher, err := accesscode.NewCipher(cfg.Security.AccessCodeKey)
+	if err != nil {
+		log.Fatalf("ACCESS_CODE_KEY %v", err)
+	}
+	accesscode.Register(codeCipher)
+
 	log.Println("Connecting to databases...")
 	db := database.InitPostgreSQL(cfg)
+	if *decryptCodes {
+		n, err := accesscode.DecryptStored(db, codeCipher)
+		if err != nil {
+			log.Fatalf("Decrypt access codes: %v", err)
+		}
+		log.Printf("Decrypted %d access code(s). Start the older server version now.", n)
+		return
+	}
 	redisClient := database.InitRedis(cfg)
 
 	if cfg.Runtime.RunAutoMigrate {
@@ -87,6 +105,11 @@ func main() {
 	} else {
 		log.Println("AutoMigrate disabled (set RUN_AUTO_MIGRATE=true to enable).")
 	}
+	n, err := accesscode.EncryptStored(db, codeCipher)
+	if err != nil {
+		log.Fatalf("Encrypt access codes: %v (wrong ACCESS_CODE_KEY, or migrations/001_init.sql not applied?)", err)
+	}
+	log.Printf("Access codes are encrypted at rest (%d converted now).", n)
 
 	// -------------------------------------------------------------------
 	// Services

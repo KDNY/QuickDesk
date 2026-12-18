@@ -34,7 +34,7 @@ public:
     LCC_FUNCTION_DEC_INT(darkTheme, DarkTheme, 1)  // 0=Light, 1=Dark, default=Dark
 
     LCC_FUNCTION_DEC_STRING(language, Language, "Auto")
-    LCC_FUNCTION_DEC_STRING(savedAccessCode, SavedAccessCode, "")  // Saved access code for "never refresh" mode
+    LCC_FUNCTION_DEC_STRING(savedAccessCode, SavedAccessCode, "")  // Saved access code for "never refresh" mode; stored with protectSecret()
     LCC_FUNCTION_DEC_STRING(preferredVideoCodec, PreferredVideoCodec, "AV1")  // Video codec: "H264", "VP8", "VP9", "AV1"
     LCC_FUNCTION_DEC_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime, "")  // ISO datetime of next scheduled refresh
     LCC_FUNCTION_DEC_STRING(signalingServerUrl, SignalingServerUrl, "wss://qdsignaling.quickcoder.cc") // Signaling server URL

@@ -22,8 +22,18 @@ bool DBBase::init(const QString& path, const QString& name)
         LOG_ERROR("{} open failed:{}", name.toStdString(), db.lastError().text().toStdString());
         return false;
     }
+    // Overwrite replaced and deleted values: these databases hold access codes.
+    QSqlQuery("PRAGMA secure_delete = ON", db);
 
     return initTables();
+}
+
+void DBBase::compact(const QString& name)
+{
+    QSqlQuery query(QSqlDatabase::database(name));
+    if (!query.exec("VACUUM")) {
+        LOG_WARN("{} compact failed:{}", name.toStdString(), query.lastError().text().toStdString());
+    }
 }
 
 }

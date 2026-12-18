@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS devices (
     device_name          VARCHAR(128),
     restaurant_name      VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
     station_name         VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
-    access_code          VARCHAR(32),
+    access_code          TEXT,  -- encrypted by the server (ACCESS_CODE_KEY)
     logged_in            BOOLEAN      NOT NULL DEFAULT FALSE,  -- user intent; NEVER touched by WS churn
     last_seen_at         TIMESTAMPTZ,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS devices (
 -- CREATE TABLE above without a separate migration file.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
 CREATE INDEX IF NOT EXISTS idx_devices_user_id   ON devices(user_id);
 CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen_at);
 
@@ -139,11 +140,12 @@ CREATE TABLE IF NOT EXISTS user_favorites (
     user_id         BIGINT     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     device_id       VARCHAR(9) NOT NULL,
     device_name     VARCHAR(128),
-    access_password VARCHAR(32),
+    access_password TEXT,  -- encrypted by the server (ACCESS_CODE_KEY)
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_user_favorite UNIQUE (user_id, device_id)
 );
+ALTER TABLE user_favorites ALTER COLUMN access_password TYPE TEXT;
 CREATE INDEX IF NOT EXISTS idx_user_favorites_user_id ON user_favorites(user_id);
 
 -- ---------------------------------------------------------------

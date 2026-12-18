@@ -1,4 +1,5 @@
 #include "RemoteDeviceManager.h"
+#include "core/secretstore.h"
 #include "core/userdatacenter.h"
 #include "infra/log/log.h"
 
@@ -22,6 +23,9 @@ bool RemoteDeviceManager::init()
         LOG_ERROR("[RemoteDeviceManager] Failed to load devices");
         return false;
     }
+#ifdef Q_OS_WIN
+    upgradeStoredPasswords();
+#endif
 
     LOG_INFO("[RemoteDeviceManager] Initialized with {} devices", m_devices.size());
     
@@ -154,8 +158,27 @@ bool RemoteDeviceManager::updateDevicePassword(const QString& deviceId, const QS
     return true;
 }
 
+void RemoteDeviceManager::upgradeStoredPasswords()
+{
+    bool changed = false;
+    for (auto& device : m_devices) {
+        if (device.accessPassword.isEmpty() || core::isProtectedSecret(device.accessPassword)) {
+            continue;
+        }
+        device.accessPassword = encryptPassword(decryptPassword(device.accessPassword));
+        m_dataCenter.updateDevicePassword(device.deviceId, device.accessPassword);
+        changed = true;
+    }
+    if (changed) {
+        m_dataCenter.compact();
+    }
+}
+
 QString RemoteDeviceManager::encryptPassword(const QString& password) const
 {
+#ifdef Q_OS_WIN
+    return core::protectSecret(password);
+#else
     // Simple XOR encryption with Base64 encoding
     QByteArray passwordBytes = password.toUtf8();
     QByteArray key = QByteArray::fromRawData(ENCRYPTION_KEY, strlen(ENCRYPTION_KEY));
@@ -166,10 +189,14 @@ QString RemoteDeviceManager::encryptPassword(const QString& password) const
     }
 
     return QString::fromLatin1(encrypted.toBase64());
+#endif
 }
 
 QString RemoteDeviceManager::decryptPassword(const QString& encryptedPassword) const
 {
+    if (core::isProtectedSecret(encryptedPassword)) {
+        return core::revealSecret(encryptedPassword);
+    }
     // Decrypt XOR + Base64
     QByteArray encrypted = QByteArray::fromBase64(encryptedPassword.toLatin1());
     QByteArray key = QByteArray::fromRawData(ENCRYPTION_KEY, strlen(ENCRYPTION_KEY));

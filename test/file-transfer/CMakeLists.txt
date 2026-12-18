@@ -38,3 +38,42 @@ if(WIN32)
     set_tests_properties(file_browser_local_listing PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
+
+# Access codes in the app's local databases.
+find_package(Qt6 REQUIRED COMPONENTS Sql)
+include(FetchContent)
+FetchContent_Declare(spdlog GIT_REPOSITORY https://github.com/gabime/spdlog.git GIT_TAG ad0e89c)
+FetchContent_MakeAvailable(spdlog)
+set(QD_APP ../../QuickDesk)
+add_executable(access_code_storage_test
+    access_code_storage_test.cpp
+    ${QD_APP}/base/util.cpp
+    ${QD_APP}/infra/db/dbbase.cpp
+    ${QD_APP}/infra/env/applicationcontext.cpp
+    ${QD_APP}/infra/log/log.cpp
+    ${QD_APP}/src/core/db/appconfigdatabase.cpp
+    ${QD_APP}/src/core/db/userdatadatabase.cpp
+    ${QD_APP}/src/core/localconfigcenter.cpp
+    ${QD_APP}/src/core/localconfigcenter.h
+    ${QD_APP}/src/core/secretstore.cpp
+    ${QD_APP}/src/core/userdatacenter.cpp
+    ${QD_APP}/src/core/userdatacenter.h
+    ${QD_APP}/src/manager/RemoteDeviceManager.cpp
+    ${QD_APP}/src/manager/RemoteDeviceManager.h
+)
+target_include_directories(access_code_storage_test PRIVATE ${QD_APP} ${QD_APP}/src)
+target_link_libraries(access_code_storage_test PRIVATE Qt6::Core Qt6::Sql spdlog::spdlog)
+if(WIN32)
+    target_link_libraries(access_code_storage_test PRIVATE crypt32)
+endif()
+if(MSVC)
+    target_compile_options(access_code_storage_test PRIVATE /utf-8)
+endif()
+add_test(NAME access_code_storage COMMAND access_code_storage_test)
+set_tests_properties(access_code_storage PROPERTIES TIMEOUT 60)
+if(WIN32)
+    # qFatal must fail the test, not open a dialog.
+    set_tests_properties(access_code_storage PROPERTIES
+        ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()

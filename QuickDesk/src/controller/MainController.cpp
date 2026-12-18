@@ -186,12 +186,12 @@ MainController::MainController(QObject* parent)
     connect(m_hostManager.get(), &HostManager::accessCodeChanged,
             this, [this]() {
         QString currentCode = m_hostManager->accessCode();
-        LOG_INFO("Host access code changed: {}", currentCode.toStdString());
+        LOG_INFO("Host access code changed");
         if (currentCode.isEmpty()) {
             return;
         }
         core::LocalConfigCenter::instance().setSavedAccessCode(currentCode);
-        LOG_INFO("Saved access code for 'never refresh' mode: {}", currentCode.toStdString());
+        LOG_INFO("Saved access code for 'never refresh' mode");
 
         // §2.23: access_code upload is independent of user login state —
         // it uses Bearer device_secret. The PUT only succeeds once the
@@ -751,7 +751,7 @@ void MainController::onHostProcessStarted()
                 // "Never refresh" mode: always use saved access code
                 savedAccessCode = core::LocalConfigCenter::instance().savedAccessCode();
                 if (!savedAccessCode.isEmpty()) {
-                    LOG_INFO("Using saved access code for 'never refresh' mode: {}", savedAccessCode.toStdString());
+                    LOG_INFO("Using saved access code for 'never refresh' mode");
                 }
             } else if (interval > 0) {
                 // Timed refresh mode: use saved access code if next refresh time hasn't expired
@@ -923,7 +923,7 @@ void MainController::onClientSignalingStateChanged(const QString& deviceId,
 
 void MainController::onHostReady(const QString& deviceId, const QString& accessCode)
 {
-    LOG_INFO("Host ready - Device ID: {} Access Code: {}", deviceId.toStdString(), accessCode.toStdString());
+    LOG_INFO("Host ready - Device ID: {}", deviceId.toStdString());
     m_deviceId = deviceId;
     m_accessCode = accessCode;
 
@@ -940,7 +940,7 @@ void MainController::onHostReady(const QString& deviceId, const QString& accessC
     
     if (m_accessCodeRefreshIntervalMinutes == -1) {
         core::LocalConfigCenter::instance().setSavedAccessCode(accessCode);
-        LOG_INFO("Saved access code for 'never refresh' mode: {}", accessCode.toStdString());
+        LOG_INFO("Saved access code for 'never refresh' mode");
     } else if (m_accessCodeRefreshIntervalMinutes > 0) {
         // Check if we have a saved next refresh time to resume from
         QString nextRefreshTimeStr = core::LocalConfigCenter::instance().accessCodeNextRefreshTime();

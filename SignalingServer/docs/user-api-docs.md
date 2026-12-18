@@ -430,6 +430,7 @@ cannot be reaped.
 | `DELETE` | `/v1/me/favorites/:device_id` | — |
 
 `FavoriteItem` shape: `{device_id, device_name, access_password, created_at}`.
+`access_password` is at most 32 characters and is encrypted in the database.
 
 ---
 
@@ -535,6 +536,10 @@ Request:
 Response: `204 No Content`. Server publishes `device.access_code.changed` to
 the owning user's realtime events stream (the event payload **never** contains
 the plaintext code — only a `changed` flag).
+
+The code is at most 32 characters. It is encrypted in the database with
+`ACCESS_CODE_KEY` and returned only to the account that owns the device; admin
+endpoints do not return it.
 
 ### 6.5 `POST /v1/devices/:device_id/access-code:verify`
 

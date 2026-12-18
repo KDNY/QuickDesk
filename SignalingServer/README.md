@@ -52,6 +52,7 @@ docker run -d -p 6379:6379 redis:7 redis-server --appendonly yes --notify-keyspa
 
 ```bash
 cp .env.example .env
+# ACCESS_CODE_KEY is required (see docs/access-code-encryption.md): openssl rand -base64 32
 ```
 
 ### 4. 运行服务器

@@ -15,6 +15,7 @@ public:
     virtual ~UserDataDataBase() = default;
 
     bool init();
+    void compact();
 
     bool addIpRange(const IpRange& ipRange, int& ipRangeId);
     bool removeIpRange(int ipRangeId);

@@ -1,6 +1,8 @@
 #include "localconfigcenter.h"
 
 #include "core/db/appconfigdatabase.h"
+#include "core/secretstore.h"
+#include "infra/log/log.h"
 
 namespace core {
 
@@ -96,9 +98,42 @@ LocalConfigCenter::~LocalConfigCenter()
     m_configDatabase = nullptr;
 }
 
+// Older versions keep the code in plain text under kPlainAccessCode. The
+// protected value has its own name, so going back to an older version finds no
+// saved code instead of using the encrypted text as one.
+constexpr char kPlainAccessCode[] = "savedAccessCode";
+constexpr char kProtectedAccessCode[] = "savedAccessCodeProtected";
+
 bool LocalConfigCenter::init()
 {
-    return m_configDatabase->init();
+    if (!m_configDatabase->init()) {
+        return false;
+    }
+    const QString plain = m_configDatabase->get(kPlainAccessCode);
+    if (!plain.isEmpty()) {
+        // Newer than any protected value: this version always clears it.
+        if (!m_configDatabase->set(kProtectedAccessCode, protectSecret(plain))) {
+            LOG_ERROR("Could not protect the saved access code");
+        }
+        m_configDatabase->set(kPlainAccessCode, "");
+        m_configDatabase->compact();
+    }
+    return true;
+}
+
+QString LocalConfigCenter::savedAccessCode(const QString& defaultValue)
+{
+    const QString value = revealSecret(m_configDatabase->get(kProtectedAccessCode));
+    return value.isEmpty() ? defaultValue : value;
+}
+
+void LocalConfigCenter::setSavedAccessCode(const QString& value)
+{
+    if (savedAccessCode("") == value) {
+        return;
+    }
+    m_configDatabase->set(kProtectedAccessCode, protectSecret(value));
+    Q_EMIT signalSavedAccessCodeChanged(value);
 }
 
 LCC_FUNCTION_IMP_BOOL(groupWindowVerticalScreen, GroupWindowVerticalScreen);
@@ -109,7 +144,6 @@ LCC_FUNCTION_IMP_INT(accessCodeRefreshInterval, AccessCodeRefreshInterval);
 LCC_FUNCTION_IMP_INT(darkTheme, DarkTheme);
 
 LCC_FUNCTION_IMP_STRING(language, Language);
-LCC_FUNCTION_IMP_STRING(savedAccessCode, SavedAccessCode);
 LCC_FUNCTION_IMP_STRING(preferredVideoCodec, PreferredVideoCodec);
 LCC_FUNCTION_IMP_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime);
 LCC_FUNCTION_IMP_STRING(signalingServerUrl, SignalingServerUrl);

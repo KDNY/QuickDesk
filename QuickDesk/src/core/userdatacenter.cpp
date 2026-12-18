@@ -21,6 +21,11 @@ bool UserDataCenter::init()
     return m_userDataDB->init();
 }
 
+void UserDataCenter::compact()
+{
+    m_userDataDB->compact();
+}
+
 bool UserDataCenter::addIpRange(const IpRange& ipRange, int& ipRangeId)
 {
     return m_userDataDB->addIpRange(ipRange, ipRangeId);

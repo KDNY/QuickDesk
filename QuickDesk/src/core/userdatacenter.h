@@ -16,6 +16,7 @@ public:
     ~UserDataCenter();
 
     bool init();
+    void compact();
 
     // IpRange operations
     bool addIpRange(const IpRange& ipRange, int& ipRangeId);

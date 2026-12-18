@@ -106,7 +106,7 @@ func (h *AdminUsersHandler) Get(c *gin.Context) {
 // `devices` is enriched: we join UserDevice (binding metadata: remark,
 // first_bound_at, last_connect_at, connect_count) with Device (hardware
 // metadata: device_uuid, os, os_version, app_version, device_name,
-// access_code, last_seen_at) and presence (online, logged_in derived).
+// last_seen_at) and presence (online, logged_in derived).
 // The admin web's UserDetailPage table reads device_uuid / os / online /
 // last_seen_at from this enriched shape.
 func (h *AdminUsersHandler) GetDetails(c *gin.Context) {
@@ -160,7 +160,6 @@ func (h *AdminUsersHandler) GetDetails(c *gin.Context) {
 			row["os"] = d.OS
 			row["os_version"] = d.OSVersion
 			row["app_version"] = d.AppVersion
-			row["access_code"] = d.AccessCode
 			row["last_seen_at"] = d.LastSeenAt
 			isOnline := online[d.DeviceID]
 			row["online"] = isOnline
