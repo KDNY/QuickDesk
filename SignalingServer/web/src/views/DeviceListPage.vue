@@ -251,7 +251,7 @@ function handleRowClick(row) {
 function handleExport() {
   const columns = [
     { key: 'device_id', label: 'Device ID' },
-    { key: 'restaurant_name', label: 'Restaurant Name' },
+    { key: 'restaurant_name', label: 'Business Name' },
     { key: 'station_name', label: 'Station Name' },
     { key: 'device_uuid', label: 'UUID' },
     { key: 'os', label: 'OS' },

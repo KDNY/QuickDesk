@@ -96,8 +96,8 @@ export default {
     trends: 'Trends'
   },
   devices: {
-    searchPlaceholder: 'Search device ID, restaurant or station',
-    restaurant: 'Restaurant Name',
+    searchPlaceholder: 'Search device ID, business or station',
+    restaurant: 'Business Name',
     station: 'Station Name',
     filterOS: 'OS',
     filterOnline: 'Online Status',
