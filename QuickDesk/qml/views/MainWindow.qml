@@ -30,6 +30,10 @@ ApplicationWindow {
     }
 
     // Example {}
+
+    ConfigViewModel {
+        id: configViewModel
+    }
     
     // One control view per device, either in the tabbed workspace or detached.
     property var remoteWindow: null
@@ -1146,6 +1150,8 @@ ApplicationWindow {
                             else if (serverStatus === ServerStatus.Failed) statusText = qsTr("Connection Failed")
                             else if (serverStatus === ServerStatus.Reconnecting) statusText = qsTr("Reconnecting")
                             else statusText = qsTr("Unknown")
+                            if (serverStatus !== ServerStatus.Connected && configViewModel.apiKey === "")
+                                statusText += " (" + qsTr("no API key, see Settings") + ")"
                         } else if (processStatus === ProcessStatus.NotStarted) {
                             statusText = qsTr("Not Started")
                         } else if (processStatus === ProcessStatus.Starting) {

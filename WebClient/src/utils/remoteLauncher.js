@@ -12,9 +12,10 @@
 //     (§2.6 "同样可验证"). sessionStorage is same-origin only and is
 //     cleared by remote-main.js after it reads the entry.
 
+import { userApi } from '../api/userApi.js'
+
 export function openRemoteSession({ deviceId, signalToken, accessCode, remoteOs = '' }) {
-  const serverUrl = localStorage.getItem('quickdesk_signaling_url')
-    || 'wss://qdsignaling.quickcoder.cc'
+  const serverUrl = userApi.getServerUrl()
   const codec = localStorage.getItem('quickdesk_video_codec') || 'AV1'
 
   // Stash the access_code keyed by signal_token so the remote window can

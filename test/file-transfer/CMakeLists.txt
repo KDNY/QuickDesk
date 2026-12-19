@@ -60,6 +60,8 @@ add_executable(access_code_storage_test
     ${QD_APP}/src/core/userdatacenter.h
     ${QD_APP}/src/manager/RemoteDeviceManager.cpp
     ${QD_APP}/src/manager/RemoteDeviceManager.h
+    ${QD_APP}/src/manager/ServerManager.cpp
+    ${QD_APP}/src/manager/ServerManager.h
 )
 target_include_directories(access_code_storage_test PRIVATE ${QD_APP} ${QD_APP}/src)
 target_link_libraries(access_code_storage_test PRIVATE Qt6::Core Qt6::Sql spdlog::spdlog)

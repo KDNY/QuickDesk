@@ -95,7 +95,7 @@ export class RemoteDesktopApp {
         applyI18n();
 
         const params = new URLSearchParams(window.location.search);
-        const serverUrl = params.get('server') || 'wss://qdsignaling.quickcoder.cc';
+        const serverUrl = params.get('server') || 'wss://desk.dialpos.com';
         const deviceId = params.get('device');
         userApi.setBaseUrl(serverUrl);
         userApi.scheduleProactiveRefresh();

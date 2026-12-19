@@ -39,7 +39,7 @@ export const zh = {
     network: '网络设置',
     signalingServer: '信令服务器',
     signalingServerDesc: '设置默认的信令服务器地址，用于 WebRTC 连接协商。',
-    signalingServerPlaceholder: 'wss://qdsignaling.quickcoder.cc',
+    signalingServerPlaceholder: 'wss://desk.dialpos.com',
     signalingServerSaved: '信令服务器地址已保存',
     signalingServerMustUseWss: '信令服务器必须使用 wss://',
     video: '视频设置',

@@ -15,8 +15,9 @@ const ACCESS_EXPIRES_KEY  = 'quickdesk_user_access_expires_at'
 const REFRESH_EXPIRES_KEY = 'quickdesk_user_refresh_expires_at'
 const USER_INFO_KEY     = 'quickdesk_user_info'
 const SERVER_URL_KEY    = 'quickdesk_signaling_url'
-const LEGACY_OFFICIAL_SERVER = 'ws://qdsignaling.quickcoder.cc:8060'
-export const DEFAULT_SERVER = 'wss://qdsignaling.quickcoder.cc'
+// The public QuickDesk servers: the default of earlier versions.
+const PUBLIC_SERVERS = ['ws://qdsignaling.quickcoder.cc:8060', 'wss://qdsignaling.quickcoder.cc']
+export const DEFAULT_SERVER = 'wss://desk.dialpos.com'
 
 // Legacy key cleaned up on load so old sessions are not retained.
 const LEGACY_TOKEN_KEY = 'quickdesk_user_token'
@@ -51,7 +52,7 @@ class UserApi {
 
   getServerUrl() {
     const url = localStorage.getItem(SERVER_URL_KEY)
-    if (url === LEGACY_OFFICIAL_SERVER) {
+    if (PUBLIC_SERVERS.includes(url)) {
       localStorage.setItem(SERVER_URL_KEY, DEFAULT_SERVER)
       return DEFAULT_SERVER
     }

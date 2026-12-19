@@ -6,6 +6,7 @@
 #include "core/userdatacenter.h"
 #include "infra/env/applicationcontext.h"
 #include "manager/RemoteDeviceManager.h"
+#include "manager/ServerManager.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -134,6 +135,16 @@ int main(int argc, char** argv)
 #endif
 
     auto& settings = core::LocalConfigCenter::instance();
+    // No server was ever saved: ours. The public QuickDesk server moves to ours, any other one stays.
+    VERIFY(quickdesk::ServerManager().serverUrl() == "wss://desk.dialpos.com");
+    for (const char* publicServer : {"ws://qdsignaling.quickcoder.cc:8060", "wss://qdsignaling.quickcoder.cc"}) {
+        settings.setSignalingServerUrl(publicServer);
+        VERIFY(quickdesk::ServerManager().serverUrl() == "wss://desk.dialpos.com");
+        VERIFY(storedSetting(settingsFile, "signalingServerUrl") == "wss://desk.dialpos.com");
+    }
+    settings.setSignalingServerUrl("wss://support.example.com");
+    VERIFY(quickdesk::ServerManager().serverUrl() == "wss://support.example.com");
+
     settings.setSavedAccessCode("864209");
     VERIFY(settings.savedAccessCode() == "864209");
     settings.setApiKey("new-api-key");
