@@ -1,26 +1,9 @@
 name: QuickDesk macOS
 
 on:
+  # The Mac app is not used here, so it is built only for a release tag or when started by hand.
   push:
-    paths:
-      - 'QuickDesk/**'
-      - 'quickdesk-mcp/**'
-      - 'cmake/**'
-      - 'scripts/**'
-      - 'WebClient/**'
-      - 'CMakeLists.txt'
-      - 'test/file-transfer/**'
-      - '.github/workflows/quickdesk-macos.yml'
-  pull_request:
-    paths:
-      - 'QuickDesk/**'
-      - 'quickdesk-mcp/**'
-      - 'cmake/**'
-      - 'scripts/**'
-      - 'WebClient/**'
-      - 'CMakeLists.txt'
-      - 'test/file-transfer/**'
-      - '.github/workflows/quickdesk-macos.yml'
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
