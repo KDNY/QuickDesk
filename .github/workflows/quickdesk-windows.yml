@@ -1,7 +1,10 @@
 name: QuickDesk Windows
 
 on:
+  # Branches are checked through their pull request, so a commit is not built twice.
   push:
+    branches: [master]
+    tags: ['v*']
     paths:
       - 'QuickDesk/**'
       - 'quickdesk-mcp/**'
@@ -22,6 +25,11 @@ on:
       - 'test/file-transfer/**'
       - '.github/workflows/quickdesk-windows.yml'
   workflow_dispatch:
+
+# A newer commit stops the older check of the same pull request or branch. Release tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: write

@@ -253,16 +253,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 16),
           _buildUnattendedCard(scheme),
-          if (_status.message != null) ...[
+          if (_status.message != null && _status.stage != HostStage.error) ...[
             const SizedBox(height: 12),
             Text(
               _status.message!,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _status.stage == HostStage.error
-                    ? scheme.error
-                    : scheme.outline,
-              ),
+              style: TextStyle(color: scheme.outline),
             ),
           ],
           const SizedBox(height: 24),
@@ -323,6 +319,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                         .titleMedium
                         ?.copyWith(color: color),
                   ),
+                  if (_status.stage == HostStage.error &&
+                      _status.message != null) ...[
+                    const SizedBox(height: 4),
+                    Text(_status.message!),
+                  ],
                 ],
               ),
             ),

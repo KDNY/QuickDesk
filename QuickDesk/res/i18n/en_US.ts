@@ -1016,6 +1016,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>no API key, see Settings</source>
+        <translation>no API key, see Settings</translation>
+    </message>
+    <message>
         <location filename="../../qml/views/MainWindow.qml" line="21"/>
         <source>DialPOS Support</source>
         <translation>DialPOS Support</translation>
@@ -1376,6 +1380,11 @@
 </context>
 <context>
     <name>RemoteControlPage</name>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="253"/>
+        <source>Names saved</source>
+        <translation>Names saved</translation>
+    </message>
     <message>
         <location filename="../../qml/pages/RemoteControlPage.qml" line="77"/>
         <source>Host Information</source>
@@ -3093,6 +3102,26 @@ Access Code: %2</translation>
     <message>
         <source>Cancel</source>
         <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>StationNamesForm</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="71"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
+        <source>Save Names</source>
+        <translation>Save Names</translation>
     </message>
 </context>
 </TS>

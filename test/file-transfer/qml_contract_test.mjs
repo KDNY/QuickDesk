@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const windowSource = readFileSync(new URL('../../QuickDesk/qml/views/RemoteWindow.qml', import.meta.url), 'utf8');
 const viewSource = readFileSync(new URL('../../QuickDesk/qml/quickdeskcomponent/RemoteDesktopView.qml', import.meta.url), 'utf8');
@@ -234,4 +234,20 @@ test('copy downloaded file is an explicit task-ID action, never a snapshot side 
     handler(copySection, 'onClicked:', scope)();
     assert.deepEqual(copied, ['download-1']);
     assert.doesNotMatch(windowSource, /function onFileTransferProgress|function findTransferByFilename/);
+});
+
+test('no log statement prints an access code, a sign-in token or the API key', () => {
+    const root = new URL('../../QuickDesk/', import.meta.url);
+    const found = [];
+    for (const name of readdirSync(root, { recursive: true })) {
+        if (!/\.(cpp|h|qml|js)$/.test(name)) continue;
+        const source = readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8')
+            .replace(/"(?:\\.|[^"\\\n])*"/g, '""'); // only printed values matter, not the message text
+        // A C++ statement up to its semicolon, or a QML console line.
+        for (const [statement] of source.matchAll(/\b(?:LOG_[A-Z]+\s*\(|q(?:Debug|Info|Warning|Critical)\s*\()[^;]*;|console\.\w+\(.*/g)) {
+            if (/access_?code\b|access_?password|\bcurrentCode\b|\blatestCode\b|api_?key|(?:access|refresh|user)_?token/i.test(statement))
+                found.push(`${name}: ${statement.slice(0, 120)}`);
+        }
+    }
+    assert.deepEqual(found, []);
 });

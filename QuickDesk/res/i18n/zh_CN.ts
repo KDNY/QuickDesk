@@ -1016,6 +1016,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>no API key, see Settings</source>
+        <translation>未设置 API Key，请查看设置</translation>
+    </message>
+    <message>
         <location filename="../../qml/views/MainWindow.qml" line="21"/>
         <source>DialPOS Support</source>
         <translation>DialPOS Support</translation>
@@ -1376,6 +1380,11 @@
 </context>
 <context>
     <name>RemoteControlPage</name>
+    <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="253"/>
+        <source>Names saved</source>
+        <translation>名称已保存</translation>
+    </message>
     <message>
         <location filename="../../qml/pages/RemoteControlPage.qml" line="77"/>
         <source>Host Information</source>
@@ -3092,6 +3101,26 @@ Access Code: %2</source>
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>StationNamesForm</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="71"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
+        <source>Save Names</source>
+        <translation>保存名称</translation>
     </message>
 </context>
 </TS>

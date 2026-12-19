@@ -505,12 +505,12 @@ func (h *DeviceHandler) ListConnections(c *gin.Context) {
 type addFavoriteReq struct {
 	DeviceID       string `json:"device_id" binding:"required"`
 	DeviceName     string `json:"device_name"`
-	AccessPassword string `json:"access_password"`
+	AccessPassword string `json:"access_password" binding:"max=32"`
 }
 
 type patchFavoriteReq struct {
 	DeviceName     *string `json:"device_name"`
-	AccessPassword *string `json:"access_password"`
+	AccessPassword *string `json:"access_password" binding:"omitempty,max=32"`
 }
 
 func (h *DeviceHandler) ListFavorites(c *gin.Context) {

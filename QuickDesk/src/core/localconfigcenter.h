@@ -33,13 +33,19 @@ public:
     LCC_FUNCTION_DEC_INT(accessCodeRefreshInterval, AccessCodeRefreshInterval, 120)  // minutes: never=-1, 1, 30, 120(default), 360, 720, 1440
     LCC_FUNCTION_DEC_INT(darkTheme, DarkTheme, 1)  // 0=Light, 1=Dark, default=Dark
 
-    LCC_FUNCTION_DEC_STRING(language, Language, "Auto")
+    // Stored with protectSecret(), see LCC_FUNCTION_IMP_SECRET
     LCC_FUNCTION_DEC_STRING(savedAccessCode, SavedAccessCode, "")  // Saved access code for "never refresh" mode
+    LCC_FUNCTION_DEC_STRING(apiKey, ApiKey, "") // API Key for signaling server authentication (runtime override, takes precedence over compile-time key)
+    LCC_FUNCTION_DEC_STRING(userToken, UserToken, "")    // Persisted user access token (short-lived; used to bootstrap restoreSession only)
+    LCC_FUNCTION_DEC_STRING(refreshToken, RefreshToken, "")    // Persisted refresh token (30d) — refresh via POST /v1/auth/tokens:refresh
+
+    LCC_FUNCTION_DEC_STRING(language, Language, "Auto")
     LCC_FUNCTION_DEC_STRING(preferredVideoCodec, PreferredVideoCodec, "AV1")  // Video codec: "H264", "VP8", "VP9", "AV1"
     LCC_FUNCTION_DEC_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime, "")  // ISO datetime of next scheduled refresh
-    LCC_FUNCTION_DEC_STRING(signalingServerUrl, SignalingServerUrl, "wss://qdsignaling.quickcoder.cc") // Signaling server URL
+    LCC_FUNCTION_DEC_STRING(signalingServerUrl, SignalingServerUrl, "wss://desk.dialpos.com") // Signaling server URL
+    LCC_FUNCTION_DEC_STRING(restaurantName, RestaurantName, "") // This PC in the support account's client list
+    LCC_FUNCTION_DEC_STRING(stationName, StationName, "")
     LCC_FUNCTION_DEC_STRING(turnServersJson, TurnServersJson, "") // TURN/STUN servers configuration in JSON format
-    LCC_FUNCTION_DEC_STRING(apiKey, ApiKey, "") // API Key for signaling server authentication (runtime override, takes precedence over compile-time key)
 
     LCC_FUNCTION_DEC_BOOL(trayMessageShown, TrayMessageShown, false) // Whether the tray minimize hint has been shown
 
@@ -52,8 +58,6 @@ public:
     LCC_FUNCTION_DEC_BOOL(autoPrivacyScreenOnConnect, AutoPrivacyScreenOnConnect, false) // Auto-enable privacy screen when a client connects
 
     // User authentication
-    LCC_FUNCTION_DEC_STRING(userToken, UserToken, "")    // Persisted user access token (short-lived; used to bootstrap restoreSession only)
-    LCC_FUNCTION_DEC_STRING(refreshToken, RefreshToken, "")    // Persisted refresh token (30d) — refresh via POST /v1/auth/tokens:refresh
     LCC_FUNCTION_DEC_STRING(accessTokenExpiresAt, AccessTokenExpiresAt, "")  // ISO8601 UTC expiry of current access token
     LCC_FUNCTION_DEC_STRING(refreshTokenExpiresAt, RefreshTokenExpiresAt, "") // ISO8601 UTC expiry of current refresh token
     LCC_FUNCTION_DEC_STRING(userId, UserId, "")          // Persisted user ID

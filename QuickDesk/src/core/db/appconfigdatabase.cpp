@@ -47,6 +47,11 @@ bool AppConfigDataBase::initTables()
     return true;
 }
 
+void AppConfigDataBase::compact()
+{
+    infra::DBBase::compact(kAppConfigDb);
+}
+
 QString AppConfigDataBase::get(const QString& key)
 {
     // QSqlQuery构造函数直接传递sql会被立即执行，所以sql中需要构造好参数

@@ -7,8 +7,8 @@ type UserFavorite struct {
 	ID             uint      `gorm:"primaryKey" json:"id"`
 	UserID         uint      `gorm:"not null;index;uniqueIndex:idx_user_device" json:"user_id"`
 	DeviceID       string    `gorm:"size:9;not null;index;uniqueIndex:idx_user_device" json:"device_id"`
-	DeviceName     string    `gorm:"size:100" json:"device_name"`         // user-defined label/remark
-	AccessPassword string    `gorm:"size:255" json:"access_password"`     // stored plaintext for quick-connect
+	DeviceName     string    `gorm:"size:100" json:"device_name"`                            // user-defined label/remark
+	AccessPassword string    `gorm:"type:text;serializer:accesscode" json:"access_password"` // for quick-connect; encrypted in the database
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 

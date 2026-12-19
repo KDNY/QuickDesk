@@ -250,7 +250,7 @@ PUT    /v1/devices/:device_id/access-code    body: {access_code}  上报当前�
                                              ⚠️ 鉴权是 device_secret（非 user token），因为 host 可能尚未被任何 user 绑定
                                              ⚠️ 由 **Qt 调用**（device_secret 由 host 通过 native-messaging 运行时传给 Qt，
                                                 Qt 仅内存持有不落盘）。详见 2.23 节
-                                             服务端直接写 DB devices.access_code 列（明文）；不再用 Redis temp_password 那套
+                                             服务端写 DB devices.access_code 列（加密存储）；不再用 Redis temp_password 那套
 GET    /v1/ice-config                        全局 TURN 配置（不带 device_id，所有 host 共享）
                                              鉴权：X-API-Key（host 调时附加 Bearer device_secret 也接受）
                                              响应含 {ice_servers:[...], turn_config_version}
@@ -848,7 +848,7 @@ type Subscriber interface { Handle(ctx context.Context, evt Event) }
 |---|---|
 | Chromium host | 1) 生成 access_code（首次/定时刷新/Qt 触发刷新）<br>2) 通过 native-messaging 把 `{device_id, device_secret, access_code}` 发给 Qt（device_secret 仅启动期发一次，后续刷新只发 access_code）<br>3) 不直接调 `/access-code` 上报——这一步由 Qt 做 |
 | Qt (`CloudDeviceManager::syncAccessCode`) | 1) 内存缓存 device_secret（不落盘）<br>2) 调 `PUT /v1/devices/:device_id/access-code`，header `Authorization: Bearer <device_secret>` + `X-API-Key`<br>3) 失败重试（指数退避，max 5 min）<br>4) Qt 进程重启：device_secret 丢失 → 等 host 再次发来（host 启动时会再发）；期间 access_code 在服务端保持旧值不影响 client 连接 |
-| 服务端 | 收到上报后写 `devices.access_code`（明文）；publish `device.access_code.changed` 给 owner 的 events |
+| 服务端 | 收到上报后写 `devices.access_code`（AES-256-GCM 加密，密钥 `ACCESS_CODE_KEY` 不入库）；publish `device.access_code.changed` 给 owner 的 events |
 
 **"刷新策略" 在哪里**：
 - 刷新间隔由 Qt UI 设置（存 LocalConfigCenter）
@@ -1512,5 +1512,5 @@ npm run build
 3. **refresh token 固定字符串 vs JWT**：选固定字符串（简单），redis TTL 存 userId 即可。不用 JWT（不需要自签名+key rotation）。
 4. **单 token 同时被两个端用**：不禁止。若要"单点登录"后续加。
 5. **signal_token 抢跑**：auth_ok 未收到前别发 SDP。加 state machine。
-6. **access_code 明文留 DB 的风险**：用户明确接受（见决策）。运维层 backup 加密需写在部署文档。
+6. **access_code 明文留 DB 的风险**（已改为加密存储，见 `SignalingServer/docs/access-code-encryption.md`）：用户明确接受（见决策）。运维层 backup 加密需写在部署文档。
 7. **API_KEY 不配置时的行为**：服务端 Enabled()==false 跳过校验；这是"开源自部署"友好路径，别打破。

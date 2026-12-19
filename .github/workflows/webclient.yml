@@ -1,10 +1,17 @@
 name: WebClient
 
 on:
+  # Branches are checked through their pull request, so a commit is not built twice.
   push:
+    branches: [master]
     paths: ['WebClient/**', 'test/fixtures/mobile-gestures.json', 'test/fixtures/device-sort.json', 'QuickDesk/qml/util/DeviceSort.js', '.github/workflows/webclient.yml']
   pull_request:
     paths: ['WebClient/**', 'test/fixtures/mobile-gestures.json', 'test/fixtures/device-sort.json', 'QuickDesk/qml/util/DeviceSort.js', '.github/workflows/webclient.yml']
+
+# A newer commit stops the older check of the same pull request or branch. Release tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read

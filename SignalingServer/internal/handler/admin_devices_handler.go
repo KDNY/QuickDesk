@@ -117,7 +117,6 @@ func deviceAdminJSON(d *models.Device, state service.PresenceState, own models.U
 		"os_version":       d.OSVersion,
 		"app_version":      d.AppVersion,
 		"user_id":          d.UserID,
-		"access_code":      d.AccessCode,
 		"online":           state.Online,
 		"logged_in":        d.LoggedIn && state.Online,
 		"logged_in_intent": d.LoggedIn,

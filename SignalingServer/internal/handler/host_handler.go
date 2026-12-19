@@ -231,7 +231,7 @@ func (h *HostHandler) IssueHostSignalToken(c *gin.Context) {
 // -----------------------------------------------------------------------
 
 type setAccessCodeReq struct {
-	AccessCode string `json:"access_code" binding:"required"`
+	AccessCode string `json:"access_code" binding:"required,max=32"`
 }
 
 func (h *HostHandler) SetAccessCode(c *gin.Context) {

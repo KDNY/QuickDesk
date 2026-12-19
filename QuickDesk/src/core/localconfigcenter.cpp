@@ -1,6 +1,8 @@
 #include "localconfigcenter.h"
 
 #include "core/db/appconfigdatabase.h"
+#include "core/secretstore.h"
+#include "infra/log/log.h"
 
 namespace core {
 
@@ -84,6 +86,31 @@ namespace core {
         Q_EMIT signal##setName##Changed(value);                                   \
     }
 
+// Older versions keep these values in plain text under the getter's name. The
+// protected value has its own name, so going back to an older version finds
+// nothing saved instead of using the encrypted text as the value.
+#define LCC_PROTECTED_KEY(getName) #getName "Protected"
+
+#define LCC_FUNCTION_IMP_SECRET(getName, setName)                                           \
+    QString LocalConfigCenter::getName(const QString& defaultValue)                         \
+    {                                                                                       \
+        QString value = revealSecret(m_configDatabase->get(LCC_PROTECTED_KEY(getName)));    \
+        if (value.isEmpty()) {                                                              \
+            return defaultValue;                                                            \
+        }                                                                                   \
+        return value;                                                                       \
+    }                                                                                       \
+                                                                                            \
+    void LocalConfigCenter::set##setName(const QString& value)                              \
+    {                                                                                       \
+        if (getName("") == value) {                                                         \
+            return;                                                                         \
+        }                                                                                   \
+                                                                                            \
+        m_configDatabase->set(LCC_PROTECTED_KEY(getName), protectSecret(value));            \
+        Q_EMIT signal##setName##Changed(value);                                             \
+    }
+
 LocalConfigCenter::LocalConfigCenter(QObject* parent)
     : QObject(parent)
 {
@@ -98,7 +125,33 @@ LocalConfigCenter::~LocalConfigCenter()
 
 bool LocalConfigCenter::init()
 {
-    return m_configDatabase->init();
+    if (!m_configDatabase->init()) {
+        return false;
+    }
+    static const struct { const char* plainKey; const char* protectedKey; } kSecrets[] = {
+        { "savedAccessCode", LCC_PROTECTED_KEY(savedAccessCode) },
+        { "apiKey", LCC_PROTECTED_KEY(apiKey) },
+        { "userToken", LCC_PROTECTED_KEY(userToken) },
+        { "refreshToken", LCC_PROTECTED_KEY(refreshToken) },
+    };
+    bool upgraded = false;
+    for (const auto& secret : kSecrets) {
+        const QString plain = m_configDatabase->get(secret.plainKey);
+        if (plain.isEmpty()) {
+            continue;
+        }
+        // Newer than any protected value: this version always clears it.
+        const QString sealed = protectSecret(plain);
+        if (sealed.isEmpty() || !m_configDatabase->set(secret.protectedKey, sealed)) {
+            LOG_ERROR("Could not protect the saved {}", secret.plainKey);
+        }
+        m_configDatabase->set(secret.plainKey, "");
+        upgraded = true;
+    }
+    if (upgraded) {
+        m_configDatabase->compact();
+    }
+    return true;
 }
 
 LCC_FUNCTION_IMP_BOOL(groupWindowVerticalScreen, GroupWindowVerticalScreen);
@@ -108,13 +161,18 @@ LCC_FUNCTION_IMP_BOOL(remoteDesktopMiniMapVisible, RemoteDesktopMiniMapVisible);
 LCC_FUNCTION_IMP_INT(accessCodeRefreshInterval, AccessCodeRefreshInterval);
 LCC_FUNCTION_IMP_INT(darkTheme, DarkTheme);
 
+LCC_FUNCTION_IMP_SECRET(savedAccessCode, SavedAccessCode);
+LCC_FUNCTION_IMP_SECRET(apiKey, ApiKey);
+LCC_FUNCTION_IMP_SECRET(userToken, UserToken);
+LCC_FUNCTION_IMP_SECRET(refreshToken, RefreshToken);
+
 LCC_FUNCTION_IMP_STRING(language, Language);
-LCC_FUNCTION_IMP_STRING(savedAccessCode, SavedAccessCode);
 LCC_FUNCTION_IMP_STRING(preferredVideoCodec, PreferredVideoCodec);
 LCC_FUNCTION_IMP_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime);
 LCC_FUNCTION_IMP_STRING(signalingServerUrl, SignalingServerUrl);
+LCC_FUNCTION_IMP_STRING(restaurantName, RestaurantName);
+LCC_FUNCTION_IMP_STRING(stationName, StationName);
 LCC_FUNCTION_IMP_STRING(turnServersJson, TurnServersJson);
-LCC_FUNCTION_IMP_STRING(apiKey, ApiKey);
 
 LCC_FUNCTION_IMP_BOOL(trayMessageShown, TrayMessageShown);
 
@@ -125,8 +183,6 @@ LCC_FUNCTION_IMP_STRING(trustConfirmMode, TrustConfirmMode);
 
 LCC_FUNCTION_IMP_BOOL(autoPrivacyScreenOnConnect, AutoPrivacyScreenOnConnect);
 
-LCC_FUNCTION_IMP_STRING(userToken, UserToken);
-LCC_FUNCTION_IMP_STRING(refreshToken, RefreshToken);
 LCC_FUNCTION_IMP_STRING(accessTokenExpiresAt, AccessTokenExpiresAt);
 LCC_FUNCTION_IMP_STRING(refreshTokenExpiresAt, RefreshTokenExpiresAt);
 LCC_FUNCTION_IMP_STRING(userId, UserId);

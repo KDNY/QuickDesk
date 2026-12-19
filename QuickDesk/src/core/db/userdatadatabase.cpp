@@ -20,6 +20,11 @@ bool UserDataDataBase::init()
     return DBBase::init(infra::ApplicationContext::instance().dbPath(), kDeviceDb);
 }
 
+void UserDataDataBase::compact()
+{
+    DBBase::compact(kDeviceDb);
+}
+
 bool UserDataDataBase::initTables()
 {
     QSqlQuery query(QSqlDatabase::database(kDeviceDb));

@@ -303,6 +303,7 @@ class L10n {
     'host.allowDeviceToolsHint': '已连接的技术人员的 AI 可安装经我们签名的 DialPOS 和 DialPOS Support 更新，并可重启本设备。需要设备所有者和“允许 AI 工具”。',
     'host.msgSignalDropped': '信令连接断开',
     'host.msgServerError': '服务器错误: {code}',
+    'host.msgApiKey': '服务器拒绝了此设备，请在服务器设置中检查 API Key',
     'host.msgStartFailed': '启动失败: {e}',
   };
 
@@ -594,6 +595,7 @@ class L10n {
     'host.allowDeviceToolsHint': "A connected technician's AI can install DialPOS and DialPOS Support updates signed with our keys, and restart this device. Needs device owner and \"Allow AI tools\".",
     'host.msgSignalDropped': 'Signaling connection dropped',
     'host.msgServerError': 'Server error: {code}',
+    'host.msgApiKey': 'The server refused this device. Check the API key in Server settings.',
     'host.msgStartFailed': 'Start failed: {e}',
   };
 }

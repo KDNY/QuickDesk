@@ -265,7 +265,9 @@ class HostController {
       }
       _emit(
         HostStage.error,
-        message: L10n.t('host.msgServerError', {'code': e.code}),
+        message: e.code == 'FORBIDDEN'
+            ? L10n.t('host.msgApiKey')
+            : L10n.t('host.msgServerError', {'code': e.code}),
       );
       await _cleanup(releaseCapture: false);
     } catch (e) {
