@@ -247,6 +247,12 @@ Item {
                                 }
                             }
 
+                            StationNamesForm {
+                                width: parent.width
+                                mainController: root.mainController
+                                onSaved: root.showToast(qsTr("Names saved"), QDToast.Type.Success)
+                            }
+
                             // Who is viewing this PC right now, each with a way to end it.
                             Repeater {
                                 model: mainController && mainController.hostManager ? mainController.hostManager.clientIds : []

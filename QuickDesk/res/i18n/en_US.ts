@@ -1381,6 +1381,11 @@
 <context>
     <name>RemoteControlPage</name>
     <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="253"/>
+        <source>Names saved</source>
+        <translation>Names saved</translation>
+    </message>
+    <message>
         <location filename="../../qml/pages/RemoteControlPage.qml" line="77"/>
         <source>Host Information</source>
         <translation>Host Information</translation>
@@ -3097,6 +3102,26 @@ Access Code: %2</translation>
     <message>
         <source>Cancel</source>
         <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>StationNamesForm</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
+        <source>Restaurant Name</source>
+        <translation>Restaurant Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="71"/>
+        <source>Station Name</source>
+        <translation>Station Name</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
+        <source>Save Names</source>
+        <translation>Save Names</translation>
     </message>
 </context>
 </TS>

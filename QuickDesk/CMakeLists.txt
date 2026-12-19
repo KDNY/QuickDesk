@@ -258,6 +258,7 @@ qt_add_qml_module(QuickDesk
         qml/quickdeskcomponent/ClientActions.qml
         qml/quickdeskcomponent/AddClientDialog.qml
         qml/quickdeskcomponent/EditClientDialog.qml
+        qml/quickdeskcomponent/StationNamesForm.qml
         qml/quickdeskcomponent/DeleteClientDialog.qml
         qml/quickdeskcomponent/RemoteDeviceSelector.qml
         qml/quickdeskcomponent/VideoStatsOverlay.qml

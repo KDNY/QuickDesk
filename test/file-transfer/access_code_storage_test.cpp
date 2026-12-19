@@ -145,6 +145,16 @@ int main(int argc, char** argv)
     settings.setSignalingServerUrl("wss://support.example.com");
     VERIFY(quickdesk::ServerManager().serverUrl() == "wss://support.example.com");
 
+    // Kept after a restart, and stored as typed.
+    VERIFY(settings.restaurantName().isEmpty() && settings.stationName().isEmpty());
+    settings.setRestaurantName(QString::fromUtf8("Caf\xC3\xA9 \"Test\" 'One'"));
+    settings.setStationName("Till 1");
+    VERIFY(settings.init());
+    VERIFY(settings.restaurantName() == QString::fromUtf8("Caf\xC3\xA9 \"Test\" 'One'"));
+    VERIFY(settings.stationName() == "Till 1");
+    settings.setStationName("");
+    VERIFY(settings.stationName().isEmpty());
+
     settings.setSavedAccessCode("864209");
     VERIFY(settings.savedAccessCode() == "864209");
     settings.setApiKey("new-api-key");

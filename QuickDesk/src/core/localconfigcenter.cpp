@@ -170,6 +170,8 @@ LCC_FUNCTION_IMP_STRING(language, Language);
 LCC_FUNCTION_IMP_STRING(preferredVideoCodec, PreferredVideoCodec);
 LCC_FUNCTION_IMP_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime);
 LCC_FUNCTION_IMP_STRING(signalingServerUrl, SignalingServerUrl);
+LCC_FUNCTION_IMP_STRING(restaurantName, RestaurantName);
+LCC_FUNCTION_IMP_STRING(stationName, StationName);
 LCC_FUNCTION_IMP_STRING(turnServersJson, TurnServersJson);
 
 LCC_FUNCTION_IMP_BOOL(trayMessageShown, TrayMessageShown);

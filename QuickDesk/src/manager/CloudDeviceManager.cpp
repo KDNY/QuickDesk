@@ -5,6 +5,7 @@
 #include "HostManager.h"
 #include "infra/http/httprequest.h"
 #include "infra/log/log.h"
+#include "core/localconfigcenter.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -25,6 +26,7 @@ namespace {
 constexpr int kRequestTimeoutMs = 10000;
 constexpr int kSyncReconnectBaseMs = 1000;   // exponential backoff base
 constexpr int kSyncReconnectMaxMs  = 30000;  // cap
+constexpr int kStationNamesRetryMs = 30000;
 }
 
 CloudDeviceManager::CloudDeviceManager(ServerManager* serverManager,
@@ -36,6 +38,12 @@ CloudDeviceManager::CloudDeviceManager(ServerManager* serverManager,
     , m_authManager(authManager)
     , m_hostManager(hostManager)
 {
+    m_stationNamesRetry.setSingleShot(true);
+    connect(&m_stationNamesRetry, &QTimer::timeout, this, &CloudDeviceManager::sendStationNames);
+    if (m_hostManager) {
+        connect(m_hostManager, &HostManager::deviceSecretReady,
+                this, &CloudDeviceManager::sendStationNames);
+    }
 }
 
 CloudDeviceManager::~CloudDeviceManager()
@@ -451,6 +459,65 @@ void CloudDeviceManager::syncAccessCode(const QString& deviceId, const QString& 
                         emit myDevicesChanged();
                         break;
                     }
+                }
+            });
+        });
+}
+
+QString CloudDeviceManager::restaurantName() const
+{
+    return core::LocalConfigCenter::instance().restaurantName();
+}
+
+QString CloudDeviceManager::stationName() const
+{
+    return core::LocalConfigCenter::instance().stationName();
+}
+
+void CloudDeviceManager::saveStationNames(const QString& restaurant, const QString& station)
+{
+    auto& config = core::LocalConfigCenter::instance();
+    config.setRestaurantName(restaurant.trimmed());
+    config.setStationName(station.trimmed());
+    emit stationNamesChanged();
+    sendStationNames();
+}
+
+// The host process sends the regular heartbeats and knows nothing of these
+// names, so they go in one of our own: after each host start and after a save.
+// The server keeps a name that is left out.
+void CloudDeviceManager::sendStationNames()
+{
+    const QString restaurant = restaurantName();
+    const QString station = stationName();
+    if (restaurant.isEmpty() && station.isEmpty()) return;
+    // Not registered yet: deviceSecretReady brings us back.
+    if (!m_hostManager || m_hostManager->deviceId().isEmpty()
+        || m_hostManager->deviceSecret().isEmpty()) return;
+
+    QJsonObject body;
+    if (!restaurant.isEmpty()) body["restaurant_name"] = restaurant;
+    if (!station.isEmpty()) body["station_name"] = station;
+
+    infra::HttpRequest::instance().sendPostRequest(
+        QUrl(httpBaseUrl() + "v1/devices/" + m_hostManager->deviceId() + "/heartbeat"),
+        deviceSecretHeaders(),
+        QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact)),
+        kRequestTimeoutMs,
+        [this](int statusCode, const std::string& errorMsg, const std::string& data) {
+            Q_UNUSED(data);
+            QMetaObject::invokeMethod(this, [this, statusCode, errorMsg]() {
+                if (statusCode == 200 && errorMsg.empty()) {
+                    LOG_INFO("[CloudDeviceManager] Restaurant and station names sent");
+                    return;
+                }
+                LOG_WARN("[CloudDeviceManager] Sending restaurant and station names failed: status={} err={}",
+                         statusCode, errorMsg);
+                // 429: the host's own heartbeat was less than a second ago.
+                if (statusCode == 429) {
+                    m_stationNamesRetry.start(2000);
+                } else if (statusCode < 400 || statusCode >= 500) {
+                    m_stationNamesRetry.start(kStationNamesRetryMs);
                 }
             });
         });

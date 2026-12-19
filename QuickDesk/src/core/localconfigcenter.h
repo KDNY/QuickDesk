@@ -43,6 +43,8 @@ public:
     LCC_FUNCTION_DEC_STRING(preferredVideoCodec, PreferredVideoCodec, "AV1")  // Video codec: "H264", "VP8", "VP9", "AV1"
     LCC_FUNCTION_DEC_STRING(accessCodeNextRefreshTime, AccessCodeNextRefreshTime, "")  // ISO datetime of next scheduled refresh
     LCC_FUNCTION_DEC_STRING(signalingServerUrl, SignalingServerUrl, "wss://desk.dialpos.com") // Signaling server URL
+    LCC_FUNCTION_DEC_STRING(restaurantName, RestaurantName, "") // This PC in the support account's client list
+    LCC_FUNCTION_DEC_STRING(stationName, StationName, "")
     LCC_FUNCTION_DEC_STRING(turnServersJson, TurnServersJson, "") // TURN/STUN servers configuration in JSON format
 
     LCC_FUNCTION_DEC_BOOL(trayMessageShown, TrayMessageShown, false) // Whether the tray minimize hint has been shown

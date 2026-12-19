@@ -8,6 +8,7 @@
 #include <QString>
 #include <QHash>
 #include <QSet>
+#include <QTimer>
 #include <QVariantList>
 #include <QWebSocket>
 
@@ -45,6 +46,9 @@ class CloudDeviceManager : public QObject {
     Q_PROPERTY(QVariantList connectionLogs READ connectionLogs NOTIFY connectionLogsChanged)
     // False while the events socket is down: online states may be out of date.
     Q_PROPERTY(bool synced READ synced NOTIFY syncedChanged)
+    // Restaurant and station this PC is, typed here by staff.
+    Q_PROPERTY(QString restaurantName READ restaurantName NOTIFY stationNamesChanged)
+    Q_PROPERTY(QString stationName READ stationName NOTIFY stationNamesChanged)
 
 public:
     explicit CloudDeviceManager(ServerManager* serverManager,
@@ -72,6 +76,12 @@ public:
     // Host delivers device_secret through native-messaging at hostReady;
     // CloudDeviceManager keeps the value in memory only (HostManager owns it).
     Q_INVOKABLE void syncAccessCode(const QString& deviceId, const QString& accessCode);
+
+    // Keeps this PC's names and sends them to the server, which shows them in
+    // the support account's client list.
+    Q_INVOKABLE void saveStationNames(const QString& restaurant, const QString& station);
+    QString restaurantName() const;
+    QString stationName() const;
 
     // §2.6: verify access_code and mint a one-shot signaling token for
     // the client process. POST /v1/devices/:id/access-code:verify;
@@ -126,6 +136,7 @@ public:
 
 signals:
     void syncedChanged();
+    void stationNamesChanged();
     // errorCode: "" on success, else the server's problem code or "NETWORK".
     void addDeviceFinished(const QString& deviceId, const QString& errorCode);
     void clientSaved(const QString& deviceId, const QString& errorCode);
@@ -152,6 +163,8 @@ private:
 
     // Headers for device-level (Bearer device_secret) requests.
     QList<QPair<QString, QString>> deviceSecretHeaders() const;
+
+    void sendStationNames();
 
     void handleEventFrame(const QJsonObject& msg);
     void handleSnapshotFrame(const QJsonObject& msg);
@@ -193,6 +206,8 @@ private:
     // `device.access_code.changed` realtime event.
     QString m_lastSyncedDeviceId;
     QString m_lastSyncedAccessCode;
+
+    QTimer m_stationNamesRetry;
 };
 
 } // namespace quickdesk
