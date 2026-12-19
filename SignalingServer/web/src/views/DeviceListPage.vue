@@ -21,6 +21,9 @@
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
+        <el-select v-model="filters.business_id" :placeholder="t('businesses.belongsTo')" clearable style="width: 180px" @change="handleFilter">
+          <el-option v-for="b in businesses" :key="b.id" :label="b.name" :value="b.id" />
+        </el-select>
         <el-select v-model="filters.os" :placeholder="t('devices.filterOS')" clearable style="width: 140px" @change="handleFilter">
           <el-option label="Android" value="Android" />
           <el-option label="Windows" value="Windows" />
@@ -37,7 +40,7 @@
     </el-card>
 
     <!-- Batch Toolbar -->
-    <div v-if="selectedIds.length > 0" class="batch-bar">
+    <div v-if="$canEdit() && selectedIds.length > 0" class="batch-bar">
       <span>{{ t('batch.selected', { count: selectedIds.length }) }}</span>
       <el-button size="small" type="danger" @click="handleBatch('delete')">{{ t('batch.delete') }}</el-button>
       <el-button size="small" @click="handleBatch('assign_group')">{{ t('batch.assignGroup') }}</el-button>
@@ -59,6 +62,9 @@
       >
         <el-table-column type="selection" width="40" />
         <el-table-column prop="device_id" :label="t('devices.deviceId')" width="110" sortable="custom" />
+        <el-table-column :label="t('businesses.belongsTo')" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ businessName(row.business_id) }}</template>
+        </el-table-column>
         <el-table-column :label="t('devices.restaurant')" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">{{ row.restaurant_name || '-' }}</template>
         </el-table-column>
@@ -147,10 +153,12 @@ import { Refresh, Search, Download } from '@element-plus/icons-vue'
 import { getDevices, batchDevices } from '../api/admin_device.js'
 import { getGroups } from '../api/device_groups.js'
 import { exportCSV } from '../utils/export.js'
+import { useBusinesses } from '../utils/businesses.js'
 import CursorPagination from '../components/CursorPagination.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
+const { businesses, businessName } = useBusinesses()
 const loading = ref(false)
 const devices = ref([])
 const tableRef = ref(null)
@@ -159,6 +167,7 @@ const groups = ref([])
 
 const filters = reactive({
   search: '',
+  business_id: '',
   os: '',
   online: ''
 })
@@ -194,6 +203,7 @@ async function loadDevices() {
       sort: sort.field,
       order: sort.order,
       search: filters.search,
+      business_id: filters.business_id,
       os: filters.os,
       online: filters.online
     })
@@ -251,6 +261,7 @@ function handleRowClick(row) {
 function handleExport() {
   const columns = [
     { key: 'device_id', label: 'Device ID' },
+    { key: 'belongs_to', label: 'Belongs To' },
     { key: 'restaurant_name', label: 'Business Name' },
     { key: 'station_name', label: 'Station Name' },
     { key: 'device_uuid', label: 'UUID' },
@@ -260,7 +271,7 @@ function handleExport() {
     { key: 'last_seen_at', label: 'Last Seen' },
     { key: 'created_at', label: 'Created At' }
   ]
-  exportCSV(columns, devices.value, 'devices.csv')
+  exportCSV(columns, devices.value.map((d) => ({ ...d, belongs_to: businessName(d.business_id) })), 'devices.csv')
 }
 
 function handleSelectionChange(rows) {

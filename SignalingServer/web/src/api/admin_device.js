@@ -73,6 +73,7 @@ function buildQuery(params) {
   if (params.sort)  q.set('sort',  params.sort)
   if (params.order) q.set('order', params.order)
   if (params.search) q.set('search', params.search)
+  if (params.business_id) q.set('business_id', params.business_id)
   if (params.os)     q.set('os',     params.os)
   if (params.online !== undefined && params.online !== '') q.set('online', params.online)
   const qs = q.toString()

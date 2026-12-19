@@ -11,6 +11,7 @@ import "time"
 // split-brain across the admin and user surfaces.
 type User struct {
 	ID          uint      `gorm:"primaryKey" json:"id"`
+	BusinessID  uint      `gorm:"not null;default:1;index" json:"business_id"`
 	Username    string    `gorm:"size:64;not null;uniqueIndex" json:"username"`
 	Phone       string    `gorm:"size:32" json:"phone"`
 	Email       string    `gorm:"size:128" json:"email"`

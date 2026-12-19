@@ -2,7 +2,7 @@
   <div class="group-page" v-loading="loading">
     <div class="page-header">
       <h2>{{ t('deviceGroups.title') }}</h2>
-      <el-button type="primary" :icon="Plus" size="small" @click="handleAdd">{{ t('deviceGroups.addGroup') }}</el-button>
+      <el-button v-if="$canEdit()" type="primary" :icon="Plus" size="small" @click="handleAdd">{{ t('deviceGroups.addGroup') }}</el-button>
     </div>
 
     <el-card shadow="never">
@@ -18,7 +18,7 @@
         <el-table-column :label="t('deviceGroups.createdAt')" width="170">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.operation')" width="150" fixed="right">
+        <el-table-column v-if="$canEdit()" :label="t('common.operation')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="handleEdit(row)">{{ t('common.edit') }}</el-button>
             <el-button link type="danger" size="small" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>

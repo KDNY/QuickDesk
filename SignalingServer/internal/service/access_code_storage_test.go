@@ -48,7 +48,7 @@ func storageDB(t *testing.T) (*gorm.DB, *accesscode.Cipher) {
 	ddl, err := os.ReadFile("../../migrations/001_init.sql")
 	must(t, err)
 	must(t, db.Exec(string(ddl)).Error)
-	must(t, db.Exec(`INSERT INTO users (id, username, password) VALUES (1, 'u1', 'x'), (2, 'u2', 'x')`).Error)
+	must(t, db.Exec(`INSERT INTO users (username, password) VALUES ('u1', 'x'), ('u2', 'x')`).Error)
 	return db, c
 }
 
@@ -95,10 +95,10 @@ func TestAccessCodesAreEncryptedAtRest(t *testing.T) {
 	}
 
 	// Bind: still needs the right code, and saving the row keeps it encrypted.
-	if _, err := devices.BindToUser(ctx, "100000001", 1, "654321"); !errors.Is(err, ErrBindProofInvalid) {
+	if _, err := devices.BindToUser(ctx, 1, "100000001", 1, "654321"); !errors.Is(err, ErrBindProofInvalid) {
 		t.Fatalf("bind with wrong code: %v", err)
 	}
-	_, err := devices.BindToUser(ctx, "100000001", 1, "123456")
+	_, err := devices.BindToUser(ctx, 1, "100000001", 1, "123456")
 	must(t, err)
 	wantSealed(t, raw(t, db, storedCode), "123456")
 	d, err := repo.GetByDeviceID(ctx, "100000001")
@@ -109,7 +109,7 @@ func TestAccessCodesAreEncryptedAtRest(t *testing.T) {
 
 	// Favorites.
 	favorites := NewFavoriteService(db)
-	fav, err := favorites.Add(ctx, 2, FavoriteInput{DeviceID: "100000001", AccessPassword: "123456"})
+	fav, err := favorites.Add(ctx, 1, 2, FavoriteInput{DeviceID: "100000001", AccessPassword: "123456"})
 	must(t, err)
 	if fav.AccessPassword != "123456" {
 		t.Fatalf("Add returned %q", fav.AccessPassword)

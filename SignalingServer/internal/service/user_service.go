@@ -88,13 +88,17 @@ func ValidateEmail(s string) bool {
 
 // RegisterInput is the normalised payload for POST /v1/auth/register.
 type RegisterInput struct {
-	Username string
-	Password string
-	Phone    string // optional
-	Email    string // optional
+	BusinessID uint
+	Username   string
+	Password   string
+	Phone      string // optional
+	Email      string // optional
 }
 
 func (s *UserService) Register(ctx context.Context, in RegisterInput) (*models.User, error) {
+	if in.BusinessID == 0 {
+		return nil, ErrBusinessNotFound // never fall back to the column default
+	}
 	if err := ValidatePassword(in.Password); err != nil {
 		return nil, err
 	}
@@ -125,6 +129,7 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*models.U
 		return nil, err
 	}
 	u := &models.User{
+		BusinessID:  in.BusinessID,
 		Username:    in.Username,
 		Phone:       in.Phone,
 		Email:       in.Email,
@@ -141,10 +146,12 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*models.U
 
 // LoginByIdentifier accepts a username / phone / email as `identifier` and
 // verifies the password. Returns ErrBadCredentials on any mismatch so the
-// server never leaks whether the account exists.
-func (s *UserService) LoginByIdentifier(ctx context.Context, identifier, password string) (*models.User, error) {
+// server never leaks whether the account exists; an account of another business
+// is such a mismatch.
+func (s *UserService) LoginByIdentifier(ctx context.Context, businessID uint, identifier, password string) (*models.User, error) {
 	var u models.User
 	err := s.db.WithContext(ctx).
+		Where("business_id = ?", businessID).
 		Where("username = ? OR phone = ? OR email = ?", identifier, identifier, identifier).
 		First(&u).Error
 	if err != nil {
@@ -161,9 +168,9 @@ func (s *UserService) LoginByIdentifier(ctx context.Context, identifier, passwor
 
 // LoginByPhone is used for SMS-code login: the caller has already verified
 // the code and now just needs the user row (if any).
-func (s *UserService) LoginByPhone(ctx context.Context, phone string) (*models.User, error) {
+func (s *UserService) LoginByPhone(ctx context.Context, businessID uint, phone string) (*models.User, error) {
 	var u models.User
-	err := s.db.WithContext(ctx).Where("phone = ?", phone).First(&u).Error
+	err := s.db.WithContext(ctx).Where("phone = ? AND business_id = ?", phone, businessID).First(&u).Error
 	if err != nil {
 		return nil, ErrUserNotFound
 	}
@@ -185,9 +192,19 @@ func (s *UserService) GetByID(ctx context.Context, id uint) (*models.User, error
 	return &u, nil
 }
 
-func (s *UserService) GetByPhone(ctx context.Context, phone string) (*models.User, error) {
+// BusinessOf returns the business an account belongs to.
+func (s *UserService) BusinessOf(ctx context.Context, userID uint) (uint, error) {
 	var u models.User
-	err := s.db.WithContext(ctx).Where("phone = ?", phone).First(&u).Error
+	err := s.db.WithContext(ctx).Select("business_id").First(&u, userID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, ErrUserNotFound
+	}
+	return u.BusinessID, err
+}
+
+func (s *UserService) GetByPhone(ctx context.Context, businessID uint, phone string) (*models.User, error) {
+	var u models.User
+	err := s.db.WithContext(ctx).Where("phone = ? AND business_id = ?", phone, businessID).First(&u).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrUserNotFound
@@ -223,7 +240,7 @@ func (s *UserService) ChangePassword(ctx context.Context, userID uint, oldPasswo
 
 // ResetPasswordByPhone is used by the SMS password-reset flow; caller has
 // already verified the code.
-func (s *UserService) ResetPasswordByPhone(ctx context.Context, phone, newPassword string) error {
+func (s *UserService) ResetPasswordByPhone(ctx context.Context, businessID uint, phone, newPassword string) error {
 	if err := ValidatePassword(newPassword); err != nil {
 		return err
 	}
@@ -232,7 +249,7 @@ func (s *UserService) ResetPasswordByPhone(ctx context.Context, phone, newPasswo
 		return err
 	}
 	res := s.db.WithContext(ctx).Model(&models.User{}).
-		Where("phone = ?", phone).
+		Where("phone = ? AND business_id = ?", phone, businessID).
 		Update("password", string(hash))
 	if res.Error != nil {
 		return res.Error
@@ -338,6 +355,7 @@ type UserAdminListParams struct {
 	AfterID     uint
 	Limit       int
 	Sort, Order string
+	BusinessID  uint // 0 = all
 	Search      string
 	Level       string
 	Status      *bool
@@ -346,6 +364,9 @@ type UserAdminListParams struct {
 
 func (s *UserService) AdminList(ctx context.Context, p UserAdminListParams) ([]models.User, int64, error) {
 	q := s.db.WithContext(ctx).Model(&models.User{})
+	if p.BusinessID != 0 {
+		q = q.Where("business_id = ?", p.BusinessID)
+	}
 	if p.Search != "" {
 		like := "%" + p.Search + "%"
 		q = q.Where("username LIKE ? OR phone LIKE ? OR email LIKE ?", like, like, like)

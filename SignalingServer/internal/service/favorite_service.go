@@ -60,9 +60,16 @@ type FavoriteInput struct {
 	AccessPassword string
 }
 
-func (s *FavoriteService) Add(ctx context.Context, userID uint, in FavoriteInput) (*models.UserFavorite, error) {
+// Add fails with gorm.ErrRecordNotFound unless the device is registered and in
+// the same business.
+func (s *FavoriteService) Add(ctx context.Context, businessID, userID uint, in FavoriteInput) (*models.UserFavorite, error) {
 	if in.DeviceID == "" {
 		return nil, errors.New("device_id is required")
+	}
+	var device models.Device
+	if err := s.db.WithContext(ctx).Select("id").
+		Where("device_id = ? AND business_id = ?", in.DeviceID, businessID).First(&device).Error; err != nil {
+		return nil, err
 	}
 	var existing models.UserFavorite
 	err := s.db.WithContext(ctx).

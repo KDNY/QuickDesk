@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
 	"quickdesk/signaling/internal/service"
 
@@ -45,6 +46,9 @@ type RealtimeHandler struct {
 	metrics   *service.MetricsService
 	rdb       *redis.Client
 
+	users      *service.UserService
+	businesses *service.BusinessService
+
 	// Per-user fan-out for realtime events.
 	eventsMu sync.RWMutex
 	events   map[uint]map[*eventConn]struct{}
@@ -64,6 +68,8 @@ func NewRealtimeHandler(
 	favorites *service.FavoriteService,
 	metrics *service.MetricsService,
 	rdb *redis.Client,
+	users *service.UserService,
+	businesses *service.BusinessService,
 ) *RealtimeHandler {
 	h := &RealtimeHandler{
 		tokens:    tokens,
@@ -73,6 +79,10 @@ func NewRealtimeHandler(
 		favorites: favorites,
 		metrics:   metrics,
 		rdb:       rdb,
+
+		users:      users,
+		businesses: businesses,
+
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
@@ -268,6 +278,15 @@ func (h *RealtimeHandler) HandleEvents(c *gin.Context) {
 	if err != nil {
 		observability.Event("realtime_events", "authentication_failed", map[string]interface{}{
 			"client_ip": c.ClientIP(), "reason": "invalid_access_token", "request_id": c.GetString("request_id"),
+		})
+		_ = conn.WriteJSON(eventWire{Type: "error", Data: map[string]interface{}{"code": "TOKEN_INVALID"}})
+		_ = conn.Close()
+		return
+	}
+	// There is no API key here, so the account's business is checked directly.
+	if business, err := h.users.BusinessOf(c.Request.Context(), uid); err != nil || !h.businesses.IsOn(business) {
+		observability.Event("realtime_events", "authentication_failed", map[string]interface{}{
+			"client_ip": c.ClientIP(), "reason": "business_off", "request_id": c.GetString("request_id"), "user_id": uid,
 		})
 		_ = conn.WriteJSON(eventWire{Type: "error", Data: map[string]interface{}{"code": "TOKEN_INVALID"}})
 		_ = conn.Close()
@@ -616,6 +635,14 @@ func (h *RealtimeHandler) HandleSignal(c *gin.Context) {
 		return
 	}
 
+	if !h.signalAllowed(c.Request.Context(), payload) {
+		log.Printf("[realtime/signal] business check failed remote=%s role=%s device=%s business=%d",
+			c.ClientIP(), af.Role, payload.DeviceID, payload.BusinessID)
+		writeSignalError(conn, "AUTH_INVALID", "signal_token invalid or expired")
+		_ = conn.Close()
+		return
+	}
+
 	// Before we register the WS as a presence signal for a host, make
 	// sure the device row exists. For clients we verify the target host
 	// is currently online 鈥?otherwise return a clean HOST_OFFLINE
@@ -709,8 +736,55 @@ func (h *RealtimeHandler) HandleSignal(c *gin.Context) {
 		}
 	}
 
+	// Once more, now that DropDevices can see this connection: the business may
+	// have been turned off since the first check.
+	if !h.signalAllowed(c.Request.Context(), payload) {
+		return
+	}
+
 	go sc.writer()
 	sc.reader()
+}
+
+// signalAllowed checks again what was checked when the token was made, because a
+// business can be turned off, or a device moved, after that.
+func (h *RealtimeHandler) signalAllowed(ctx context.Context, p service.SignalTokenPayload) bool {
+	d, err := h.devices.GetByDeviceID(ctx, p.DeviceID)
+	if err != nil {
+		return false
+	}
+	id := p.BusinessID
+	if id == 0 {
+		id = models.HomeBusinessID
+	}
+	from, ok := h.businesses.Get(id)
+	if !ok || !from.Status {
+		return false
+	}
+	if p.Role == service.SignalRoleHost {
+		return d.BusinessID == id
+	}
+	_, ok = h.businesses.CanConnect(from, d.BusinessID)
+	return ok
+}
+
+// DropDevices closes the signaling connections of these devices and of everyone
+// connected to them. The devices go offline at once.
+func (h *RealtimeHandler) DropDevices(deviceIDs []string) {
+	var drop []*signalConn
+	h.signalMu.RLock()
+	for _, id := range deviceIDs {
+		if host := h.signalHosts[id]; host != nil {
+			drop = append(drop, host)
+		}
+		for _, client := range h.signalClient[id] {
+			drop = append(drop, client)
+		}
+	}
+	h.signalMu.RUnlock()
+	for _, sc := range drop {
+		sc.close()
+	}
 }
 
 // registerSignalConn places sc into the topology maps. For host role,

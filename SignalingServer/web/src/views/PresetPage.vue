@@ -96,7 +96,7 @@
 
       <!-- 操作按钮 -->
       <div class="action-bar">
-        <el-button type="primary" :loading="saving" @click="handleSave" size="large">
+        <el-button v-if="$canEdit()" type="primary" :loading="saving" @click="handleSave" size="large">
           <el-icon><Check /></el-icon>
           {{ t('preset.saveConfig') }}
         </el-button>

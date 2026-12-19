@@ -183,6 +183,7 @@ type AdminListParams struct {
 	Limit       int
 	Sort, Order string
 	Search, OS  string
+	BusinessID  uint // 0 = all
 	// Online keeps only devices for which OnlineIDs membership equals it; nil
 	// means no filter. Presence lives in Redis, so the caller supplies the IDs.
 	Online    *bool
@@ -200,6 +201,9 @@ func (r *DeviceRepository) AllDeviceIDs(ctx context.Context) ([]string, error) {
 // (cursor) pagination. `search` matches device_id / device_name.
 func (r *DeviceRepository) ListAdmin(ctx context.Context, p AdminListParams) ([]models.Device, int64, error) {
 	query := r.db.WithContext(ctx).Model(&models.Device{})
+	if p.BusinessID != 0 {
+		query = query.Where("business_id = ?", p.BusinessID)
+	}
 	if p.Search != "" {
 		like := "%" + p.Search + "%"
 		query = query.Where(`device_id LIKE @q OR device_name LIKE @q

@@ -6,7 +6,7 @@
       <!-- §2.17: kick the user off every active session and emit
            session.revoked. Useful when an account is suspected of being
            compromised. -->
-      <div class="header-actions">
+      <div v-if="$canEdit()" class="header-actions">
         <el-button type="warning" size="small" @click="handleRevokeSessions" :disabled="!user.id">
           {{ t('userMgmt.revokeSessions') }}
         </el-button>
@@ -27,6 +27,7 @@
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item label="ID">{{ user.id }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.username')">{{ user.username }}</el-descriptions-item>
+        <el-descriptions-item :label="t('businesses.belongsTo')">{{ businessName(user.business_id) }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.phone')">{{ user.phone || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.email')">{{ user.email || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.level')">
@@ -135,11 +136,13 @@ import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, User, Monitor, Connection } from '@element-plus/icons-vue'
+import { useBusinesses } from '../utils/businesses.js'
 import { getUserDetail, revokeUserSessions } from '../api/users.js'
 
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
+const { businessName } = useBusinesses()
 const loading = ref(false)
 
 const user = ref({})

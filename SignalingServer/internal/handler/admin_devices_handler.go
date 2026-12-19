@@ -59,6 +59,8 @@ func (h *AdminDevicesHandler) List(c *gin.Context) {
 		Order:   p.Order,
 		Search:  p.Search,
 		OS:      c.Query("os"),
+
+		BusinessID: parseUint(c.Query("business_id")),
 	}
 	if want := c.Query("online"); want == "true" || want == "false" {
 		all, err := h.devices.AllDeviceIDs(c.Request.Context())
@@ -108,6 +110,7 @@ func deviceAdminJSON(d *models.Device, state service.PresenceState, own models.U
 	restaurant, station := service.DisplayNames(d, own)
 	out := gin.H{
 		"id":               d.ID,
+		"business_id":      d.BusinessID,
 		"device_id":        d.DeviceID,
 		"device_uuid":      d.DeviceUUID,
 		"device_name":      d.DeviceName,

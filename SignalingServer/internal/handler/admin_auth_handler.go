@@ -109,6 +109,10 @@ func (h *AdminAuthHandler) CreateSessionFromTOTP(c *gin.Context) {
 		ProblemUnauthorized(c, ProblemCodeInvalidCredentials, "admin not found")
 		return
 	}
+	if !u.Status {
+		ProblemForbidden(c, ProblemCodeAccountDisabled, "Account is disabled")
+		return
+	}
 	if !u.TOTPEnabled {
 		ProblemForbidden(c, ProblemCodeForbidden, "2FA not enabled for this account")
 		return

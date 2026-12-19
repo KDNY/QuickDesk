@@ -78,6 +78,7 @@ function buildQuery(params) {
   if (params.sort)  q.set('sort',  params.sort)
   if (params.order) q.set('order', params.order)
   if (params.search) q.set('search', params.search)
+  if (params.business_id) q.set('business_id', params.business_id)
   if (params.level) q.set('level', params.level)
   if (params.status !== undefined && params.status !== '') q.set('status', params.status)
   // Server reads `channel_type` (snake_case, unified per architect review).

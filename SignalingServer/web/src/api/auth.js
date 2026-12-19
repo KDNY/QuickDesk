@@ -48,6 +48,11 @@ export function setAdminInfo(info) {
   else      localStorage.removeItem(ADMIN_INFO_KEY)
 }
 
+// Only hides buttons. The server checks the role on every request.
+export function isSuperAdmin() {
+  return getAdminInfo()?.role === 'super_admin'
+}
+
 export function removeToken() {
   localStorage.removeItem(ACCESS_TOKEN_KEY)
   localStorage.removeItem(REFRESH_TOKEN_KEY)

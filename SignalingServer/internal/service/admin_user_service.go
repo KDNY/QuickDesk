@@ -104,7 +104,22 @@ func (s *AdminUserService) GetAllAdminUsers(ctx context.Context) ([]models.Admin
 // the caller whether the password actually changed — admin handlers use
 // it to revoke the target's active session families per §2.16
 // "Admin session 改密码后 revoke 本账号全部 session（包括自己）".
-func (s *AdminUserService) UpdateAdminUser(ctx context.Context, id uint, req *models.UpdateAdminUserRequest) (*models.AdminUser, bool, error) {
+//
+// actorID is the super admin making the change. They can't turn off or downgrade
+// themselves, so one active super admin always remains.
+func (s *AdminUserService) UpdateAdminUser(ctx context.Context, actorID, id uint, req *models.UpdateAdminUserRequest) (user *models.AdminUser, passwordChanged bool, err error) {
+	if id == actorID && ((req.Role != "" && req.Role != models.RoleSuperAdmin) || (req.Status != nil && !*req.Status)) {
+		return nil, false, ErrAdminSelf
+	}
+	err = s.asSuperAdmin(ctx, actorID, func(tx *AdminUserService) error {
+		var err error
+		user, passwordChanged, err = tx.updateAdminUser(ctx, id, req)
+		return err
+	})
+	return user, passwordChanged, err
+}
+
+func (s *AdminUserService) updateAdminUser(ctx context.Context, id uint, req *models.UpdateAdminUserRequest) (*models.AdminUser, bool, error) {
 	user, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, false, err
@@ -147,7 +162,30 @@ func (s *AdminUserService) UpdateAdminUser(ctx context.Context, id uint, req *mo
 	return user, passwordChanged, nil
 }
 
-// DeleteAdminUser deletes an admin user
-func (s *AdminUserService) DeleteAdminUser(ctx context.Context, id uint) error {
-	return s.repo.Delete(ctx, id)
+// DeleteAdminUser deletes an admin user other than the one asking.
+func (s *AdminUserService) DeleteAdminUser(ctx context.Context, actorID, id uint) error {
+	if id == actorID {
+		return ErrAdminSelf
+	}
+	return s.asSuperAdmin(ctx, actorID, func(tx *AdminUserService) error {
+		return tx.repo.Delete(ctx, id)
+	})
+}
+
+var (
+	ErrAdminSelf     = errors.New("you can't turn off, downgrade or delete your own account")
+	ErrNotSuperAdmin = errors.New("only an active super administrator can do this")
+)
+
+// asSuperAdmin runs change while the actor is certain to be, and stay, an active
+// super admin.
+func (s *AdminUserService) asSuperAdmin(ctx context.Context, actorID uint, change func(tx *AdminUserService) error) error {
+	return s.repo.WithSuperAdmins(ctx, func(tx *repository.AdminUserRepository, activeIDs []uint) error {
+		for _, id := range activeIDs {
+			if id == actorID {
+				return change(&AdminUserService{repo: tx})
+			}
+		}
+		return ErrNotSuperAdmin
+	})
 }

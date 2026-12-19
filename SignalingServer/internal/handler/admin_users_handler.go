@@ -24,6 +24,8 @@ type AdminUsersHandler struct {
 	audit    *service.AuditService
 	presence *service.PresenceService
 	db       *gorm.DB
+
+	businesses *service.BusinessService
 }
 
 func NewAdminUsersHandler(
@@ -33,12 +35,13 @@ func NewAdminUsersHandler(
 	audit *service.AuditService,
 	presence *service.PresenceService,
 	db *gorm.DB,
+	businesses *service.BusinessService,
 ) *AdminUsersHandler {
-	return &AdminUsersHandler{users: users, tokens: tokens, bus: bus, audit: audit, presence: presence, db: db}
+	return &AdminUsersHandler{users: users, tokens: tokens, bus: bus, audit: audit, presence: presence, db: db, businesses: businesses}
 }
 
 // List handles GET /v1/admin/users with cursor-based pagination (§3.1).
-// Supported filters: search, level, status, channel_type.
+// Supported filters: search, level, status, channel_type, business_id.
 func (h *AdminUsersHandler) List(c *gin.Context) {
 	p := ParseCursor(c)
 	allowedSorts := map[string]bool{
@@ -63,6 +66,7 @@ func (h *AdminUsersHandler) List(c *gin.Context) {
 
 	// +1 lookahead to know whether there's a next page.
 	users, total, err := h.users.AdminList(c.Request.Context(), service.UserAdminListParams{
+		BusinessID:  parseUint(c.Query("business_id")),
 		AfterID:     cur.OffsetID,
 		Limit:       p.Limit + 1,
 		Sort:        p.Sort,
@@ -200,6 +204,7 @@ func (h *AdminUsersHandler) GetDetails(c *gin.Context) {
 
 // Create handles POST /v1/admin/users.
 type adminCreateUserReq struct {
+	BusinessID  uint   `json:"business_id"` // default: the home business
 	Username    string `json:"username" binding:"required"`
 	Phone       string `json:"phone"`
 	Email       string `json:"email"`
@@ -214,11 +219,19 @@ func (h *AdminUsersHandler) Create(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
+	if req.BusinessID == 0 {
+		req.BusinessID = models.HomeBusinessID
+	}
+	if _, ok := h.businesses.Get(req.BusinessID); !ok {
+		ProblemNotFound(c, ProblemCodeNotFound, "Business not found")
+		return
+	}
 	u, err := h.users.Register(c.Request.Context(), service.RegisterInput{
-		Username: req.Username,
-		Password: req.Password,
-		Phone:    req.Phone,
-		Email:    req.Email,
+		BusinessID: req.BusinessID,
+		Username:   req.Username,
+		Password:   req.Password,
+		Phone:      req.Phone,
+		Email:      req.Email,
 	})
 	if err != nil {
 		writeUserErrorProblem(c, err)

@@ -78,14 +78,21 @@ func (h *AdminAdminsHandler) Patch(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	u, passwordChanged, err := h.admins.UpdateAdminUser(c.Request.Context(), uint(id), &req)
+	u, passwordChanged, err := h.admins.UpdateAdminUser(c.Request.Context(), middleware.MustAdminID(c), uint(id), &req)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ProblemNotFound(c, ProblemCodeNotFound, "Admin not found")
 			return
 		}
+		if errors.Is(err, service.ErrNotSuperAdmin) {
+			ProblemForbidden(c, ProblemCodeForbidden, err.Error())
+			return
+		}
 		ProblemConflict(c, ProblemCodeConflict, err.Error())
 		return
+	}
+	if !u.Status {
+		h.tokens.RevokeAllForSubject(c.Request.Context(), service.ScopeAdmin, u.ID)
 	}
 	// §2.16: Admin session 改密码后 revoke 本账号全部 session（包括自己）.
 	if passwordChanged {
@@ -102,14 +109,23 @@ func (h *AdminAdminsHandler) Delete(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, "invalid id")
 		return
 	}
-	if err := h.admins.DeleteAdminUser(c.Request.Context(), uint(id)); err != nil {
+	if err := h.admins.DeleteAdminUser(c.Request.Context(), middleware.MustAdminID(c), uint(id)); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ProblemNotFound(c, ProblemCodeNotFound, "Admin not found")
+			return
+		}
+		if errors.Is(err, service.ErrAdminSelf) {
+			ProblemConflict(c, ProblemCodeConflict, err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrNotSuperAdmin) {
+			ProblemForbidden(c, ProblemCodeForbidden, err.Error())
 			return
 		}
 		ProblemInternal(c, err.Error())
 		return
 	}
+	h.tokens.RevokeAllForSubject(c.Request.Context(), service.ScopeAdmin, uint(id))
 	h.audit.Log(c.Request.Context(), middleware.MustAdminID(c), "", "admin.delete", "admin_user", c.Param("id"), "", c.ClientIP())
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
