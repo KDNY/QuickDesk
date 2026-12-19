@@ -4,9 +4,8 @@
 /// 主控方输入；access_code 由用户设置并同步到服务器。
 ///
 /// 敏感度分级：
-///   - device_secret：高敏感 → flutter_secure_storage（Android 走 Keystore 加密）
-///   - device_uuid / device_id / access_code：低敏感（access_code 本就在 UI 明示）
-///     → shared_preferences
+///   - device_secret / access_code：高敏感 → flutter_secure_storage（Keystore 加密）
+///   - device_uuid / device_id：低敏感 → shared_preferences
 library;
 
 import 'dart:convert';
@@ -84,8 +83,10 @@ class HostCredentialStore {
 
     // Fail closed: a Keystore error must not silently reprovision an existing host.
     String? secret;
+    String? accessCode;
     try {
       secret = await secure.read(_kDeviceSecret);
+      accessCode = await secure.read(_kAccessCode);
     } catch (_) {
       throw const AccountException(
         0,
@@ -93,12 +94,23 @@ class HostCredentialStore {
         'Unable to read host credentials securely.',
       );
     }
+    // Older versions kept the code in plain preferences.
+    final plain = prefs.getString(_kAccessCode);
+    if (plain != null) {
+      accessCode ??= plain;
+      try {
+        await secure.write(_kAccessCode, accessCode);
+        await prefs.remove(_kAccessCode);
+      } catch (_) {
+        // An unattended device must stay reachable: move it on the next start.
+      }
+    }
 
     return HostCredentials(
       deviceUuid: uuid,
       deviceId: prefs.getString(_kDeviceId),
       deviceSecret: secret,
-      accessCode: prefs.getString(_kAccessCode),
+      accessCode: accessCode,
     );
   }
 
@@ -113,8 +125,7 @@ class HostCredentialStore {
   }
 
   Future<void> saveAccessCode(String accessCode) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kAccessCode, accessCode);
+    await secure.write(_kAccessCode, accessCode);
     changes.value++;
   }
 

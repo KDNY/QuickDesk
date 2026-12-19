@@ -31,6 +31,8 @@ class RemoteToolbar extends StatelessWidget {
   final VoidCallback onToggleDrag;
   final bool dragArmed;
   final ValueChanged<int> onControlKey;
+  final bool directTouch;
+  final VoidCallback? onToggleTouchMode;
 
   const RemoteToolbar({
     super.key,
@@ -58,6 +60,8 @@ class RemoteToolbar extends StatelessWidget {
     required this.onToggleDrag,
     required this.dragArmed,
     required this.onControlKey,
+    this.directTouch = false,
+    this.onToggleTouchMode,
   });
 
   @override
@@ -116,6 +120,8 @@ class RemoteToolbar extends StatelessWidget {
                       onHelp();
                     case 'quality':
                       onQuality?.call();
+                    case 'touch':
+                      onToggleTouchMode?.call();
                     case 'rotate':
                       onToggleOrientation();
                     case 'clipboard':
@@ -136,6 +142,12 @@ class RemoteToolbar extends StatelessWidget {
               itemBuilder: (context) => [
                 PopupMenuItem(
                     value: 'help', child: Text(L10n.t('remote.gestureHelp'))),
+                if (onToggleTouchMode != null)
+                  CheckedPopupMenuItem(
+                    value: 'touch',
+                    checked: directTouch,
+                    child: Text(L10n.t('remote.directTouch')),
+                  ),
                 for (final entry in const <int, String>{
                   0x29: 'Esc',
                   0x2b: 'Tab',

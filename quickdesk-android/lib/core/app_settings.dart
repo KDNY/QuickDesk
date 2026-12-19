@@ -51,16 +51,18 @@ class AppSettings {
   static Future<void> save({
     required String signalingUrl,
     required String apiKey,
-    String? lastDeviceId,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kSignalingUrl, signalingUrl.trim());
     await prefs.setString(_kApiKey, cleanApiKey(apiKey));
     changes.value++;
-    if (lastDeviceId != null) {
-      await prefs.setString(_kLastDeviceId, lastDeviceId.trim());
-    }
   }
+
+  static Future<void> saveLastDeviceId(String deviceId) async =>
+      (await SharedPreferences.getInstance()).setString(
+        _kLastDeviceId,
+        deviceId,
+      );
 
   /// A pasted key can carry invisible characters (the Android emulator's clipboard pads it with NULs),
   /// which make every request fail with "Invalid HTTP header field value". Keys never contain them.

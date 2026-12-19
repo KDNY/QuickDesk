@@ -7,6 +7,9 @@
 /// 同时必须等服务真正调用 startForeground 后，才能调用 getMediaProjection。
 library;
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
@@ -27,6 +30,7 @@ class ScreenCapture {
 
   MediaStream? _stream;
   bool _serviceRunning = false;
+  Timer? _repeat;
 
   /// 屏幕旋转/分辨率变化回调（原生 DisplayListener 触发）
   void Function(int width, int height)? onSizeChanged;
@@ -44,6 +48,26 @@ class ScreenCapture {
   }
 
   MediaStream? get stream => _stream;
+
+  /// While someone is watching, a still screen is sent again every second (see
+  /// IdleFrames.kt); otherwise it would be black for them until it changes.
+  set hasViewers(bool value) {
+    if (!value) {
+      _repeat?.cancel();
+      _repeat = null;
+      return;
+    }
+    _repeat ??= Timer.periodic(const Duration(seconds: 1), (timer) async {
+      final tracks = _stream?.getVideoTracks() ?? const [];
+      if (tracks.isEmpty) return;
+      try {
+        await _channel.invokeMethod<bool>('repeatFrame', tracks.first.id);
+      } catch (error) {
+        timer.cancel();
+        debugPrint('[ScreenCapture] a still screen is not repeated: $error');
+      }
+    });
+  }
 
   /// Screen pixel size without capturing (the host goes online before anyone allowed screen sharing).
   Future<(int, int)> screenSize() async {
@@ -124,6 +148,7 @@ class ScreenCapture {
   }
 
   Future<void> stop() async {
+    hasViewers = false;
     try {
       final tracks = _stream?.getTracks() ?? [];
       for (final t in tracks) {

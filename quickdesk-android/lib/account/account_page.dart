@@ -1,5 +1,5 @@
-/// Account UI uses the same server configuration as controller/host, but never
-/// transfers account tokens to a new server. Secrets are never rendered in rows.
+/// Account: server settings, sign-in and what belongs to this device. Account
+/// tokens are never transferred to a new server.
 library;
 
 import 'dart:async';
@@ -7,21 +7,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../api/signaling_api.dart';
-import '../controller/remote/remote_page.dart';
-import '../core/app_settings.dart';
-import '../l10n/app_strings.dart';
-import 'account_service.dart';
-import 'account_scope.dart';
-import 'connection_log.dart';
 import '../host/host_credential_store.dart';
+import '../l10n/app_strings.dart';
+import 'account_hub.dart';
+import 'account_service.dart';
 import 'device_service.dart';
-import 'device_sort.dart';
+import 'server_settings_card.dart';
 
 class AccountPage extends StatefulWidget {
-  const AccountPage({super.key, this.account, this.devices, this.hostStore});
-  final AccountService? account;
-  final DeviceService? devices;
+  const AccountPage({super.key, required this.hub, this.hostStore});
+  final AccountHub hub;
   final HostCredentialStore Function(AccountService)? hostStore;
 
   @override
@@ -29,101 +24,38 @@ class AccountPage extends StatefulWidget {
 }
 
 class _AccountPageState extends State<AccountPage> {
-  AccountService? _account;
-  DeviceService? _devices;
-  AppSettings? _settings;
   bool _busy = false;
   String? _error;
   int _generation = 0;
-  int _configurationRequest = 0;
+
+  AccountHub get _hub => widget.hub;
 
   @override
   void initState() {
     super.initState();
-    AppSettings.changes.addListener(_configure);
-    _configure();
-  }
-
-  Future<void> _configure() async {
-    final request = ++_configurationRequest;
-    final settings = await AppSettings.load();
-    if (!mounted || request != _configurationRequest) {
-      return;
-    }
-    if (_account != null &&
-        _settings?.signalingUrl == settings.signalingUrl &&
-        _settings?.apiKey == settings.apiKey) {
-      return;
-    }
-    final generation = ++_generation;
-    _release();
-    _account = null;
-    _devices = null;
-    _settings = settings;
-    setState(() {
-      _error = null;
-      _busy = true;
-    });
-    try {
-      _account =
-          widget.account ??
-          AccountService(
-            signalingUrl: settings.signalingUrl,
-            apiKey: settings.apiKeyOrNull,
-          );
-      AccountScope.current = _account;
-      _devices = widget.devices ?? DeviceService(_account!);
-      _account!.addListener(_changed);
-      _devices!.addListener(_changed);
-      await _account!.initialize();
-      if (!mounted || generation != _generation) {
-        return;
-      }
-      _devices!.start();
-    } catch (_) {
-      if (mounted && generation == _generation) {
-        setState(() => _error = L10n.t('account.loadFailed'));
-      }
-    } finally {
-      if (mounted && generation == _generation) {
-        _devices?.start();
-        setState(() => _busy = false);
-      }
-    }
-  }
-
-  bool _current(DeviceService service, int generation, int epoch) =>
-      mounted &&
-      identical(_devices, service) &&
-      _generation == generation &&
-      _account?.sessionEpoch == epoch &&
-      _account!.isLoggedIn;
-
-  void _changed() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _release() {
-    if (identical(AccountScope.current, _account)) AccountScope.current = null;
-    _account?.removeListener(_changed);
-    _devices?.removeListener(_changed);
-    if (widget.devices == null) {
-      _devices?.dispose();
-    }
-    if (widget.account == null) {
-      _account?.dispose();
-    }
+    _generation = _hub.generation;
+    _hub.addListener(_changed);
   }
 
   @override
   void dispose() {
-    _generation++;
-    AppSettings.changes.removeListener(_configure);
-    _release();
+    _hub.removeListener(_changed);
     super.dispose();
   }
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {
+      if (_generation != _hub.generation) {
+        _generation = _hub.generation;
+        _busy = false;
+        _error = null;
+      }
+    });
+  }
+
+  bool _current(int generation, int epoch) =>
+      mounted && _hub.isCurrent(generation, epoch);
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) {
@@ -140,13 +72,12 @@ class _AccountPageState extends State<AccountPage> {
       if (mounted && generation == _generation) {
         setState(
           () => _error = L10n.t(
-            e is AccountException && e.code == 'HOST_NOT_READY'
-                ? 'account.hostNotReady'
-                : e is AccountException && e.code == 'LOGOUT_OFFLINE'
-                ? 'account.logoutOffline'
-                : e is AccountException && e.code == 'SECURE_STORAGE'
-                ? 'account.storageFailed'
-                : 'account.actionFailed',
+            switch (e is AccountException ? e.code : '') {
+              'HOST_NOT_READY' => 'account.hostNotReady',
+              'LOGOUT_OFFLINE' => 'account.logoutOffline',
+              'SECURE_STORAGE' => 'account.storageFailed',
+              _ => 'account.actionFailed',
+            },
           ),
         );
       }
@@ -184,13 +115,13 @@ class _AccountPageState extends State<AccountPage> {
       );
 
   Future<void> _bindHost() => _run(() async {
-    final account = _account!;
-    final devices = _devices!;
-    final generation = _generation;
+    final account = _hub.account!;
+    final devices = _hub.devices!;
+    final generation = _hub.generation;
     final epoch = account.sessionEpoch;
     final store = _hostStore(account);
     final credentials = await store.load();
-    if (!_current(devices, generation, epoch)) {
+    if (!_current(generation, epoch)) {
       return;
     }
     if (!credentials.isProvisioned) {
@@ -207,23 +138,23 @@ class _AccountPageState extends State<AccountPage> {
             'server': account.httpBase,
           }),
         ) ||
-        !_current(devices, generation, epoch)) {
+        !_current(generation, epoch)) {
       return;
     }
     // Device reprovisioning while the confirmation was open invalidates consent.
     final latest = await store.load();
-    if (!_current(devices, generation, epoch) ||
+    if (!_current(generation, epoch) ||
         !latest.isProvisioned ||
         latest.deviceId != credentials.deviceId ||
         latest.deviceUuid != credentials.deviceUuid) {
       return;
     }
-    await devices.bind(credentials.deviceId!);
+    // The server wants the device's own access code as proof of ownership.
+    await devices.bind(latest.deviceId!, accessCode: latest.accessCode);
   });
 
   Future<void> _logout(
     AccountService account,
-    DeviceService devices,
     int generation,
     int epoch,
   ) async {
@@ -234,7 +165,7 @@ class _AccountPageState extends State<AccountPage> {
     } catch (_) {
       hostReadFailed = true;
     }
-    if (!_current(devices, generation, epoch)) {
+    if (!_current(generation, epoch)) {
       return;
     }
     // Never block account logout on an unrelated Host Keystore failure.
@@ -253,234 +184,51 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
-  Future<void> _edit(Map<String, dynamic> row, bool favorite) async {
-    final service = _devices!;
-    final generation = _generation;
-    final epoch = _account!.sessionEpoch;
-    final result = await showDialog<List<String>>(
-      context: context,
-      builder: (_) => _FavoriteDialog(row: row, favorite: favorite),
-    );
-    if (result == null || !_current(service, generation, epoch)) {
-      return;
-    }
-    await _run(
-      () => favorite
-          ? service.updateFavorite(
-              row['device_id'] as String,
-              name: result[1],
-              password: result[2].isEmpty ? null : result[2],
-            )
-          : service.setRemark(row['device_id'] as String, result[1]),
-    );
-  }
-
-  Future<void> _connect(Map<String, dynamic> row, bool favorite) => _run(
-    () async {
-      final devices = _devices!;
-      final settings = _settings!;
-      final generation = _generation;
-      final epoch = _account!.sessionEpoch;
-      final id = row['device_id'] as String;
-      var code = favorite
-          ? (row['access_password'] as String? ?? '')
-          : await devices.accessCode(id);
-      if (!_current(devices, generation, epoch)) {
-        return;
-      }
-      if (code.isEmpty) {
-        if (!mounted) {
-          return;
-        }
-        final result = await showDialog<List<String>>(
-          context: context,
-          builder: (_) =>
-              _FavoriteDialog(row: row, favorite: true, connect: true),
-        );
-        if (result == null || !_current(devices, generation, epoch)) {
-          return;
-        }
-        code = result[2];
-      }
-      final attempt = ConnectionLogAttempt.capture(
-        account: _account,
-        signalingUrl: settings.signalingUrl,
-        apiKey: settings.apiKeyOrNull,
-        deviceId: id,
-      );
-      try {
-        final api = SignalingApi(
-          settings.signalingUrl,
-          apiKey: settings.apiKeyOrNull,
-        );
-        final token = await api.verifyAccessCode(id, code);
-        if (!_current(devices, generation, epoch)) {
-          return;
-        }
-        final ice = await api.getIceServers();
-        if (!_current(devices, generation, epoch)) {
-          return;
-        }
-        if (!mounted) {
-          return;
-        }
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => RemotePage(
-              signalingUrl: settings.signalingUrl,
-              deviceId: id,
-              accessCode: code,
-              signalToken: token,
-              iceServers: ice,
-              connectionLog: attempt,
-            ),
-          ),
-        );
-      } on SignalingApiException catch (error) {
-        await attempt?.finish(failureCode: error.code);
-        rethrow;
-      } catch (error) {
-        await attempt?.finish(
-          failureCode: error is TimeoutException ? 'TIMEOUT' : 'SESSION_FAILED',
-        );
-        rethrow;
-      } finally {
-        await attempt?.finish();
-      }
-    },
-  );
-
-  Widget _row(Map<String, dynamic> row, bool favorite) {
-    final id = row['device_id'] as String? ?? '';
-    final title = deviceSortDisplayName(row, favorites: favorite);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title.isEmpty ? id : title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            SelectableText(id),
-            if (!favorite)
-              Text(
-                L10n.t(
-                  row['online'] == true ? 'account.online' : 'account.offline',
-                ),
-              ),
-            if (!favorite && row['logged_in'] == true)
-              Text(L10n.t('account.deviceLoggedIn')),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton.icon(
-                  onPressed:
-                      _busy ||
-                          (!favorite &&
-                              (row['online'] != true ||
-                                  row['logged_in'] != true))
-                      ? null
-                      : () => _connect(row, favorite),
-                  icon: const Icon(Icons.cast),
-                  label: Text(L10n.t('connect.connect')),
-                ),
-                TextButton(
-                  onPressed: _busy ? null : () => _edit(row, favorite),
-                  child: Text(L10n.t('account.edit')),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final service = _devices!;
-                          final generation = _generation;
-                          final epoch = _account!.sessionEpoch;
-                          if (!await _confirm(
-                                L10n.t(
-                                  favorite
-                                      ? 'account.removeConfirm'
-                                      : 'account.unbindConfirm',
-                                ),
-                              ) ||
-                              !_current(service, generation, epoch)) {
-                            return;
-                          }
-                          await _run(
-                            () => favorite
-                                ? service.removeFavorite(id)
-                                : service.unbind(id),
-                          );
-                        },
-                  child: Text(
-                    L10n.t(favorite ? 'account.remove' : 'account.unbind'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final account = _account;
-    final devices = _devices;
+    final account = _hub.account;
+    final devices = _hub.devices;
+    final settings = _hub.settings;
+    final busy = _busy || _hub.busy;
+    final signedIn = _hub.isLoggedIn && devices != null;
+    // Once signed in, the device list says for itself whether it loaded.
+    final loadError = (signedIn ? null : _hub.error) ?? devices?.error;
+    final error =
+        _error ??
+        (loadError == null
+            ? null
+            : L10n.t(
+                // The server refuses every request without its API key.
+                loadError is AccountException && loadError.code == 'FORBIDDEN'
+                    ? 'account.error.FORBIDDEN'
+                    : 'account.loadFailed',
+              ));
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              L10n.t('account.title'),
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _settings?.signalingUrl ?? '',
-              key: const Key('account-server'),
-            ),
-            Text(L10n.t('account.serverHint')),
-            if (_settings != null &&
-                !{
-                  'https',
-                  'wss',
-                }.contains(Uri.tryParse(_settings!.signalingUrl)?.scheme))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  L10n.t('account.insecure'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            if (_busy || devices?.loading == true)
+            if (busy || devices?.loading == true)
               const LinearProgressIndicator(),
-            if (_error != null || devices?.error != null)
+            if (error != null)
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  _error ?? L10n.t('account.loadFailed'),
+                  error,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            const SizedBox(height: 16),
-            if (_error != null && account?.isLoggedIn != true)
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _run(() async {
-                        if (account != null) {
-                          await account.initialize();
-                          _devices?.start();
-                        }
-                      }),
-                child: Text(L10n.t('account.refresh')),
+            if (_hub.failed && !signedIn && account != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: busy ? null : _hub.restore,
+                  child: Text(L10n.t('account.refresh')),
+                ),
               ),
-            if (account != null && !account.isLoggedIn && !_busy)
+            const SizedBox(height: 12),
+            if (account != null && !signedIn && !busy)
               AccountLoginForm(
                 key: ObjectKey(account),
                 account: account,
@@ -489,225 +237,58 @@ class _AccountPageState extends State<AccountPage> {
                   await devices?.refresh();
                 },
               ),
-            if (account?.isLoggedIn == true && devices != null) ...[
-              Text(
-                account!.username,
-                style: Theme.of(context).textTheme.titleLarge,
+            if (signedIn) ..._signedIn(context, account!, devices, busy),
+            const SizedBox(height: 24),
+            if (settings != null)
+              ServerSettingsCard(
+                key: ValueKey((settings.signalingUrl, settings.apiKey)),
+                settings: settings,
               ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('account-bind-host'),
-                    onPressed: _busy ? null : _bindHost,
-                    icon: const Icon(Icons.link),
-                    label: Text(L10n.t('account.bindHost')),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : () => _run(devices.refresh),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(L10n.t('account.refresh')),
-                  ),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final generation = _generation;
-                            final epoch = account.sessionEpoch;
-                            if (!await _confirm(
-                                  L10n.t('account.logoutConfirm'),
-                                ) ||
-                                !_current(devices, generation, epoch)) {
-                              return;
-                            }
-                            await _run(
-                              () =>
-                                  _logout(account, devices, generation, epoch),
-                            );
-                          },
-                    child: Text(L10n.t('account.logout')),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                L10n.t('account.devices'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (devices.devices.isEmpty) Text(L10n.t('account.noDevices')),
-              ...sortedDeviceRows(devices.devices)
-                  .map((row) => _row(row, false)),
-              const SizedBox(height: 20),
-              Text(
-                L10n.t('account.favorites'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(L10n.t('account.favoriteHint')),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final generation = _generation;
-                          final epoch = account.sessionEpoch;
-                          final result = await showDialog<List<String>>(
-                            context: context,
-                            builder: (_) =>
-                                const _FavoriteDialog(favorite: true),
-                          );
-                          if (result == null ||
-                              !_current(devices, generation, epoch)) {
-                            return;
-                          }
-                          await _run(
-                            () => devices.addFavorite(
-                              result[0],
-                              name: result[1],
-                              password: result[2],
-                            ),
-                          );
-                        },
-                  icon: const Icon(Icons.add),
-                  label: Text(L10n.t('account.addFavorite')),
-                ),
-              ),
-              if (devices.favorites.isEmpty)
-                Text(L10n.t('account.noFavorites')),
-              ...sortedDeviceRows(
-                devices.favorites,
-                favorites: true,
-              ).map((row) => _row(row, true)),
-              const SizedBox(height: 20),
-              Text(
-                L10n.t('account.history'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (devices.connections.isEmpty)
-                Text(L10n.t('account.noHistory')),
-              ...devices.connections
-                  .take(20)
-                  .map(
-                    (row) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(row['device_id'] as String? ?? ''),
-                      subtitle: Text(
-                        [
-                          if (row['created_at'] is String)
-                            row['created_at'] as String,
-                          L10n.t(
-                            row['status'] == 'success'
-                                ? 'account.success'
-                                : 'account.failed',
-                          ),
-                          if (row['duration'] is num) '${row['duration']} s',
-                        ].join(' · '),
-                      ),
-                    ),
-                  ),
-            ],
           ],
         ),
       ),
     );
   }
-}
 
-class _FavoriteDialog extends StatefulWidget {
-  const _FavoriteDialog({
-    this.row,
-    required this.favorite,
-    this.connect = false,
-  });
-  final Map<String, dynamic>? row;
-  final bool favorite;
-  final bool connect;
-  @override
-  State<_FavoriteDialog> createState() => _FavoriteDialogState();
-}
-
-class _FavoriteDialogState extends State<_FavoriteDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _id = TextEditingController(
-    text: widget.row?['device_id'] as String?,
-  );
-  late final _name = TextEditingController(
-    text: widget.row?[widget.favorite ? 'device_name' : 'remark'] as String?,
-  );
-  final _password = TextEditingController();
-  @override
-  void dispose() {
-    _id.dispose();
-    _name.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(L10n.t(widget.connect ? 'connect.connect' : 'account.edit')),
-    content: SingleChildScrollView(
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.row == null)
-              TextFormField(
-                controller: _id,
-                decoration: InputDecoration(
-                  labelText: L10n.t('connect.deviceId'),
-                ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? L10n.t('account.required')
-                    : null,
-              ),
-            if (!widget.connect)
-              TextFormField(
-                controller: _name,
-                decoration: InputDecoration(
-                  labelText: L10n.t('account.remark'),
-                ),
-              ),
-            if (widget.favorite)
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                decoration: InputDecoration(
-                  labelText: L10n.t('connect.accessCode'),
-                  helperText: widget.row != null && !widget.connect
-                      ? L10n.t('account.keepPassword')
-                      : null,
-                ),
-                validator: (v) => widget.connect && (v == null || v.isEmpty)
-                    ? L10n.t('account.required')
-                    : null,
-              ),
-          ],
+  List<Widget> _signedIn(
+    BuildContext context,
+    AccountService account,
+    DeviceService devices,
+    bool busy,
+  ) => [
+    Text(account.username, style: Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height: 8),
+    Wrap(
+      spacing: 8,
+      children: [
+        OutlinedButton.icon(
+          key: const Key('account-bind-host'),
+          onPressed: busy ? null : _bindHost,
+          icon: const Icon(Icons.link),
+          label: Text(L10n.t('account.bindHost')),
         ),
-      ),
+        OutlinedButton.icon(
+          onPressed: busy ? null : () => _run(devices.refresh),
+          icon: const Icon(Icons.refresh),
+          label: Text(L10n.t('account.refresh')),
+        ),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () async {
+                  final generation = _hub.generation;
+                  final epoch = account.sessionEpoch;
+                  if (!await _confirm(L10n.t('account.logoutConfirm')) ||
+                      !_current(generation, epoch)) {
+                    return;
+                  }
+                  await _run(() => _logout(account, generation, epoch));
+                },
+          child: Text(L10n.t('account.logout')),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(L10n.t('common.cancel')),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_form.currentState!.validate()) {
-            Navigator.pop(context, [
-              _id.text.trim(),
-              _name.text.trim(),
-              _password.text,
-            ]);
-          }
-        },
-        child: Text(L10n.t('account.confirm')),
-      ),
-    ],
-  );
+  ];
 }
 
 /// Separate widget keeps form state stable when account/device notifications arrive.

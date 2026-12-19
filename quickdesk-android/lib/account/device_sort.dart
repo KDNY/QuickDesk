@@ -1,10 +1,10 @@
 // Shared contract: test/fixtures/device-sort.json. Locale-independent ordering.
-String _clean(dynamic value) => value is String
+String cleanText(dynamic value) => value is String
     ? value.replaceAll(RegExp(r'^[ \t\r\n]+|[ \t\r\n]+$'), '')
     : '';
 String _fold(String value) =>
     value.replaceAllMapped(RegExp('[A-Z]'), (match) => match[0]!.toLowerCase());
-int _natural(String a, String b) {
+int naturalCompare(String a, String b) {
   final chunks = RegExp(r'[0-9]+|[^0-9]+');
   final aa = chunks.allMatches(_fold(a)).map((m) => m[0]!).toList();
   final bb = chunks.allMatches(_fold(b)).map((m) => m[0]!).toList();
@@ -43,7 +43,7 @@ String deviceSortDisplayName(
     row['device_name'],
     row['device_id'],
   ]) {
-    final name = _clean(value);
+    final name = cleanText(value);
     if (name.isNotEmpty) {
       return name;
     }
@@ -65,12 +65,12 @@ List<Map<String, dynamic>> sortedDeviceRows(
         return presence;
       }
     }
-    final names = _natural(
+    final names = naturalCompare(
       deviceSortDisplayName(a, favorites: favorites),
       deviceSortDisplayName(b, favorites: favorites),
     );
     return names != 0
         ? names
-        : _clean(a['device_id']).compareTo(_clean(b['device_id']));
+        : cleanText(a['device_id']).compareTo(cleanText(b['device_id']));
   });
 }

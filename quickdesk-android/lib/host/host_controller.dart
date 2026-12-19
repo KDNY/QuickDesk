@@ -233,6 +233,7 @@ class HostController {
             return;
           }
           _peerCount = n;
+          _capture.hasViewers = n > 0;
           _emit(HostStage.online);
         }),
       );

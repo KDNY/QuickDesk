@@ -53,6 +53,19 @@ void main() {
       }
     },
   );
+  test('a code saved in plain preferences moves to secure storage', () async {
+    final secrets = MemorySecrets();
+    final store = HostCredentialStore(
+      signalingUrl: 'https://a.example',
+      secure: secrets,
+    );
+    final key = '${store.scope}_access_code';
+    SharedPreferences.setMockInitialValues({key: '654321'});
+    expect((await store.load()).accessCode, '654321');
+    expect(secrets.values[key], '654321');
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+    expect((await store.load()).accessCode, '654321');
+  });
   test('legacy unscoped identity and secret are never adopted', () async {
     SharedPreferences.setMockInitialValues({
       'host_device_uuid': 'legacy-uuid',

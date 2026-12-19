@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quickdesk_android/account/account_service.dart';
+import 'package:quickdesk_android/account/device_cache.dart';
 import 'package:quickdesk_android/account/device_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAccount extends AccountService {
   FakeAccount() : super(signalingUrl: 'wss://example.invalid');
@@ -13,6 +16,8 @@ class FakeAccount extends AccountService {
   final calls = <(String, String, Map<String, dynamic>?)>[];
   Future<Map<String, dynamic>> Function(String, String, Map<String, dynamic>?)?
   handler;
+  @override
+  String get username => loggedIn ? 'alice' : '';
   @override
   bool get isLoggedIn => loggedIn;
   @override
@@ -80,7 +85,7 @@ void main() {
   tearDown(() async {
     devices.dispose();
     account.dispose();
-    await socket.controller.close();
+    unawaited(socket.controller.close()); // never completes if never heard
   });
 
   test(
@@ -321,25 +326,27 @@ void main() {
           path == '/v1/me/devices/a%2Fb'
           ? {'access_code': '123456'}
           : {'items': []};
-      await devices.setRemark('a/b', 'Office');
-      expect(account.calls.last.$1, 'PATCH');
-      expect(account.calls.last.$2, '/v1/me/devices/a%2Fb');
-      expect(account.calls.last.$3, {'remark': 'Office'});
+      account.calls.clear();
+      await devices.rename('a/b', station: 'Office');
+      expect(account.calls.first.$1, 'PATCH');
+      expect(account.calls.first.$2, '/v1/me/devices/a%2Fb');
+      expect(account.calls.first.$3, {'station_name': 'Office'});
+      account.calls.clear();
+      await devices.bind('a', accessCode: '654321');
+      expect(account.calls.first.$2, '/v1/me/devices');
+      expect(account.calls.first.$3, {
+        'device_id': 'a',
+        'access_code': '654321',
+      });
       expect(await devices.accessCode('a/b'), '123456');
-      await devices.addFavorite('a', name: 'Home', password: 'secret-fixture');
+      await devices.addFavorite('a', name: 'Home');
       expect(
         account.calls.any(
           (call) =>
               call.$1 == 'POST' &&
               call.$2 == '/v1/me/favorites' &&
-              call.$3?['access_password'] == 'secret-fixture',
-        ),
-        true,
-      );
-      await devices.updateFavorite('a', name: '', password: '');
-      expect(
-        account.calls.any(
-          (call) => call.$1 == 'PATCH' && call.$3?['access_password'] == '',
+              call.$3?['device_name'] == 'Home' &&
+              !call.$3!.containsKey('access_password'),
         ),
         true,
       );
@@ -349,4 +356,87 @@ void main() {
       expect(account.calls.last.$2, '/v1/me/devices/a%2Fb');
     },
   );
+
+  group('names cache', () {
+    final secret = {
+      'device_id': '123456789',
+      'station_name': 'Main POS',
+      'online': true,
+      'access_code': 'code-fixture',
+      'access_password': 'password-fixture',
+    };
+    late DeviceService cached;
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      cached = DeviceService(
+        account,
+        connector: (_) async => throw const SocketException('offline'),
+        cache: DeviceCache(),
+      );
+    });
+    tearDown(() => cached.dispose());
+
+    Future<String> stored() async {
+      final prefs = await SharedPreferences.getInstance();
+      return [
+        for (final key in prefs.getKeys()) '$key=${prefs.get(key)}',
+      ].join('\n');
+    }
+
+    test('offline start shows saved names; no code or status is saved',
+        () async {
+      account.handler = (_, path, __) async => {
+            'items': path == '/v1/me/connections' ? [] : [secret],
+          };
+      cached.start();
+      await settle();
+      final text = await stored();
+      expect(text, contains('Main POS'));
+      expect(text, isNot(contains('fixture')));
+      expect(text, isNot(contains('online')));
+      expect(text, isNot(contains('alice'))); // the key is a hash
+
+      account.handler =
+          (_, __, ___) async => throw const SocketException('offline');
+      final next = DeviceService(
+        account,
+        connector: (_) async => throw const SocketException('offline'),
+        cache: DeviceCache(),
+      )..start();
+      await settle();
+      expect(next.devices.single['station_name'], 'Main POS');
+      expect(next.devices.single.containsKey('online'), isFalse);
+      expect(next.syncConnected, isFalse);
+      next.dispose();
+    });
+
+    test('signing out deletes it', () async {
+      account.handler = (_, path, __) async => {
+            'items': path == '/v1/me/connections' ? [] : [secret],
+          };
+      cached.start();
+      await settle();
+      expect(await stored(), isNotEmpty);
+      await account.handleSessionRevoked();
+      await settle();
+      expect(await stored(), isEmpty);
+    });
+  });
+
+  test('reconnect opens a new stream at once', () async {
+    var opened = 0;
+    final service = DeviceService(
+      account,
+      connector: (_) async {
+        opened++;
+        throw const SocketException('offline');
+      },
+    )..start();
+    await settle();
+    expect(opened, 1);
+    service.reconnect();
+    await settle();
+    expect(opened, 2);
+    service.dispose();
+  });
 }

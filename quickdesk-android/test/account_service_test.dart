@@ -202,6 +202,24 @@ void main() {
     );
   }
 
+  test('logout on a device outside the account succeeds quietly', () async {
+    final service = AccountService(
+      signalingUrl: 'wss://example.test',
+      tokenStore: MemoryTokens(),
+      client: MockClient(
+        (r) async => switch (r.url.path) {
+          '/v1/auth/sessions' => ok(tokens()),
+          '/v1/me/devices/123/session' => http.Response('{}', 403),
+          _ => http.Response('{}', 200),
+        },
+      ),
+    );
+    await service.login('user', 'password');
+    await service.logout(deviceId: '123');
+    expect(service.isLoggedIn, false);
+    service.dispose();
+  });
+
   test('logout revokes device intent then current session and clears despite failures', () async {
     final paths = <String>[];
     final store = MemoryTokens();

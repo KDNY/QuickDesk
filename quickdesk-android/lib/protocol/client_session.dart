@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../api/signaling_api.dart';
@@ -40,6 +41,13 @@ class ClientSession {
 
   SessionState state = SessionState.idle;
   String? failureReason;
+
+  /// Why the host ended the session (its Jingle reason), null until it did.
+  String? terminateReason;
+
+  /// The link dropped while connected; it may still recover by itself.
+  final ValueNotifier<bool> interrupted = ValueNotifier(false);
+  bool _disposed = false;
 
   String? deviceId;
   late String _clientId;
@@ -139,9 +147,11 @@ class ClientSession {
         role: 'client',
       );
       _log('signaling auth_ok');
+      _checkOpen();
 
       // 5. PeerConnection
       await _createPeerConnection();
+      _checkOpen();
 
       // 6. SDP Offer + session-initiate
       _setState(SessionState.initiating);
@@ -149,6 +159,7 @@ class ClientSession {
       _setState(SessionState.accepting);
     } catch (e) {
       _log('connect failed: $e');
+      if (_disposed) await _cleanup();
       _setState(SessionState.failed);
       rethrow;
     }
@@ -189,12 +200,17 @@ class ClientSession {
       _log('ICE state: $iceState');
       if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
           iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+        _setInterrupted(false);
         if (state != SessionState.connected) {
           _setState(SessionState.connected);
         }
       } else if (iceState ==
           RTCIceConnectionState.RTCIceConnectionStateFailed) {
+        failureReason ??= 'CONNECTION_LOST';
         _setState(SessionState.failed);
+      } else if (iceState ==
+          RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
+        _setInterrupted(true);
       }
     };
 
@@ -211,6 +227,7 @@ class ClientSession {
     };
 
     _pc!.onTrack = (event) async {
+      if (_disposed) return;
       if (event.track.kind == 'audio') {
         _audioTracks.add(event.track);
         event.track.enabled = !_audioMuted;
@@ -394,6 +411,7 @@ class ClientSession {
           'session terminated by host: '
           '${message.terminateInfo?.describe() ?? 'unknown'}',
         );
+        terminateReason = message.terminateInfo?.reason;
         await _cleanup();
         _setState(SessionState.closed);
         break;
@@ -417,6 +435,7 @@ class ClientSession {
       });
       if (st == AuthState.rejected) {
         _log('auth rejected: ${_authenticator!.rejectionReason}');
+        failureReason = 'AUTH_REJECTED';
         _setState(SessionState.failed);
         return;
       }
@@ -512,6 +531,7 @@ class ClientSession {
 
     if (st == AuthState.rejected) {
       _log('auth rejected: ${_authenticator!.rejectionReason}');
+      failureReason = 'AUTH_REJECTED';
       _setState(SessionState.failed);
       return;
     }
@@ -536,7 +556,17 @@ class ClientSession {
     _localCandidates.reset();
   }
 
+  /// The page can give up on a session while it is still connecting.
+  void _checkOpen() {
+    if (_disposed) throw StateError('session closed');
+  }
+
+  void _setInterrupted(bool value) {
+    if (!_disposed) interrupted.value = value;
+  }
+
   void _setState(SessionState newState) {
+    if (_disposed) return;
     state = newState;
     _stateCtrl.add(newState);
   }
@@ -544,10 +574,12 @@ class ClientSession {
   void _log(String message) {
     // ignore: avoid_print
     print('[ClientSession] $message');
-    _logCtrl.add(message);
+    if (!_disposed) _logCtrl.add(message);
   }
 
   void dispose() {
+    _disposed = true;
+    interrupted.dispose();
     _cleanup();
     dcHandler.dispose();
     _stateCtrl.close();

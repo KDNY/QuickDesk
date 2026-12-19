@@ -439,4 +439,59 @@ void main() {
       router.cancel();
     },
   );
+
+  group('direct touch', () {
+    // 1000x800 in 400x800: the picture is 400x320 with 240 of border above.
+    setUp(() => controller.directTouch = true);
+
+    test('a tap clicks the pixel under the finger', () {
+      _tap(controller, const Offset(100, 400));
+      final click = channel.mouseEvents.where((e) => e.button != null).toList();
+      expect(click.map((e) => e.buttonDown), [true, false]);
+      expect((click.first.x, click.first.y), (250, 400));
+    });
+
+    test('a slide drags from where it began, and ends with a release', () {
+      controller.onPointerDown(_down(const Offset(100, 400)), 1);
+      controller.onPointerMove(_move(const Offset(200, 480)), 1);
+      controller.onPointerUp(_up(const Offset(200, 480)), 0);
+      final press = channel.mouseEvents.firstWhere((e) => e.buttonDown == true);
+      final release = channel.mouseEvents.last;
+      expect((press.x, press.y), (250, 400));
+      expect((release.x, release.y, release.buttonDown), (500, 600, false));
+      expect(controller.leftButtonHeld, isFalse);
+    });
+
+    test('the border around the picture does nothing', () {
+      _tap(controller, const Offset(100, 100));
+      expect(channel.mouseEvents, isEmpty);
+      _tap(controller, const Offset(100, 400)); // and the next tap works
+      expect(channel.mouseEvents, isNotEmpty);
+    });
+
+    test('zoomed in, it still hits the pixel shown', () {
+      controller
+        ..scale = 2
+        ..translateX = 100;
+      _tap(controller, const Offset(200, 400));
+      expect(controller.cursorScreenPosition()!.dx, closeTo(200, 1));
+    });
+
+    testWidgets('a long press is one right click, and then no drag', (
+      tester,
+    ) async {
+      controller.onPointerDown(_down(const Offset(100, 400)), 1);
+      await tester.pump(const Duration(milliseconds: 600));
+      controller.onPointerMove(_move(const Offset(200, 480)), 1);
+      controller.onPointerUp(_up(const Offset(200, 480)), 0);
+      final buttons = channel.mouseEvents.where((e) => e.button != null);
+      expect(buttons.map((e) => (e.button, e.buttonDown)), [
+        (MouseButton.right.value, true),
+        (MouseButton.right.value, false),
+      ]);
+      channel.mouseEvents.clear();
+      _tap(controller, const Offset(100, 400));
+      expect(channel.mouseEvents, isNotEmpty);
+    });
+  });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:quickdesk_android/account/account_hub.dart';
 import 'package:quickdesk_android/account/account_page.dart';
 import 'package:quickdesk_android/account/account_service.dart';
 import 'package:quickdesk_android/account/device_service.dart';
@@ -38,13 +39,15 @@ class BindingAccount extends AccountService {
 class BindingDevices extends DeviceService {
   BindingDevices(super.account);
   final bound = <String>[];
+  final codes = <String?>[];
   @override
   void start() {}
   @override
   Future<void> refresh() async {}
   @override
-  Future<void> bind(String id) async {
+  Future<void> bind(String id, {String? accessCode}) async {
     bound.add(id);
+    codes.add(accessCode);
   }
 }
 
@@ -54,6 +57,7 @@ class BindingStore extends HostCredentialStore {
     deviceUuid: 'uuid',
     deviceId: '123',
     deviceSecret: 'secret',
+    accessCode: '654321',
   );
   bool failRead = false;
   @override
@@ -76,12 +80,13 @@ void main() {
     BindingDevices devices,
     BindingStore store,
   ) async {
+    final hub = AccountHub(account: account, devices: devices);
+    addTearDown(hub.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AccountPage(
-            account: account,
-            devices: devices,
+            hub: hub,
             hostStore: (_) => store,
           ),
         ),
@@ -126,6 +131,7 @@ void main() {
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
       expect(devices.bound, ['123']);
+      expect(devices.codes, ['654321']); // the server's proof of ownership
       await tester.pumpWidget(const SizedBox());
       devices.dispose();
       account.dispose();

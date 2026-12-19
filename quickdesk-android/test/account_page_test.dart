@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:quickdesk_android/account/device_service.dart';
-import 'package:quickdesk_android/core/app_settings.dart';
+import 'package:quickdesk_android/account/account_hub.dart';
 import 'package:quickdesk_android/account/account_page.dart';
 import 'package:quickdesk_android/account/account_service.dart';
 import 'package:quickdesk_android/l10n/app_strings.dart';
@@ -14,11 +15,6 @@ class _Account extends AccountService {
     registerEnabled = true;
     featuresLoaded = true;
   }
-  bool signedIn = false;
-  @override
-  bool get isLoggedIn => signedIn;
-  @override
-  String get username => 'alice';
   @override
   Future<void> initialize() async {}
   int loginCalls = 0;
@@ -42,26 +38,13 @@ class _Account extends AccountService {
   }
 }
 
-class _Devices extends DeviceService {
-  _Devices(super.account);
-  int edits = 0;
+class _NoTokens implements AccountTokenStore {
   @override
-  List<Map<String, dynamic>> get devices => [
-    {
-      'device_id': '123',
-      'device_name': 'Office',
-      'online': true,
-      'logged_in': false,
-    },
-  ];
+  Future<String?> read(String key) async => null;
   @override
-  void start() {}
+  Future<void> write(String key, String value) async {}
   @override
-  Future<void> refresh() async {}
-  @override
-  Future<void> setRemark(String id, String remark) async {
-    edits++;
-  }
+  Future<void> delete(String key) async {}
 }
 
 void main() {
@@ -86,6 +69,43 @@ void main() {
         ),
       ),
     );
+  }
+
+  for (final (status, body, message) in [
+    (403, '{"code":"FORBIDDEN"}', 'The API key is missing or wrong.'),
+    (500, '{"code":"INTERNAL"}', 'Unable to load account data.'),
+  ]) {
+    testWidgets('server answer $status at start: "$message"', (tester) async {
+      final account = AccountService(
+        signalingUrl: 'https://example.test',
+        client: MockClient((_) async => http.Response(body, status)),
+        tokenStore: _NoTokens(),
+      );
+      final hub = AccountHub(account: account);
+      addTearDown(account.dispose);
+      addTearDown(hub.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: AccountPage(hub: hub))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+      // The same answer to a sign-in attempt.
+      await tester.enterText(find.byKey(const Key('account-username')), 'alice');
+      await tester.enterText(
+        find.byKey(const Key('account-password')),
+        'password1',
+      );
+      await tester.ensureVisible(find.byKey(const Key('account-submit')));
+      await tester.tap(find.byKey(const Key('account-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AccountLoginForm),
+          matching: find.textContaining('The API key is missing or wrong.'),
+        ),
+        status == 403 ? findsOneWidget : findsNothing,
+      );
+    });
   }
 
   testWidgets('validation, repeated submit, failed login and retry', (
@@ -183,44 +203,5 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('account-submit')));
     expect(tester.takeException(), isNull);
-  });
-  testWidgets('cancel and server switch discard pending device edits', (
-    tester,
-  ) async {
-    final account = _Account()..signedIn = true;
-    final devices = _Devices(account);
-    addTearDown(account.dispose);
-    addTearDown(devices.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AccountPage(account: account, devices: devices),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final connect = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Connect'),
-    );
-    expect(connect.onPressed, isNull); // online is not the same as logged in
-    await tester.ensureVisible(find.text('Edit label'));
-    await tester.tap(find.text('Edit label'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(devices.edits, 0);
-    await tester.ensureVisible(find.text('Edit label'));
-    await tester.tap(find.text('Edit label'));
-    await tester.pumpAndSettle();
-    await AppSettings.save(
-      signalingUrl: 'https://another.example.test',
-      apiKey: '',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-    expect(devices.edits, 0);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
