@@ -15,7 +15,7 @@ from PySide6.QtTest import QTest
 from client_list_smoke import PAGES, Controller, account, cloud, device, items
 from screen_wall_smoke import check
 
-THIS_PC = "546285335"
+THIS_PC = "100000099"
 DEVICES = [
     device("100000001", "PURE Thai Cookhouse", "Main POS", True, logged_in=True),
     device("100000002", "PURE Thai Cookhouse", "Bar POS", True, logged_in=False),
