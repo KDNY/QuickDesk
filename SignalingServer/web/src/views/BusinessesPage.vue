@@ -119,7 +119,7 @@
     <el-dialog v-model="secretVisible" :title="t('businesses.keyFor', { name: secretFor })" width="560px" append-to-body
                :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" @closed="secret = ''">
       <el-alert :title="t('businesses.keyOnce')" type="warning" show-icon :closable="false" />
-      <el-input :model-value="secret" readonly class="secret" @focus="(e) => e.target.select()">
+      <el-input ref="secretInput" :model-value="secret" readonly class="secret" @focus="(e) => e.target.select()">
         <template #append><el-button @click="copySecret">{{ t('businesses.copy') }}</el-button></template>
       </el-input>
       <p class="form-tip">{{ t('businesses.keyHowTo') }}</p>
@@ -283,6 +283,7 @@ async function toggleKey(k) {
 const secretVisible = ref(false)
 const secretFor = ref('')
 const secret = ref('')
+const secretInput = ref()
 
 function showSecret(name, key) {
   secretFor.value = name
@@ -291,12 +292,16 @@ function showSecret(name, key) {
 }
 
 async function copySecret() {
+  let copied = true
   try {
     await navigator.clipboard.writeText(secret.value)
-    ElMessage.success(t('businesses.copied'))
   } catch {
-    ElMessage.warning(t('businesses.copyFailed'))
+    // Some browsers refuse the clipboard API. Copying the selected text still works there.
+    secretInput.value.select()
+    copied = document.execCommand('copy')
   }
+  if (copied) ElMessage.success(t('businesses.copied'))
+  else ElMessage.warning(t('businesses.copyFailed'))
 }
 
 // -------------------------------------------------------------------------
