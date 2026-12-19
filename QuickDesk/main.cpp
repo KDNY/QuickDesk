@@ -2,11 +2,16 @@
 // QuickDesk Qt Application Entry Point
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QMessageBox>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSharedMemory>
+#include <QThread>
 #include <QJSEngine>
 #include <QtQuickControls2/QQuickStyle>
 
@@ -31,20 +36,59 @@
 #include "language/languagemanage.h"
 #include "common/ProcessStatus.h"
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+namespace {
+
+// Per user, because local server names are shared by everyone on the PC.
+QString instanceServerName()
+{
+    return "quick_coder_qdsm_" + qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER"));
+}
+
+// Closing the window only hides it in the tray, so starting the app again has
+// to bring it back. True once the running copy has answered.
+bool showRunningInstance()
+{
+#ifdef Q_OS_WIN
+    // Windows only lets the program the user just started hand over the focus.
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+    QLocalSocket socket;
+    socket.connectToServer(instanceServerName());
+    return socket.waitForConnected(1000) && socket.waitForReadyRead(1000);
+}
+
+}  // namespace
+
 int main(int argc, char *argv[])
 {
-    QSharedMemory sharedMemory("quick_coder_qdsm");
-    // attach成功说明已经create过了，直接退出
-    if (sharedMemory.attach()) {
-        return 0;
-    }
-    sharedMemory.create(1);
-
     QApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
     QApplication app(argc, argv);
-    
+
+    QSharedMemory sharedMemory("quick_coder_qdsm");
+    // attach成功说明已经create过了: show that copy, or wait if it is still quitting.
+    QElapsedTimer waited;
+    waited.start();
+    while (sharedMemory.attach()) {
+        sharedMemory.detach();
+        if (showRunningInstance()) {
+            return 0;
+        }
+        if (waited.hasExpired(8000)) {
+            QMessageBox::warning(nullptr, "DialPOS Support",
+                "DialPOS Support is already running but does not answer.\n"
+                "End it in Task Manager, then start it again.");
+            return 0;
+        }
+        QThread::msleep(200);
+    }
+    sharedMemory.create(1);
+
     // 设置应用图标
     app.setWindowIcon(QIcon(":/QuickDesk.ico"));
 
@@ -143,7 +187,23 @@ int main(int argc, char *argv[])
     // Load main QML
     engine.loadFromModule("QuickDesk", "MainWindow");
     LOG_INFO("QuickDesk started successfully");
-    
+
+    QLocalServer instanceServer;
+    QObject::connect(&instanceServer, &QLocalServer::newConnection, &app, [&instanceServer]() {
+        while (QLocalSocket* socket = instanceServer.nextPendingConnection()) {
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            LOG_INFO("started again, showing the window");
+            Q_EMIT quickdesk::SystemTrayManager::instance().showWindowRequested();
+            socket->write("1");
+            socket->flush();
+        }
+    });
+    QLocalServer::removeServer(instanceServerName());
+    instanceServer.setSocketOptions(QLocalServer::UserAccessOption);
+    if (!instanceServer.listen(instanceServerName())) {
+        LOG_WARN("instance server: {}", instanceServer.errorString().toStdString());
+    }
+
     int runRet = app.exec();
 
     quickdesk::OcrEngine::instance().uninitialize();
