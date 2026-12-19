@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:quickdesk_android/account/account_hub.dart';
 import 'package:quickdesk_android/account/account_page.dart';
 import 'package:quickdesk_android/account/account_service.dart';
 import 'package:quickdesk_android/l10n/app_strings.dart';
@@ -35,6 +38,15 @@ class _Account extends AccountService {
   }
 }
 
+class _NoTokens implements AccountTokenStore {
+  @override
+  Future<String?> read(String key) async => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<void> delete(String key) async {}
+}
+
 void main() {
   setUp(() {
     L10n.locale = AppLocale.en;
@@ -57,6 +69,43 @@ void main() {
         ),
       ),
     );
+  }
+
+  for (final (status, body, message) in [
+    (403, '{"code":"FORBIDDEN"}', 'The API key is missing or wrong.'),
+    (500, '{"code":"INTERNAL"}', 'Unable to load account data.'),
+  ]) {
+    testWidgets('server answer $status at start: "$message"', (tester) async {
+      final account = AccountService(
+        signalingUrl: 'https://example.test',
+        client: MockClient((_) async => http.Response(body, status)),
+        tokenStore: _NoTokens(),
+      );
+      final hub = AccountHub(account: account);
+      addTearDown(account.dispose);
+      addTearDown(hub.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: AccountPage(hub: hub))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+      // The same answer to a sign-in attempt.
+      await tester.enterText(find.byKey(const Key('account-username')), 'alice');
+      await tester.enterText(
+        find.byKey(const Key('account-password')),
+        'password1',
+      );
+      await tester.ensureVisible(find.byKey(const Key('account-submit')));
+      await tester.tap(find.byKey(const Key('account-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AccountLoginForm),
+          matching: find.textContaining('The API key is missing or wrong.'),
+        ),
+        status == 403 ? findsOneWidget : findsNothing,
+      );
+    });
   }
 
   testWidgets('validation, repeated submit, failed login and retry', (

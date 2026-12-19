@@ -191,12 +191,18 @@ class _AccountPageState extends State<AccountPage> {
     final settings = _hub.settings;
     final busy = _busy || _hub.busy;
     final signedIn = _hub.isLoggedIn && devices != null;
+    // Once signed in, the device list says for itself whether it loaded.
+    final loadError = (signedIn ? null : _hub.error) ?? devices?.error;
     final error =
         _error ??
-        // Once signed in, the device list says for itself whether it loaded.
-        ((_hub.failed && !signedIn) || devices?.error != null
-            ? L10n.t('account.loadFailed')
-            : null);
+        (loadError == null
+            ? null
+            : L10n.t(
+                // The server refuses every request without its API key.
+                loadError is AccountException && loadError.code == 'FORBIDDEN'
+                    ? 'account.error.FORBIDDEN'
+                    : 'account.loadFailed',
+              ));
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),

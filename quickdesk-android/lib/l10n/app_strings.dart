@@ -150,6 +150,7 @@ class L10n {
     "account.passwordLogin": "密码登录",
     "account.smsLogin": "短信登录",
     "account.error.INVALID_CREDENTIALS": "用户名或密码错误",
+    "account.error.FORBIDDEN": "API Key 缺失或错误，请在下方的服务器设置中填写服务器的 API Key。",
     "account.error.USERNAME_EXISTS": "用户名已被使用",
     "account.error.PHONE_EXISTS": "手机号已注册",
     "account.error.PHONE_NOT_FOUND": "手机号未注册",
@@ -441,6 +442,8 @@ class L10n {
     "account.passwordLogin": "Password sign-in",
     "account.smsLogin": "SMS sign-in",
     "account.error.INVALID_CREDENTIALS": "Invalid username or password",
+    "account.error.FORBIDDEN":
+        "The API key is missing or wrong. Enter your server's API key in Server settings below.",
     "account.error.USERNAME_EXISTS": "Username already exists",
     "account.error.PHONE_EXISTS": "Phone number already registered",
     "account.error.PHONE_NOT_FOUND": "Phone number is not registered",

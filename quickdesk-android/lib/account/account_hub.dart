@@ -27,8 +27,9 @@ class AccountHub extends ChangeNotifier with WidgetsBindingObserver {
   /// The saved session is being restored.
   bool busy = true;
 
-  /// The saved session could not be restored or the server could not be reached.
-  bool failed = false;
+  /// Why the saved session could not be restored or the server not be reached.
+  Object? error;
+  bool get failed => error != null;
 
   /// Changes with every server change; see [isCurrent].
   int generation = 0;
@@ -68,9 +69,9 @@ class AccountHub extends ChangeNotifier with WidgetsBindingObserver {
             signalingUrl: next.signalingUrl,
             apiKey: next.apiKeyOrNull,
           );
-    } catch (_) {
+    } catch (e) {
       busy = false;
-      failed = true;
+      error = e;
       notifyListeners();
       return;
     }
@@ -85,12 +86,12 @@ class AccountHub extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> restore() async {
     final current = generation;
     busy = true;
-    failed = false;
+    error = null;
     notifyListeners();
     try {
       await account!.initialize();
-    } catch (_) {
-      if (!_disposed && current == generation) failed = true;
+    } catch (e) {
+      if (!_disposed && current == generation) error = e;
     } finally {
       if (!_disposed && current == generation) {
         devices!.start();
