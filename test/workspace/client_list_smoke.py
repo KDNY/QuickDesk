@@ -125,7 +125,7 @@ cloud, account, host, client, history = Cloud(), Account(), Host(), Client(), Hi
 
 class Controller(QObject):
     changed = Signal()
-    deviceId = Property(str, lambda s: "546285335", notify=changed)
+    deviceId = Property(str, lambda s: "100000099", notify=changed)
     accessCode = Property(str, lambda s: "000000", notify=changed)
     nextAccessCodeRefreshTime = Property(str, lambda s: "", notify=changed)
     signalingState = Property(str, lambda s: "connected", notify=changed)
@@ -144,7 +144,7 @@ RESTAURANTS = [
     device("100000004", "PURE Thai Cookhouse", "Station 10", False),
     device("100000006", "PURE Thai Cookhouse", "Station 2", False),
     device("100000007", "", "", False, device_name="Old tablet"),
-    device("546285335", "Support desk", "This PC", True),
+    device("100000099", "Support desk", "This PC", True),
 ]
 
 
