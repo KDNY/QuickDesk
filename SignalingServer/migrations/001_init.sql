@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS users (
     password      VARCHAR(128) NOT NULL,           -- bcrypt hash
     level         VARCHAR(10)  NOT NULL DEFAULT 'V1',     -- V1..V5
     device_count  INTEGER      NOT NULL DEFAULT 0,        -- device quota
-    channel_type  VARCHAR(20)  NOT NULL DEFAULT '全球',   -- 全球 / 中国大陆
+    channel_type  VARCHAR(20)  NOT NULL DEFAULT '全球',   -- 全球 (Global) / North America
     status        BOOLEAN      NOT NULL DEFAULT TRUE,     -- enabled
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -74,6 +74,9 @@ CREATE TABLE IF NOT EXISTS users (
 -- know about businesses working.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
 CREATE INDEX IF NOT EXISTS idx_users_business_id ON users(business_id);
+
+-- Sign-up used to store a garbled "全球", and 中国大陆 is no longer a choice.
+UPDATE users SET channel_type = '全球' WHERE channel_type NOT IN ('全球', 'North America');
 
 -- ---------------------------------------------------------------
 -- Devices

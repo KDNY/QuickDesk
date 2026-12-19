@@ -135,7 +135,7 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*models.U
 		Email:       in.Email,
 		Password:    string(hash),
 		Level:       "V1",
-		ChannelType: "鍏ㄧ悆",
+		ChannelType: "全球",
 		Status:      true,
 	}
 	if err := s.db.WithContext(ctx).Create(u).Error; err != nil {

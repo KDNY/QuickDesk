@@ -18,7 +18,7 @@ type User struct {
 	Password    string    `gorm:"size:128" json:"-"` // bcrypt hash, never exposed in JSON
 	Level       string    `gorm:"size:10;default:'V1'" json:"level"` // V1/V2/V3/V4/V5
 	DeviceCount int       `gorm:"default:0" json:"device_count"`
-	ChannelType string    `gorm:"size:20;default:'全球'" json:"channel_type"` // 全球/中国大陆
+	ChannelType string    `gorm:"size:20;default:'全球'" json:"channel_type"` // 全球 (Global) / North America
 	Status      bool      `gorm:"default:true" json:"status"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`

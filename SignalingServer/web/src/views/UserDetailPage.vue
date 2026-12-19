@@ -30,12 +30,9 @@
         <el-descriptions-item :label="t('businesses.belongsTo')">{{ businessName(user.business_id) }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.phone')">{{ user.phone || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.email')">{{ user.email || '-' }}</el-descriptions-item>
-        <el-descriptions-item :label="t('userMgmt.level')">
-          <el-tag size="small">{{ user.level }}</el-tag>
-        </el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.channelType')">
-          <el-tag :type="user.channel_type === '全球' ? 'success' : 'warning'" size="small">
-            {{ user.channel_type === '全球' ? t('userMgmt.channelGlobal') : t('userMgmt.channelChina') }}
+          <el-tag :type="user.channel_type === 'North America' ? 'primary' : 'success'" size="small">
+            {{ user.channel_type === 'North America' ? t('userMgmt.channelNorthAmerica') : t('userMgmt.channelGlobal') }}
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.deviceCount')">{{ user.device_count }}</el-descriptions-item>

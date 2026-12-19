@@ -71,9 +71,6 @@
         <el-descriptions-item :label="t('userMgmt.username')">{{ boundUser.username }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.phone')">{{ boundUser.phone || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.email')">{{ boundUser.email || '-' }}</el-descriptions-item>
-        <el-descriptions-item :label="t('userMgmt.level')">
-          <el-tag size="small">{{ boundUser.level }}</el-tag>
-        </el-descriptions-item>
       </el-descriptions>
     </el-card>
 
