@@ -126,8 +126,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="120"/>
-        <source>Search restaurant, station or device ID</source>
-        <translation>Search restaurant, station or device ID</translation>
+        <source>Search business, station or device ID</source>
+        <translation>Search business, station or device ID</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="124"/>
@@ -202,8 +202,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
-        <source>Restaurant Name</source>
-        <translation>Restaurant Name</translation>
+        <source>Business Name</source>
+        <translation>Business Name</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
@@ -280,8 +280,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="69"/>
-        <source>Restaurant Name</source>
-        <translation>Restaurant Name</translation>
+        <source>Business Name</source>
+        <translation>Business Name</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="70"/>
@@ -328,8 +328,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="87"/>
-        <source>Restaurant Name</source>
-        <translation>Restaurant Name</translation>
+        <source>Business Name</source>
+        <translation>Business Name</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="100"/>
@@ -361,8 +361,8 @@
     <name>DeviceListPage</name>
     <message>
         <location filename="../../qml/pages/DeviceListPage.qml" line="34"/>
-        <source>Screen Wall</source>
-        <translation>Screen Wall</translation>
+        <source>Devices</source>
+        <translation>Devices</translation>
     </message>
     <message>
         <location filename="../../qml/pages/DeviceListPage.qml" line="60"/>
@@ -1222,8 +1222,8 @@
         <translation>Reconnecting</translation>
     </message>
     <message>
-        <source>Could Not Open Screen Wall</source>
-        <translation>Could Not Open Screen Wall</translation>
+        <source>Could Not Open Devices</source>
+        <translation>Could Not Open Devices</translation>
     </message>
     <message>
         <source>This session belongs to a different workspace.</source>
@@ -1660,8 +1660,8 @@ Frame rate: %3 fps</translation>
         <translation>Keep tab bar visible</translation>
     </message>
     <message>
-        <source>Add to Screen Wall</source>
-        <translation>Add to Screen Wall</translation>
+        <source>Add to Devices</source>
+        <translation>Add to Devices</translation>
     </message>
     <message>
         <source>Move to Separate Window</source>
@@ -2670,8 +2670,8 @@ Access Code: %2</translation>
         <translation>Add Device</translation>
     </message>
     <message>
-        <source>Add Device to Screen Wall</source>
-        <translation>Add Device to Screen Wall</translation>
+        <source>Add to Devices</source>
+        <translation>Add to Devices</translation>
     </message>
     <message>
         <source>Add Selected (%1)</source>
@@ -2714,16 +2714,16 @@ Access Code: %2</translation>
         <translation>Connecting: %1</translation>
     </message>
     <message>
-        <source>Default Wall</source>
-        <translation>Default Wall</translation>
+        <source>Default Group</source>
+        <translation>Default Group</translation>
     </message>
     <message>
         <source>Delete Group</source>
         <translation>Delete Group</translation>
     </message>
     <message>
-        <source>Delete this wall layout? Your devices will not be removed.</source>
-        <translation>Delete this wall layout? Your devices will not be removed.</translation>
+        <source>Delete this device group? Your devices will not be removed.</source>
+        <translation>Delete this device group? Your devices will not be removed.</translation>
     </message>
     <message>
         <source>Enter Access Code</source>
@@ -2742,8 +2742,8 @@ Access Code: %2</translation>
         <translation>Manage Groups</translation>
     </message>
     <message>
-        <source>Move on Screen Wall</source>
-        <translation>Move on Screen Wall</translation>
+        <source>Move in Grid</source>
+        <translation>Move in Grid</translation>
     </message>
     <message>
         <source>Move to slot %1</source>
@@ -2782,8 +2782,8 @@ Access Code: %2</translation>
         <translation>Remove</translation>
     </message>
     <message>
-        <source>Remove from Screen Wall</source>
-        <translation>Remove from Screen Wall</translation>
+        <source>Remove from Grid</source>
+        <translation>Remove from Grid</translation>
     </message>
     <message>
         <source>Rename Group</source>
@@ -2806,12 +2806,12 @@ Access Code: %2</translation>
         <translation>Save Group</translation>
     </message>
     <message>
-        <source>Screen Wall</source>
-        <translation>Screen Wall</translation>
+        <source>Devices</source>
+        <translation>Devices</translation>
     </message>
     <message>
-        <source>Screen Wall · DialPOS Support</source>
-        <translation>Screen Wall · DialPOS Support</translation>
+        <source>Devices · DialPOS Support</source>
+        <translation>Devices · DialPOS Support</translation>
     </message>
     <message>
         <source>Search by name or device ID</source>
@@ -2830,8 +2830,8 @@ Access Code: %2</translation>
         <translation>View only</translation>
     </message>
     <message>
-        <source>Wall Group</source>
-        <translation>Wall Group</translation>
+        <source>Device Group</source>
+        <translation>Device Group</translation>
     </message>
 </context>
 <context>
@@ -2845,8 +2845,8 @@ Access Code: %2</translation>
         <translation>Send Files to Selected Devices</translation>
     </message>
     <message>
-        <source>Wall File Transfers</source>
-        <translation>Wall File Transfers</translation>
+        <source>Device File Transfers</source>
+        <translation>Device File Transfers</translation>
     </message>
     <message>
         <source>Connection changed</source>
@@ -3109,8 +3109,8 @@ Access Code: %2</translation>
     <message>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
-        <source>Restaurant Name</source>
-        <translation>Restaurant Name</translation>
+        <source>Business Name</source>
+        <translation>Business Name</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>

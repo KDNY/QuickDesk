@@ -100,7 +100,7 @@ Item {
 
         HeaderText {
             width: root.restaurantWidth
-            text: root.stacked ? qsTr("Restaurant Name") + " / " + qsTr("Station Name") : qsTr("Restaurant Name")
+            text: root.stacked ? qsTr("Business Name") + " / " + qsTr("Station Name") : qsTr("Business Name")
         }
         HeaderText {
             width: root.stationWidth

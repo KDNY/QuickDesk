@@ -298,6 +298,8 @@ void main() {
   ) async {
     await show(tester, clients());
     await menu(tester, '100000002', 'Edit');
+    expect(find.text('Business Name'), findsOneWidget);
+    expect(find.text('Station Name'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('client-station')), 'Wok');
     await tester.tap(find.byKey(const Key('client-dialog-submit')));
     await tester.pumpAndSettle();

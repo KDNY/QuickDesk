@@ -37,7 +37,7 @@ Rectangle {
             onTriggered: control.detachRequested(tabMenu.targetDeviceId)
         }
         QDMenuItem {
-            text: qsTr("Add to Screen Wall")
+            text: qsTr("Add to Devices")
             visible: control.wallAvailable
             onTriggered: control.addToWallRequested(tabMenu.targetDeviceId)
         }

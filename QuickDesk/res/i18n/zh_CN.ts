@@ -126,8 +126,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="120"/>
-        <source>Search restaurant, station or device ID</source>
-        <translation>搜索餐厅、站点或设备 ID</translation>
+        <source>Search business, station or device ID</source>
+        <translation>搜索商家、站点或设备 ID</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientListPanel.qml" line="124"/>
@@ -202,8 +202,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
-        <source>Restaurant Name</source>
-        <translation>餐厅名称</translation>
+        <source>Business Name</source>
+        <translation>商家名称</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/ClientTable.qml" line="103"/>
@@ -280,8 +280,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="69"/>
-        <source>Restaurant Name</source>
-        <translation>餐厅名称</translation>
+        <source>Business Name</source>
+        <translation>商家名称</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/DeleteClientDialog.qml" line="70"/>
@@ -328,8 +328,8 @@
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="87"/>
-        <source>Restaurant Name</source>
-        <translation>餐厅名称</translation>
+        <source>Business Name</source>
+        <translation>商家名称</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/EditClientDialog.qml" line="100"/>
@@ -361,8 +361,8 @@
     <name>DeviceListPage</name>
     <message>
         <location filename="../../qml/pages/DeviceListPage.qml" line="34"/>
-        <source>Screen Wall</source>
-        <translation>屏幕墙</translation>
+        <source>Devices</source>
+        <translation>设备</translation>
     </message>
     <message>
         <location filename="../../qml/pages/DeviceListPage.qml" line="60"/>
@@ -1222,8 +1222,8 @@
         <translation>重连中</translation>
     </message>
     <message>
-        <source>Could Not Open Screen Wall</source>
-        <translation>无法打开屏幕墙</translation>
+        <source>Could Not Open Devices</source>
+        <translation>无法打开设备窗口</translation>
     </message>
     <message>
         <source>This session belongs to a different workspace.</source>
@@ -1664,8 +1664,8 @@ Frame rate: %3 fps</source>
         <translation>移到独立窗口</translation>
     </message>
     <message>
-        <source>Add to Screen Wall</source>
-        <translation>加入屏幕墙</translation>
+        <source>Add to Devices</source>
+        <translation>添加到设备窗口</translation>
     </message>
 </context>
 <context>
@@ -2662,12 +2662,12 @@ Access Code: %2</source>
         <translation>停止本组预览</translation>
     </message>
     <message>
-        <source>Screen Wall · DialPOS Support</source>
-        <translation>屏幕墙 · DialPOS Support</translation>
+        <source>Devices · DialPOS Support</source>
+        <translation>设备 · DialPOS Support</translation>
     </message>
     <message>
-        <source>Screen Wall</source>
-        <translation>屏幕墙</translation>
+        <source>Devices</source>
+        <translation>设备</translation>
     </message>
     <message>
         <source>View only</source>
@@ -2686,12 +2686,12 @@ Access Code: %2</source>
         <translation>移除</translation>
     </message>
     <message>
-        <source>Remove from Screen Wall</source>
-        <translation>从屏幕墙移除</translation>
+        <source>Remove from Grid</source>
+        <translation>从网格移除</translation>
     </message>
     <message>
-        <source>Add Device to Screen Wall</source>
-        <translation>添加设备到屏幕墙</translation>
+        <source>Add to Devices</source>
+        <translation>添加到设备窗口</translation>
     </message>
     <message>
         <source>Back to Grid</source>
@@ -2714,8 +2714,8 @@ Access Code: %2</source>
         <translation>连接</translation>
     </message>
     <message>
-        <source>Move on Screen Wall</source>
-        <translation>移动墙内位置</translation>
+        <source>Move in Grid</source>
+        <translation>在网格中移动</translation>
     </message>
     <message>
         <source>Move to slot %1</source>
@@ -2750,12 +2750,12 @@ Access Code: %2</source>
         <translation>输入访问码</translation>
     </message>
     <message>
-        <source>Default Wall</source>
-        <translation>默认屏幕墙</translation>
+        <source>Default Group</source>
+        <translation>默认分组</translation>
     </message>
     <message>
-        <source>Wall Group</source>
-        <translation>屏幕墙分组</translation>
+        <source>Device Group</source>
+        <translation>设备分组</translation>
     </message>
     <message>
         <source>Manage Groups</source>
@@ -2794,8 +2794,8 @@ Access Code: %2</source>
         <translation>保存分组</translation>
     </message>
     <message>
-        <source>Delete this wall layout? Your devices will not be removed.</source>
-        <translation>删除这组屏幕墙布局？设备不会被删除。</translation>
+        <source>Delete this device group? Your devices will not be removed.</source>
+        <translation>删除此设备分组？设备不会被删除。</translation>
     </message>
     <message>
         <source>Group Control</source>
@@ -2888,8 +2888,8 @@ Access Code: %2</source>
         <translation>向所选设备发送文件</translation>
     </message>
     <message>
-        <source>Wall File Transfers</source>
-        <translation>屏幕墙文件传输</translation>
+        <source>Device File Transfers</source>
+        <translation>设备文件传输</translation>
     </message>
     <message>
         <source>Connection changed</source>
@@ -3108,8 +3108,8 @@ Access Code: %2</source>
     <message>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
-        <source>Restaurant Name</source>
-        <translation>餐厅名称</translation>
+        <source>Business Name</source>
+        <translation>商家名称</translation>
     </message>
     <message>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>

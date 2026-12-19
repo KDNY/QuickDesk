@@ -66,7 +66,7 @@ Popup {
 
             Repeater {
                 model: [
-                    qsTr("Restaurant Name"), root.row.restaurant || "\u2014",
+                    qsTr("Business Name"), root.row.restaurant || "\u2014",
                     qsTr("Station Name"), root.row.station || "\u2014",
                     qsTr("Device ID"), root.row.deviceId
                 ]

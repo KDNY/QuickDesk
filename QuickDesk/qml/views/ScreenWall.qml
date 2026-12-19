@@ -15,7 +15,7 @@ Window {
     height: 660
     minimumWidth: 650
     minimumHeight: 450
-    title: qsTr("Screen Wall · DialPOS Support")
+    title: qsTr("Devices · DialPOS Support")
     color: Theme.background
 
     required property var clientManager
@@ -135,7 +135,7 @@ Window {
     property var slots: ["", "", "", ""]
     property var wallGroups: [{name: "", slots: ["", "", "", ""]}]
     property int activeGroup: 0
-    readonly property string defaultGroupName: qsTr("Default Wall")
+    readonly property string defaultGroupName: qsTr("Default Group")
     property int selectedSlot: -1
     property int gridSize: 4
     property int pageIndex: 0
@@ -389,7 +389,7 @@ Window {
         RowLayout {
             Layout.fillWidth: true
             QDText {
-                text: qsTr("Screen Wall")
+                text: qsTr("Devices")
                 color: Theme.text
                 font.bold: true
                 font.pixelSize: Theme.fontSizeLarge
@@ -425,14 +425,14 @@ Window {
             visible: wall.enlargedSlot < 0
 
             QDText {
-                text: qsTr("Wall Group")
+                text: qsTr("Device Group")
                 color: Theme.textSecondary
             }
             QDComboBox {
                 id: groupSelector
                 objectName: "quickdeskWallGroupSelector"
                 Layout.preferredWidth: 190
-                Accessible.name: qsTr("Wall Group")
+                Accessible.name: qsTr("Device Group")
                 model: wall.wallGroups.map(function(group) { return group.name || wall.defaultGroupName })
                 currentIndex: wall.activeGroup
                 onActivated: function(index) {
@@ -742,7 +742,7 @@ Window {
                                         onTriggered: tile.requestConnection()
                                     }
                                     QDMenuItem {
-                                        text: qsTr("Move on Screen Wall")
+                                        text: qsTr("Move in Grid")
                                         onTriggered: Qt.callLater(function() { moveMenu.open() })
                                     }
                                     QDMenuItem {
@@ -787,7 +787,7 @@ Window {
                                 text: qsTr("Remove")
                                 buttonType: QDButton.Type.Ghost
                                 implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
-                                Accessible.name: qsTr("Remove from Screen Wall")
+                                Accessible.name: qsTr("Remove from Grid")
                                 visible: !tile.compact
                                 onClicked: wall.replaceSlot(tile.slotIndex, "")
                             }
@@ -970,7 +970,7 @@ Window {
         body: [QDText {
             anchors.fill: parent
             color: Theme.text
-            text: qsTr("Delete this wall layout? Your devices will not be removed.")
+            text: qsTr("Delete this device group? Your devices will not be removed.")
             wrapMode: Text.WordWrap
         }]
         footer: [
@@ -1039,7 +1039,7 @@ Window {
 
     WorkspaceDialog {
         id: picker
-        title: qsTr("Add Device to Screen Wall")
+        title: qsTr("Add to Devices")
         dialogWidth: Math.min(wall.width - 48, 480)
         dialogHeight: Math.min(wall.height - 24, 480)
         property int targetSlot: -1

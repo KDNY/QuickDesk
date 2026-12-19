@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quickdesk_android/l10n/app_strings.dart';
 import 'package:quickdesk_android/controller/host_page.dart';
 import 'package:quickdesk_android/host/station_info.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,6 +77,7 @@ void main() {
 
   testWidgets('the card shows DialPOS names as hints and saves typed ones',
       (tester) async {
+    L10n.locale = AppLocale.en;
     final store = _FakeStore();
     var sent = 0;
     await tester.pumpWidget(
@@ -87,6 +89,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('PURE Thai Cookhouse'), findsOneWidget);
+    expect(find.text('Business Name'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'Bar POS');
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();

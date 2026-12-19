@@ -31,7 +31,7 @@ Item {
         anchors.margins: Theme.spacingLarge
         Item { Layout.fillWidth: true }
         QDButton {
-            text: qsTr("Screen Wall")
+            text: qsTr("Devices")
             onClicked: root.openScreenWall()
         }
     }
