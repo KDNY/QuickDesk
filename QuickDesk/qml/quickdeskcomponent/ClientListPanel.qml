@@ -117,7 +117,7 @@ ColumnLayout {
                     objectName: "clientSearch"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 120
-                    placeholderText: qsTr("Search restaurant, station or device ID")
+                    placeholderText: qsTr("Search business, station or device ID")
                 }
                 QDButton {
                     objectName: "clientAdd"

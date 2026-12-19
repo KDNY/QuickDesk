@@ -175,7 +175,7 @@ if __name__ == "__main__":
     check(all(sum(r[2] in t for t in texts(row(MINE, r[2]))) == 1 for r in shown(MINE)), "the ID is not repeated")
     page_text = texts(find("listPage"))
     check("My Devices (6)" in page_text and "My Favorites (3)" in page_text and "Connection Logs (1)" in page_text
-          and "Screen Wall" in page_text, "sections, Connection Logs and Screen Wall are still there")
+          and "Devices" in page_text, "sections, Connection Logs and the Devices button are still there")
     shoot("devices")
 
     # --- buttons fit at every size

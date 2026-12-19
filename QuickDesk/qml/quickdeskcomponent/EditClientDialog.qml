@@ -84,13 +84,13 @@ Popup {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
-            Label { text: qsTr("Restaurant Name") }
+            Label { text: qsTr("Business Name") }
             QDTextField {
                 id: restaurantField
                 objectName: "editClientRestaurant"
                 Layout.fillWidth: true
                 maximumLength: 128
-                Accessible.name: qsTr("Restaurant Name")
+                Accessible.name: qsTr("Business Name")
                 Keys.onReturnPressed: root.save()
             }
         }

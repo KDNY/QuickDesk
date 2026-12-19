@@ -472,7 +472,7 @@ ApplicationWindow {
                 stopGroup: root.stopWallGroup
             })
             if (!window) {
-                toast.show(qsTr("Could Not Open Screen Wall"), QDToast.Type.Error)
+                toast.show(qsTr("Could Not Open Devices"), QDToast.Type.Error)
                 return null
             }
             screenWall = window

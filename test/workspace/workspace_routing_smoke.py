@@ -202,7 +202,7 @@ if __name__ == "__main__":
     QTest.mouseClick(control, Qt.RightButton, Qt.NoModifier, pos)
     QTest.qWait(220)
     check(visible_text_item(control, "Move to Separate Window") is not None
-          and visible_text_item(control, "Add to Screen Wall") is not None,
+          and visible_text_item(control, "Add to Devices") is not None,
           "right-click uses the themed tab menu")
     QTest.keyClick(control, Qt.Key_Escape)
     QTest.qWait(200)

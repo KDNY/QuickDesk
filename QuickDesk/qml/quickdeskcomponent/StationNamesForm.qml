@@ -58,12 +58,12 @@ ColumnLayout {
         columnSpacing: Theme.spacingSmall
         rowSpacing: 4
 
-        Label { Layout.preferredWidth: 1; text: qsTr("Restaurant Name") }
+        Label { Layout.preferredWidth: 1; text: qsTr("Business Name") }
         Label { Layout.preferredWidth: 1; text: qsTr("Station Name") }
         NameField {
             id: restaurantField
             objectName: "restaurantName"
-            Accessible.name: qsTr("Restaurant Name")
+            Accessible.name: qsTr("Business Name")
         }
         NameField {
             id: stationField

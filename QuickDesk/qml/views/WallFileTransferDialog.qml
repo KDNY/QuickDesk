@@ -11,7 +11,7 @@ WorkspaceDialog {
     objectName: "quickdeskWallFileTransfer"
     dialogWidth: Math.min(width - 32, 570)
     dialogHeight: Math.min(height - 24, 500)
-    title: reviewing ? qsTr("Send Files to Selected Devices") : qsTr("Wall File Transfers")
+    title: reviewing ? qsTr("Send Files to Selected Devices") : qsTr("Device File Transfers")
     required property var batch
     required property var currentTargetFor
     required property int connectionRevision
