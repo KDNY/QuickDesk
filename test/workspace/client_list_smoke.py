@@ -33,6 +33,7 @@ class Cloud(QObject):
     addDeviceFinished = Signal(str, str)
     clientSaved = Signal(str, str)
     clientDeleted = Signal(str, str)
+    stationNamesChanged = Signal()
 
     def __init__(self):
         super().__init__()
@@ -43,6 +44,15 @@ class Cloud(QObject):
     myFavorites = Property("QVariantList", lambda s: s.favorites, notify=myFavoritesChanged)
     connectionLogs = Property("QVariantList", lambda s: s.logs, notify=connectionLogsChanged)
     synced = Property(bool, lambda s: s.is_synced, notify=syncedChanged)
+    names, saves = ("", ""), 0
+    restaurantName = Property(str, lambda s: s.names[0], notify=stationNamesChanged)
+    stationName = Property(str, lambda s: s.names[1], notify=stationNamesChanged)
+
+    @Slot(str, str)
+    def saveStationNames(self, restaurant, station):
+        self.names = (restaurant.strip(), station.strip())
+        self.saves += 1
+        self.stationNamesChanged.emit()
 
     def show(self, devices):
         self.devices = devices
@@ -349,6 +359,37 @@ if __name__ == "__main__":
     QTest.qWait(300)
     check(field("addClientCode").property("text") == "", "the code is wiped after adding")
     check("Device 100000001 added" in window.property("toasts").toVariant(), "adding is confirmed")
+
+    # --- restaurant and station of this PC
+    save = one("saveStationNames")
+    check(not save.isVisible(), "nothing to save until a name is typed")
+    click(one("restaurantName"))
+    for key in "Golden Wok ":
+        QTest.keyClick(window, key)
+    click(one("stationName"))
+    for key in "Till 1":
+        QTest.keyClick(window, key)
+    QTest.qWait(50)
+    check(save.isVisible(), "typed names can be saved")
+    shoot("names-typed", 1180, 700)
+    shoot("names-typed-minimum", 852, 560)
+    click(save)
+    check(cloud.names == ("Golden Wok", "Till 1"), f"both names are saved: {cloud.names}")
+    check(one("restaurantName").property("text") == "Golden Wok" and not save.isVisible(), "the saved names are shown")
+    check("Names saved" in window.property("toasts").toVariant(), "saving is confirmed")
+    click(one("stationName"))
+    QTest.keyClick(window, Qt.Key_Return)
+    check(cloud.saves == 1, "Enter without a change saves nothing")
+    QTest.keyClick(window, Qt.Key_End)
+    QTest.keyClick(window, "0")
+    QTest.keyClick(window, Qt.Key_Return)
+    QTest.qWait(50)
+    check(cloud.names == ("Golden Wok", "Till 10"), f"Enter saves a change: {cloud.names}")
+    cloud.saveStationNames("PURE Thai Cookhouse", "Front counter")
+    QTest.qWait(50)
+    shoot("names-saved", 1180, 700)
+    halves = one("restaurantName"), one("stationName")
+    check(abs(halves[0].width() - halves[1].width()) < 1, "both fields are equally wide")
 
     # --- someone viewing this PC can still be disconnected
     check(items(root, "viewerRow") == [], "no viewer row when nobody is connected")

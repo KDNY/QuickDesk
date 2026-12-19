@@ -1381,6 +1381,11 @@
 <context>
     <name>RemoteControlPage</name>
     <message>
+        <location filename="../../qml/pages/RemoteControlPage.qml" line="253"/>
+        <source>Names saved</source>
+        <translation>名称已保存</translation>
+    </message>
+    <message>
         <location filename="../../qml/pages/RemoteControlPage.qml" line="77"/>
         <source>Host Information</source>
         <translation>主机信息</translation>
@@ -3096,6 +3101,26 @@ Access Code: %2</source>
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>StationNamesForm</name>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="61"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="66"/>
+        <source>Restaurant Name</source>
+        <translation>餐厅名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="62"/>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="71"/>
+        <source>Station Name</source>
+        <translation>站点名称</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
+        <source>Save Names</source>
+        <translation>保存名称</translation>
     </message>
 </context>
 </TS>
