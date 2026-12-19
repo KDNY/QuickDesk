@@ -1016,6 +1016,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>no API key, see Settings</source>
+        <translation>no API key, see Settings</translation>
+    </message>
+    <message>
         <location filename="../../qml/views/MainWindow.qml" line="21"/>
         <source>DialPOS Support</source>
         <translation>DialPOS Support</translation>

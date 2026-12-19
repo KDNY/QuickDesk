@@ -24,7 +24,7 @@ export class WebSocketTransport {
      * @param {Function} options.onError     - (error)
      */
     constructor(options) {
-        this.signalingUrl = options.signalingUrl || 'wss://qdsignaling.quickcoder.cc';
+        this.signalingUrl = options.signalingUrl || 'wss://desk.dialpos.com';
         this.onMessage = options.onMessage || (() => {});
         this.onOpen    = options.onOpen    || (() => {});
         this.onAuthOk  = options.onAuthOk  || (() => {});

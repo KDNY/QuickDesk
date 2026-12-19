@@ -39,7 +39,7 @@ export const en = {
     network: 'Network Settings',
     signalingServer: 'Signaling Server',
     signalingServerDesc: 'Set the default signaling server address for WebRTC connection negotiation.',
-    signalingServerPlaceholder: 'wss://qdsignaling.quickcoder.cc',
+    signalingServerPlaceholder: 'wss://desk.dialpos.com',
     signalingServerSaved: 'Signaling server address saved',
     signalingServerMustUseWss: 'Signaling server must use wss://',
     video: 'Video Settings',

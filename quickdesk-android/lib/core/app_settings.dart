@@ -7,9 +7,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-const kDefaultSignalingUrl = 'wss://qdsignaling.quickcoder.cc';
+const kDefaultSignalingUrl = 'wss://desk.dialpos.com';
 const _kLegacyDefaultSignalingUrls = {
   'ws://qdsignaling.quickcoder.cc:8060',
+  'wss://qdsignaling.quickcoder.cc',
   'wss://qd.quickcoder.cn',
 };
 const kBuildTimeApiKey = String.fromEnvironment('QUICKDESK_API_KEY');

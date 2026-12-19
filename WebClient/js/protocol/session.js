@@ -35,7 +35,7 @@ export class Session extends EventTarget {
     constructor(options = {}) {
         super();
         
-        this.signalingUrl = options.signalingUrl || 'wss://qdsignaling.quickcoder.cc';
+        this.signalingUrl = options.signalingUrl || 'wss://desk.dialpos.com';
         this.iceServers = options.iceServers || [];
         this.preferredVideoCodec = options.preferredVideoCodec || '';
 

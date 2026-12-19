@@ -16,8 +16,11 @@ class LocaleController {
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final v = prefs.getString(_key);
-    final loc = v == 'en' ? AppLocale.en : AppLocale.zh;
+    // Until the user picks a language, follow the device.
+    final v =
+        prefs.getString(_key) ??
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    final loc = v == 'zh' ? AppLocale.zh : AppLocale.en;
     L10n.locale = loc;
     locale.value = loc;
   }

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quickdesk_android/api/host_api.dart';
+import 'package:quickdesk_android/api/signaling_http.dart';
 import 'package:quickdesk_android/host/host_controller.dart';
 import 'package:quickdesk_android/host/host_credential_store.dart';
 import 'package:quickdesk_android/host/input_injector.dart';
 import 'package:quickdesk_android/host/screen_capture.dart';
+import 'package:quickdesk_android/l10n/app_strings.dart';
 
 class LifecycleStore extends HostCredentialStore {
   LifecycleStore() : super(signalingUrl: 'https://a.example');
@@ -125,6 +127,29 @@ void main() {
     expect(input.checks, 1);
     expect(api.calls, 0);
     expect(capture.starts, 0);
+    controller.dispose();
+  });
+  test('a refused API key says so instead of showing a server code', () async {
+    final api = LifecycleApi();
+    final controller = HostController(
+      signalingUrl: 'https://a.example',
+      credentialStore: LifecycleStore(),
+      injector: LifecycleInput()..gate.complete(true),
+      capture: LifecycleCapture(),
+      api: api,
+    );
+    HostStatus? last;
+    final subscription = controller.onStatus.listen((s) => last = s);
+    final start = controller.start();
+    await api.provisionStarted.future;
+    api.provisionGate.completeError(
+      SignalingApiException(403, 'FORBIDDEN', 'Forbidden'),
+    );
+    await start;
+    await Future<void>.delayed(Duration.zero);
+    expect(last?.stage, HostStage.error);
+    expect(last?.message, L10n.t('host.msgApiKey'));
+    await subscription.cancel();
     controller.dispose();
   });
   test(
