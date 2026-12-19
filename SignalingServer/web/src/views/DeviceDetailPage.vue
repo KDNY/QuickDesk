@@ -7,7 +7,10 @@
              • forceUnbind keeps the row, clears user_id + logged_in_intent
              • rotateSecret invalidates current device_secret (host re-provisions)
              • delete removes the row entirely -->
-      <div class="header-actions">
+      <div v-if="$canEdit()" class="header-actions">
+        <el-button v-if="businesses.length > 1" size="small" @click="openMove" :disabled="!device.device_id">
+          {{ t('businesses.move') }}
+        </el-button>
         <el-button type="warning" size="small" @click="handleForceUnbind" :disabled="!device.device_id">
           {{ t('devices.forceUnbind') }}
         </el-button>
@@ -32,6 +35,7 @@
       </template>
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item :label="t('devices.deviceId')">{{ device.device_id }}</el-descriptions-item>
+        <el-descriptions-item :label="t('businesses.belongsTo')">{{ businessName(device.business_id) }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.restaurant')">{{ device.restaurant_name || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.station')">{{ device.station_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="UUID">{{ device.device_uuid }}</el-descriptions-item>
@@ -67,9 +71,6 @@
         <el-descriptions-item :label="t('userMgmt.username')">{{ boundUser.username }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.phone')">{{ boundUser.phone || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('userMgmt.email')">{{ boundUser.email || '-' }}</el-descriptions-item>
-        <el-descriptions-item :label="t('userMgmt.level')">
-          <el-tag size="small">{{ boundUser.level }}</el-tag>
-        </el-descriptions-item>
       </el-descriptions>
     </el-card>
 
@@ -94,6 +95,17 @@
       </el-table>
       <el-empty v-if="connectionHistory.length === 0" :description="t('dashboard.noActivity')" />
     </el-card>
+
+    <el-dialog v-model="moveVisible" :title="t('businesses.moveTitle')" width="460px" destroy-on-close>
+      <el-select v-model="moveTo" style="width: 100%" :placeholder="t('businesses.moveTo')">
+        <el-option v-for="b in businesses.filter((x) => x.id !== device.business_id)" :key="b.id" :label="b.name" :value="b.id" />
+      </el-select>
+      <p>{{ t('businesses.moveTip') }}</p>
+      <template #footer>
+        <el-button @click="moveVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :disabled="!moveTo" @click="handleMove">{{ t('businesses.moveButton') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -109,10 +121,13 @@ import {
   forceUnbindDevice,
   rotateDeviceSecret,
 } from '../api/admin_device.js'
+import { moveDevice } from '../api/businesses.js'
+import { useBusinesses } from '../utils/businesses.js'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
+const { businesses, businessName } = useBusinesses()
 const loading = ref(false)
 
 const device = ref({})
@@ -145,6 +160,25 @@ async function loadDetail() {
     ElMessage.error(t('devices.loadFailed') + ': ' + e.message)
   } finally {
     loading.value = false
+  }
+}
+
+const moveVisible = ref(false)
+const moveTo = ref('')
+
+function openMove() {
+  moveTo.value = ''
+  moveVisible.value = true
+}
+
+async function handleMove() {
+  try {
+    await moveDevice(device.value.device_id, moveTo.value)
+    ElMessage.success(t('businesses.moved', { name: businessName(moveTo.value) }))
+    moveVisible.value = false
+    loadDetail()
+  } catch (e) {
+    ElMessage.error(e.message)
   }
 }
 

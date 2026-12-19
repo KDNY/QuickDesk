@@ -25,7 +25,9 @@ type Settings struct {
 	TurnConfigVersion int64 `gorm:"not null;default:1" json:"turn_config_version"`
 
 	// Security
-	APIKey           string `gorm:"size:500" json:"api_key"`
+	// The single key from before businesses existed. Only used to make the home
+	// business's first key; app keys now live in business_keys.
+	APIKey           string `gorm:"size:500" json:"-"`
 	AllowedOrigins   string `gorm:"type:text" json:"allowed_origins"`
 	AdminIPWhitelist string `gorm:"type:text" json:"admin_ip_whitelist"`
 

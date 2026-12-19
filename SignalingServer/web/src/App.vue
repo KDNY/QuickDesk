@@ -22,6 +22,10 @@
           <el-icon><House /></el-icon>
           <span v-if="!isMobile">{{ t('nav.dashboard') }}</span>
         </el-menu-item>
+        <el-menu-item index="/businesses" :route="{ path: '/businesses' }">
+          <el-icon><OfficeBuilding /></el-icon>
+          <span v-if="!isMobile">{{ t('nav.businesses') }}</span>
+        </el-menu-item>
         <el-menu-item index="/devices" :route="{ path: '/devices' }">
           <el-icon><Monitor /></el-icon>
           <span v-if="!isMobile">{{ t('nav.devices') }}</span>
@@ -46,15 +50,15 @@
           <el-icon><Document /></el-icon>
           <span v-if="!isMobile">{{ t('nav.auditLogs') }}</span>
         </el-menu-item>
-        <el-menu-item index="/system-logs" :route="{ path: '/system-logs' }">
+        <el-menu-item v-if="$canEdit()" index="/system-logs" :route="{ path: '/system-logs' }">
           <el-icon><Files /></el-icon>
           <span v-if="!isMobile">{{ t('nav.systemLogs') }}</span>
         </el-menu-item>
-        <el-menu-item index="/webhooks" :route="{ path: '/webhooks' }">
+        <el-menu-item v-if="$canEdit()" index="/webhooks" :route="{ path: '/webhooks' }">
           <el-icon><LinkIcon /></el-icon>
           <span v-if="!isMobile">{{ t('nav.webhooks') }}</span>
         </el-menu-item>
-        <el-menu-item index="/settings" :route="{ path: '/settings' }">
+        <el-menu-item v-if="$canEdit()" index="/settings" :route="{ path: '/settings' }">
           <el-icon><Tools /></el-icon>
           <span v-if="!isMobile">{{ t('nav.settings') }}</span>
         </el-menu-item>
@@ -109,7 +113,7 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings.js'
 import { logout, onSessionEnded } from './api/auth.js'
 import { setLocale, getLocale } from './i18n'
-import { House, Monitor, Setting, User, UserFilled, SwitchButton, Tools, Connection, Folder, Document, Files, Link as LinkIcon } from '@element-plus/icons-vue'
+import { House, Monitor, Setting, User, UserFilled, SwitchButton, Tools, Connection, Folder, Document, Files, Link as LinkIcon, OfficeBuilding } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
 const route = useRoute()

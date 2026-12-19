@@ -74,15 +74,22 @@ Three orthogonal layers:
 
 | Layer | Credential | Where it goes | Lifetime |
 |---|---|---|---|
-| **Server admission** | `X-API-Key` (compile-injected on official binaries; runtime overridable) | All `/v1/*` HTTP requests | Compile-time fixed (or admin override) |
+| **Business** | `X-API-Key` (entered in the app's server settings) | All `/v1/*` HTTP requests | Until the key or its business is turned off |
 | **Device identity** | `device_secret` (per-device, server-issued at provision time) | `Authorization: Bearer <device_secret>` (host-side device APIs only) | Permanent until rotation |
 | **User identity** | `access_token` (short) + `refresh_token` (long) | `Authorization: Bearer <access_token>` (user APIs); refresh only at `POST /v1/auth/tokens:refresh` | access 2 h, refresh 30 d |
 
 Notes:
 
-- `X-API-Key` is the global "official binary admits to official server" gate.
-  When the server has no API key configured, the middleware short-circuits to
-  pass-through — self-hosted deployments work without any client config.
+- `X-API-Key` says which **business** a request belongs to (§8.6). Every account
+  and device belongs to exactly one business. There is no way to run without a
+  key: on first start the server gives the home business (id 1) the key from
+  `API_KEY` or the old settings field, or no key at all if neither is set.
+- A refused key is `403 FORBIDDEN` with an extra `reason`: `KEY_INVALID`,
+  `KEY_OFF` or `BUSINESS_OFF`.
+- A user `access_token` or `refresh_token` only works with a key of the
+  account's own business (otherwise `401`). A `device_secret` with another
+  business's key is `403 DEVICE_OTHER_BUSINESS`.
+- A device of another business is answered like one that doesn't exist.
 - WebSocket upgrades (`/v1/realtime/*`) are **not** subject to `X-API-Key`,
   because browsers can't attach custom headers to a WS handshake. They
   authenticate via first-frame auth (§7).
@@ -91,7 +98,8 @@ Notes:
   can read their devices without any device's secret.
 - The "client" role of access-code verify accepts **either** `X-API-Key`
   **or** an `Origin` in the admin-configured `allowed_origins` whitelist —
-  this is what lets a browser-only WebClient call the verify endpoint.
+  this is what lets a browser-only WebClient call the verify endpoint. Such a
+  request counts as the home business.
 
 ---
 
@@ -141,14 +149,26 @@ brand, login logo URL, registration enabled flag, etc.). Needs no API key.
 
 ### 3.4 `GET /v1/features`
 
-Feature flag map.
+Feature flag map. The nested `features` are the switches of the key's business,
+for its own devices. When connecting to a device, use the `features` returned
+by the verify call (§6.5) instead.
 
 ```json
 {
   "sms_enabled":      true,
-  "register_enabled": true
+  "register_enabled": true,
+  "features": {
+    "remote_control":    true,   // false: view only
+    "file_transfer":     true,
+    "clipboard":         true,
+    "ai_tools":          true,
+    "session_recording": true,   // also enforced here: POST /v1/me/recordings → 403 FEATURE_OFF
+    "devices_view":      true
+  }
 }
 ```
+
+A switch only takes a feature away. It never turns on what is off on the device.
 
 ### 3.5 `POST /v1/verification-codes`
 
@@ -180,7 +200,10 @@ Rate limits per phone (Redis `qd:sms:rate:{phone}`):
 ## 4. Auth
 
 All endpoints under `/v1/auth/*` are public (no user token required) but still
-sit behind `X-API-Key` when the server has one configured.
+sit behind `X-API-Key`. A new account joins the key's business, and signing in
+needs a key of the account's own business: with another one the answer is the
+same as for a wrong password. Usernames, phones and emails are unique across all
+businesses.
 
 ### 4.1 `POST /v1/auth/register`
 
@@ -263,7 +286,11 @@ Response:
 **Rotation semantics**: the server invalidates the old refresh token
 (Redis `GETDEL`) and issues a new one in the same family. Reusing a
 previously rotated refresh token causes the entire family to be revoked and
-returns `401 REFRESH_INVALID` — the leaked client must re-login.
+returns `401 REFRESH_INVALID` — the leaked client must re-login. A key of
+another business also gets `REFRESH_INVALID`, but does not use the token up.
+
+Signing out, a password change or an admin "revoke sessions" also stops the
+access tokens already handed out, not just the refresh tokens.
 
 ### 4.5 `POST /v1/auth/password-resets`
 
@@ -473,6 +500,11 @@ Re-provisioning the same `device_uuid` is allowed and rotates the secret
 (old secret becomes invalid). Owner / access-code / `logged_in_intent` are
 preserved.
 
+A new device joins the key's business. Refusals (both 403):
+`DEVICE_LIMIT_REACHED`, and `DEVICE_OTHER_BUSINESS` when this `device_uuid`
+belongs to another business; its secret then stays valid until a super admin
+moves the device (§8.6).
+
 ### 6.2 `POST /v1/devices/:device_id/heartbeat`
 
 Auth: `X-API-Key` + `Authorization: Bearer <device_secret>`.
@@ -559,14 +591,22 @@ Request:
 Response (200):
 
 ```json
-{ "signal_token": "stk_01H...", "expires_at": "2026-05-12T08:53:39Z" }
+{ "signal_token": "stk_01H...", "expires_at": "2026-05-12T08:53:39Z",
+  "features": { "remote_control": true, "file_transfer": true, "clipboard": true,
+                "ai_tools": true, "session_recording": true, "devices_view": true } }
 ```
+
+`features` are the switches of the business that owns the device (§3.4). Apps
+must follow them during the session.
+
+A key reaches the devices of its own business. The home business also reaches
+businesses that allow support.
 
 Error path:
 
 | HTTP | `code` | Meaning |
 |---|---|---|
-| `404` | `DEVICE_NOT_FOUND` | No such `device_id` registered |
+| `404` | `DEVICE_NOT_FOUND` | No such `device_id` registered, or not reachable with this key |
 | `409` | `HOST_OFFLINE` | Device exists but is not online (no host hb + wsconn) |
 | `403` | `INVALID_CODE` | Access code is wrong (counts toward rate-limit budget) |
 | `403` | `TOO_MANY_ATTEMPTS` | Rate limit exceeded; honor the `Retry-After` header |
@@ -676,8 +716,10 @@ their WS. The client should record a `connections` entry with
 
 ## 8. Admin surface
 
-Mounted at `/v1/admin/*`. All endpoints require an admin access token; writes
-additionally require 2FA-enabled super-admin (see §2.16 of the design doc).
+Mounted at `/v1/admin/*`. All endpoints require an admin access token. Plain
+admins (`role: "admin"`) may only use `GET`, and not on settings or webhooks,
+which hold secrets. Everything else needs a super admin (`403 FORBIDDEN`). The
+role is checked on every request, so a change takes effect at once.
 The admin web SPA in [`SignalingServer/web/`](../web/) is the reference
 consumer. Client implementers should consult the admin web source for exact
 request shapes; this section documents only the route table.
@@ -704,12 +746,15 @@ request shapes; this section documents only the route table.
 | `POST` | `/v1/admin/admins/me/2fa/verify` |
 | `DELETE` | `/v1/admin/admins/me/2fa` |
 
-### 8.3 Business users
+Nobody can delete, turn off or downgrade their own login, so one active super
+admin always remains (`409 CONFLICT`).
+
+### 8.3 App accounts
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/users` | Filters: `channel_type`, `status`, `level`, `q`. |
-| `POST` | `/v1/admin/users` | |
+| `GET` | `/v1/admin/users` | Filters: `channel_type`, `status`, `level`, `search`, `business_id`. Items carry `business_id`. |
+| `POST` | `/v1/admin/users` | `business_id` is optional (default: the home business). |
 | `POST` | `/v1/admin/users:batch` | `{ids: [...], op: "enable"\|"disable"\|"delete"\|"set_level"}` |
 | `GET` | `/v1/admin/users/:id` | |
 | `GET` | `/v1/admin/users/:id/details` | Includes bound devices + active sessions. |
@@ -722,7 +767,7 @@ request shapes; this section documents only the route table.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os` and `online` (`true`/`false`) filter the list. |
+| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os`, `online` (`true`/`false`) and `business_id` filter the list. |
 | `POST` | `/v1/admin/devices:batch` | `{ids: [...], op: "delete"\|"assign_group"\|"remove_group"}` |
 | `GET` | `/v1/admin/devices/:device_id` | |
 | `DELETE` | `/v1/admin/devices/:device_id` | Hard delete. |
@@ -763,6 +808,33 @@ request shapes; this section documents only the route table.
 > `2fa:setup` vs `2fa:verify` would be two competing wildcards on the same
 > segment (same issue as `webhooks/:id:test`).
 
+### 8.6 Businesses
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/v1/admin/businesses` | `{items}`; each has `devices`, `accounts` and `last_activity` besides the fields below. |
+| `POST` | `/v1/admin/businesses` | `{name, device_limit?, allow_support?, <switches>?}`. Left out: no limit, everything on. Returns `{business, key}`. |
+| `PATCH` | `/v1/admin/businesses/:id` | Same fields plus `status`. Left out: unchanged; `device_limit: null` removes the limit. `status: false` refuses its keys, signs its accounts out and drops its devices. |
+| `DELETE` | `/v1/admin/businesses/:id` | Body `{name}` must repeat the name (`400 NAME_MISMATCH`), and the business must be off (`409 CONFLICT`). Removes its keys, accounts, devices and recordings for good. |
+| `GET` `POST` | `/v1/admin/businesses/:id/keys` | `POST {label}` returns `{item, key}`. |
+| `PATCH` | `/v1/admin/businesses/:id/keys/:key_id` | `{label?, status?}` |
+| `POST` | `/v1/admin/devices/:device_id/business` | `{business_id}` moves a device. It leaves its account, goes offline, and returns once a key of the new business is entered on it. The Android app makes a new `device_uuid` per server and key, so there the device comes back as a new one instead. |
+
+```jsonc
+{
+  "id": 2, "name": "Noodle Bar", "status": true,
+  "device_limit": 10,          // null: no limit
+  "allow_support": true,       // the home business may connect to its devices
+  "remote_control": true, "file_transfer": true, "clipboard": true,
+  "ai_tools": true, "session_recording": true, "devices_view": true,
+  "created_at": "...", "updated_at": "..."
+}
+```
+
+`key` is returned only when it is made. The server stores its SHA-256 and the
+last 4 characters. Business 1 is the home business: it can be renamed, but not
+turned off or deleted.
+
 ---
 
 ## 9. Error format
@@ -793,6 +865,9 @@ Common `code` values:
 | `REFRESH_INVALID` | 401 | `refresh_token` expired / leaked / replayed |
 | `TOTP_REQUIRED` | 401 | Admin login needs second factor |
 | `FORBIDDEN` | 403 | Authenticated but not allowed |
+| `DEVICE_OTHER_BUSINESS` | 403 | The device belongs to another business than the key |
+| `DEVICE_LIMIT_REACHED` | 403 / 409 | The business has no room for another device |
+| `FEATURE_OFF` | 403 | The business has this feature turned off |
 | `INVALID_CODE` | 403 | Wrong access code (counts toward rate budget) |
 | `TOO_MANY_ATTEMPTS` | 403 | Rate limit hit; see `Retry-After` |
 | `DEVICE_NOT_FOUND` | 404 | No such `device_id` |
@@ -842,7 +917,7 @@ include access-code plaintext, `device_secret`, or `refresh_token`.
 | `recording.created` | `POST /v1/me/recordings` | `{recording_id, device_id, session_id, status, format}` |
 | `recording.updated` | `PATCH /v1/me/recordings/:id` | `{recording_id, device_id, session_id, status}` |
 | `recording.deleted` | `DELETE /v1/me/recordings/:id` | `{recording_id}` |
-| `session.revoked` | this user's session was killed | `{}` |
+| `session.revoked` | this user's session was killed | `{reason?}`, for example `password_changed` or `business_off` |
 | `device.secret.rotated` | admin rotated `device_secret` (sent to host owner) | `{device_id}` (host should re-provision on next 401) |
 
 Event envelope (always present):

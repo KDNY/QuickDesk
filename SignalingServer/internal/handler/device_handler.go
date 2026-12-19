@@ -183,7 +183,7 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 			return
 		}
 	}
-	result, err := h.devices.BindToUser(c.Request.Context(), req.DeviceID, uid, req.AccessCode)
+	result, err := h.devices.BindToUser(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.DeviceID, uid, req.AccessCode)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
@@ -530,7 +530,7 @@ func (h *DeviceHandler) AddFavorite(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	fav, err := h.favorites.Add(c.Request.Context(), uid, service.FavoriteInput{
+	fav, err := h.favorites.Add(c.Request.Context(), middleware.CurrentBusiness(c).ID, uid, service.FavoriteInput{
 		DeviceID:       req.DeviceID,
 		DeviceName:     req.DeviceName,
 		AccessPassword: req.AccessPassword,
@@ -538,6 +538,10 @@ func (h *DeviceHandler) AddFavorite(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, service.ErrFavoriteExists) {
 			ProblemConflict(c, ProblemCodeConflict, err.Error())
+			return
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
 			return
 		}
 		ProblemInternal(c, err.Error())

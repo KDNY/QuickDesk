@@ -5,6 +5,7 @@ import (
 	"quickdesk/signaling/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // AdminUserRepository handles database operations for admin users
@@ -57,6 +58,19 @@ func (r *AdminUserRepository) Update(ctx context.Context, user *models.AdminUser
 // Delete deletes an admin user
 func (r *AdminUserRepository) Delete(ctx context.Context, id uint) error {
 	return r.db.WithContext(ctx).Delete(&models.AdminUser{}, id).Error
+}
+
+// WithSuperAdmins runs change in a transaction that holds every active super
+// admin row, so two admins can't turn each other off at the same moment.
+func (r *AdminUserRepository) WithSuperAdmins(ctx context.Context, change func(tx *AdminUserRepository, activeIDs []uint) error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var ids []uint
+		if err := tx.Model(&models.AdminUser{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("role = ? AND status = ?", models.RoleSuperAdmin, true).Order("id").Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		return change(&AdminUserRepository{db: tx}, ids)
+	})
 }
 
 // UpdateLastLogin updates the last login time

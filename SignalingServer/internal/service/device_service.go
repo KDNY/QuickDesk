@@ -45,6 +45,7 @@ func NewDeviceService(repo *repository.DeviceRepository, secrets *DeviceSecretSe
 
 // ProvisionRequest is the decoded body of POST /v1/devices:provision.
 type ProvisionRequest struct {
+	BusinessID         uint   `json:"-"` // from the API key
 	DeviceUUID         string `json:"device_uuid"`
 	MachineFingerprint string `json:"machine_fingerprint,omitempty"`
 	OS                 string `json:"os,omitempty"`
@@ -69,6 +70,9 @@ func (s *DeviceService) Provision(ctx context.Context, req ProvisionRequest) (Pr
 	if req.DeviceUUID == "" {
 		return ProvisionResult{}, errors.New("device_uuid is required")
 	}
+	if req.BusinessID == 0 {
+		return ProvisionResult{}, ErrBusinessNotFound // never fall back to the column default
+	}
 
 	// 1. Generate a fresh plaintext secret + hash.
 	plaintext, err := s.secrets.Generate()
@@ -81,8 +85,15 @@ func (s *DeviceService) Provision(ctx context.Context, req ProvisionRequest) (Pr
 	}
 
 	// 2. Existing UUID?
-	existing, err := s.repo.GetByDeviceUUID(ctx, req.DeviceUUID)
-	if err == nil {
+	// Locked, so it can't undo a move to another business that runs now.
+	var existing models.Device
+	err = s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(lockForUpdate()).Where("device_uuid = ?", req.DeviceUUID).First(&existing).Error; err != nil {
+			return err
+		}
+		if existing.BusinessID != req.BusinessID {
+			return ErrDeviceOtherBusiness
+		}
 		existing.DeviceSecretHash = hash
 		if req.OS != "" {
 			existing.OS = req.OS
@@ -97,14 +108,14 @@ func (s *DeviceService) Provision(ctx context.Context, req ProvisionRequest) (Pr
 			existing.MachineFingerprint = req.MachineFingerprint
 		}
 		existing.LastSeenAt = time.Now().UTC()
-		if err := s.repo.Save(ctx, existing); err != nil {
-			return ProvisionResult{}, fmt.Errorf("update existing device: %w", err)
-		}
+		return tx.Save(&existing).Error
+	})
+	if err == nil {
 		log.Printf("[Device] Provision rotated secret for device_id=%s uuid=%s", existing.DeviceID, existing.DeviceUUID)
 		return ProvisionResult{DeviceID: existing.DeviceID, DeviceSecret: plaintext, IsNew: false}, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return ProvisionResult{}, fmt.Errorf("lookup device_uuid: %w", err)
+		return ProvisionResult{}, fmt.Errorf("existing device: %w", err)
 	}
 
 	// 3. Brand new UUID 鈫?allocate fresh device_id.
@@ -114,6 +125,7 @@ func (s *DeviceService) Provision(ctx context.Context, req ProvisionRequest) (Pr
 	}
 
 	device := &models.Device{
+		BusinessID:         req.BusinessID,
 		DeviceID:           deviceID,
 		DeviceUUID:         req.DeviceUUID,
 		DeviceSecretHash:   hash,
@@ -123,21 +135,80 @@ func (s *DeviceService) Provision(ctx context.Context, req ProvisionRequest) (Pr
 		AppVersion:         req.AppVersion,
 		LastSeenAt:         time.Now().UTC(),
 	}
-	if err := s.repo.Create(ctx, device); err != nil {
+	if err := s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := checkDeviceLimit(tx, req.BusinessID); err != nil {
+			return err
+		}
+		return tx.Create(device).Error
+	}); err != nil {
 		return ProvisionResult{}, fmt.Errorf("create device: %w", err)
 	}
 	log.Printf("[Device] Provisioned new device: device_id=%s uuid=%s", deviceID, req.DeviceUUID)
 	return ProvisionResult{DeviceID: deviceID, DeviceSecret: plaintext, IsNew: true}, nil
 }
 
-// VerifyDeviceSecret is used by the Bearer-device-secret middleware.
-func (s *DeviceService) VerifyDeviceSecret(ctx context.Context, deviceID, plaintext string) (bool, error) {
+var (
+	ErrDeviceOtherBusiness = errors.New("this device belongs to another business")
+	ErrDeviceLimitReached  = errors.New("this business has reached its device limit")
+)
+
+// checkDeviceLimit fails when the business has no room for one more device. It
+// locks the business, so two devices can't both take the last place.
+func checkDeviceLimit(tx *gorm.DB, businessID uint) error {
+	var b models.Business
+	if err := lockBusiness(tx, businessID, &b); err != nil {
+		return err
+	}
+	if b.DeviceLimit == nil {
+		return nil
+	}
+	var used int64
+	if err := tx.Model(&models.Device{}).Where("business_id = ?", businessID).Count(&used).Error; err != nil {
+		return err
+	}
+	if used >= int64(*b.DeviceLimit) {
+		return ErrDeviceLimitReached
+	}
+	return nil
+}
+
+// MoveToBusiness gives a device to another business. The old business keeps
+// nothing: the owner is unbound, and its accounts lose their names and
+// favorites for the device. The device works again once it uses a key of the new
+// business.
+func (s *DeviceService) MoveToBusiness(ctx context.Context, deviceID string, businessID uint) (previousOwner *uint, moved bool, err error) {
+	err = s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
+		var d models.Device
+		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
+			return err
+		}
+		if d.BusinessID == businessID {
+			return nil
+		}
+		if err := checkDeviceLimit(tx, businessID); err != nil {
+			return err
+		}
+		previousOwner, moved = d.UserID, true
+		for _, row := range []interface{}{&models.UserDevice{}, &models.UserFavorite{}} {
+			if err := tx.Where("device_id = ?", deviceID).Delete(row).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Model(&models.Device{}).Where("device_id = ?", deviceID).
+			Updates(map[string]interface{}{"business_id": businessID, "user_id": nil, "logged_in": false}).Error
+	})
+	return previousOwner, moved, err
+}
+
+// VerifyDeviceSecret is used by the Bearer-device-secret middleware. The device
+// is returned so the middleware can compare its business.
+func (s *DeviceService) VerifyDeviceSecret(ctx context.Context, deviceID, plaintext string) (*models.Device, bool, error) {
 	d, err := s.repo.GetByDeviceID(ctx, deviceID)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if d.DeviceSecretHash == "" {
-		return false, nil
+		return d, false, nil
 	}
 	ok, err := s.secrets.Verify(plaintext, d.DeviceSecretHash)
 	if ok && needsDeviceSecretRehash(d.DeviceSecretHash) {
@@ -145,7 +216,7 @@ func (s *DeviceService) VerifyDeviceSecret(ctx context.Context, deviceID, plaint
 			_ = s.repo.SetDeviceSecretHash(ctx, deviceID, hash)
 		}
 	}
-	return ok, err
+	return d, ok, err
 }
 
 func needsDeviceSecretRehash(stored string) bool {
@@ -360,11 +431,13 @@ type BindResult struct {
 // The whole flip happens inside a SERIALIZABLE-ish transaction with
 // SELECT ... FOR UPDATE on the device row so two users racing to bind the
 // same device see strict ordering (搂2.14).
-func (s *DeviceService) BindToUser(ctx context.Context, deviceID string, userID uint, accessCode string) (BindResult, error) {
+//
+// A device of another business looks like one that doesn't exist.
+func (s *DeviceService) BindToUser(ctx context.Context, businessID uint, deviceID string, userID uint, accessCode string) (BindResult, error) {
 	var out BindResult
 	err := s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
 		var d models.Device
-		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
+		if err := tx.Clauses(lockForUpdate()).Where("device_id = ? AND business_id = ?", deviceID, businessID).First(&d).Error; err != nil {
 			return err
 		}
 		if err := CheckBindProof(&d, userID, accessCode); err != nil {

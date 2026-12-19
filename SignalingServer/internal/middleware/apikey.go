@@ -1,48 +1,41 @@
 package middleware
 
 import (
+	"errors"
+	"net/http"
 	"strings"
 
 	"quickdesk/signaling/internal/httpx"
+	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
 	"quickdesk/signaling/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
 
+const ctxKeyBusiness = "auth.business"
+
+// BusinessKeys is what APIKeyAuth needs to know about businesses.
+type BusinessKeys interface {
+	ByKey(key string) (models.Business, error)
+	Get(id uint) (models.Business, bool)
+}
+
 // DynamicSettingsProvider is the interface APIKeyAuth needs to read live settings.
 type DynamicSettingsProvider interface {
-	GetAPIKey() string
 	GetAllowedOrigins() []string
 }
 
+// APIKeyAuth finds the business a request belongs to: from its X-API-Key, or
+// the home business for a web page from an allowed origin. Requests with
+// neither are always refused.
 type APIKeyAuth struct {
-	settings DynamicSettingsProvider
+	businesses BusinessKeys
+	settings   DynamicSettingsProvider
 }
 
-func NewAPIKeyAuth(settings DynamicSettingsProvider) *APIKeyAuth {
-	return &APIKeyAuth{settings: settings}
-}
-
-// NewAPIKeyAuthStatic creates an APIKeyAuth with static values (for tests or fallback).
-func NewAPIKeyAuthStatic(apiKey string, allowedOrigins []string) *APIKeyAuth {
-	return &APIKeyAuth{settings: &staticProvider{apiKey: apiKey, origins: allowedOrigins}}
-}
-
-func (a *APIKeyAuth) Enabled() bool {
-	return a.settings.GetAPIKey() != "" || len(a.settings.GetAllowedOrigins()) > 0
-}
-
-func (a *APIKeyAuth) validateAPIKey(c *gin.Context) bool {
-	apiKey := a.settings.GetAPIKey()
-	if apiKey == "" {
-		return false
-	}
-	clientKey := c.GetHeader("X-API-Key")
-	if clientKey == "" {
-		clientKey = c.Query("api_key")
-	}
-	return clientKey == apiKey
+func NewAPIKeyAuth(businesses BusinessKeys, settings DynamicSettingsProvider) *APIKeyAuth {
+	return &APIKeyAuth{businesses: businesses, settings: settings}
 }
 
 func (a *APIKeyAuth) validateOrigin(c *gin.Context) bool {
@@ -64,35 +57,45 @@ func (a *APIKeyAuth) validateOrigin(c *gin.Context) bool {
 
 func (a *APIKeyAuth) Required() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !a.Enabled() {
+		key := c.GetHeader("X-API-Key")
+		if key == "" {
+			key = c.Query("api_key")
+		}
+		business, err := a.businesses.ByKey(key)
+		if errors.Is(err, service.ErrKeyInvalid) && a.validateOrigin(c) {
+			if home, ok := a.businesses.Get(models.HomeBusinessID); ok {
+				business, err = home, nil
+			}
+		}
+		if err == nil {
+			c.Set(ctxKeyBusiness, business)
 			c.Next()
 			return
 		}
-		if a.validateAPIKey(c) || a.validateOrigin(c) {
-			c.Next()
-			return
+
+		// The code stays FORBIDDEN, which installed apps already explain; the
+		// reason is for apps that can say more.
+		reason, detail := "KEY_INVALID", "Invalid or missing API key / origin not allowed"
+		switch {
+		case errors.Is(err, service.ErrBusinessOff):
+			reason, detail = "BUSINESS_OFF", "This business is turned off"
+		case errors.Is(err, service.ErrKeyOff):
+			reason, detail = "KEY_OFF", "This API key is turned off"
 		}
 		observability.Event("api_auth", "rejected", map[string]interface{}{
-			"origin": c.GetHeader("Origin"), "path": c.Request.URL.Path, "request_id": c.GetString("request_id"),
+			"origin": c.GetHeader("Origin"), "path": c.Request.URL.Path, "reason": reason, "request_id": c.GetString("request_id"),
 		})
-		httpx.Forbidden(c, httpx.CodeForbidden, "Invalid or missing API key / origin not allowed")
+		httpx.WriteProblemJSON(c, http.StatusForbidden, httpx.CodeForbidden, "Forbidden", detail, gin.H{"reason": reason})
 	}
 }
 
-func (a *APIKeyAuth) ValidateRequest(c *gin.Context) bool {
-	if !a.Enabled() {
-		return true
+// CurrentBusiness returns the business APIKeyAuth.Required() found. Without
+// that middleware it is the zero value, which owns nothing.
+func CurrentBusiness(c *gin.Context) models.Business {
+	if v, ok := c.Get(ctxKeyBusiness); ok {
+		if b, ok := v.(models.Business); ok {
+			return b
+		}
 	}
-	return a.validateAPIKey(c) || a.validateOrigin(c)
+	return models.Business{}
 }
-
-// Ensure SettingsService satisfies the interface at compile time.
-var _ DynamicSettingsProvider = (*service.SettingsService)(nil)
-
-type staticProvider struct {
-	apiKey  string
-	origins []string
-}
-
-func (p *staticProvider) GetAPIKey() string           { return p.apiKey }
-func (p *staticProvider) GetAllowedOrigins() []string { return p.origins }

@@ -4,6 +4,9 @@ import (
 	"time"
 )
 
+// RoleSuperAdmin may change everything; any other admin role may only look.
+const RoleSuperAdmin = "super_admin"
+
 // AdminUser represents an administrator account
 type AdminUser struct {
 	ID          uint      `json:"id" gorm:"primaryKey"`

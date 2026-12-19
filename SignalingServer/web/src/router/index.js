@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import LoginPage from '../views/LoginPage.vue'
 import HomePage from '../views/HomePage.vue'
 import PresetPage from '../views/PresetPage.vue'
+import BusinessesPage from '../views/BusinessesPage.vue'
 import DeviceListPage from '../views/DeviceListPage.vue'
 import DeviceDetailPage from '../views/DeviceDetailPage.vue'
 import UsersPage from '../views/UsersPage.vue'
@@ -18,6 +19,7 @@ const routes = [
   { path: '/', redirect: '/home' },
   { path: '/home', name: 'Home', component: HomePage, meta: { title: 'nav.dashboard' } },
   { path: '/preset', name: 'Preset', component: PresetPage, meta: { title: 'nav.preset' } },
+  { path: '/businesses', name: 'Businesses', component: BusinessesPage, meta: { title: 'nav.businesses' } },
   { path: '/devices', name: 'Devices', component: DeviceListPage, meta: { title: 'nav.devices' } },
   { path: '/devices/:deviceId', name: 'DeviceDetail', component: DeviceDetailPage, meta: { title: 'nav.devices' } },
   { path: '/users', name: 'Users', component: UsersPage, meta: { title: 'nav.users' } },

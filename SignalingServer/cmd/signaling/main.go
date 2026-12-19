@@ -86,6 +86,8 @@ func main() {
 	if cfg.Runtime.RunAutoMigrate {
 		log.Println("Running AutoMigrate (schema source of truth is migrations/001_init.sql)...")
 		if err := database.AutoMigrate(db,
+			&models.Business{},
+			&models.BusinessKey{},
 			&models.User{},
 			&models.Device{},
 			&models.UserDevice{},
@@ -141,6 +143,10 @@ func main() {
 	favoriteService := service.NewFavoriteService(db)
 	connectionService := service.NewConnectionService(db)
 	sessionRecordingService := service.NewSessionRecordingService(db)
+	businessService, err := service.NewBusinessService(db, sessionRecordingService, settingsService.GetAPIKey())
+	if err != nil {
+		log.Fatalf("Load businesses: %v (migrations/001_init.sql not applied?)", err)
+	}
 	recordingLifecycle := service.NewRecordingLifecycle(
 		sessionRecordingService,
 		cfg.Recording.Dir,
@@ -212,14 +218,15 @@ func main() {
 		MaxBytes:  int64(cfg.Recording.MaxUploadMB) * 1024 * 1024,
 		URLSecret: cfg.Recording.URLSecret,
 		TicketTTL: time.Duration(cfg.Recording.TicketTTLSeconds) * time.Second,
-	})
-	hostHandler := handler.NewHostHandler(deviceService, tokenService, presenceService, settingsService, rateLimitService, bus, cfg)
-	realtimeHandler := handler.NewRealtimeHandler(tokenService, bus, presenceService, deviceService, favoriteService, metricsService, redisClient)
+	}, deviceService, businessService)
+	hostHandler := handler.NewHostHandler(deviceService, tokenService, presenceService, settingsService, rateLimitService, bus, businessService, cfg)
+	realtimeHandler := handler.NewRealtimeHandler(tokenService, bus, presenceService, deviceService, favoriteService, metricsService, redisClient, userService, businessService)
 
 	adminAuthHandler := handler.NewAdminAuthHandler(adminUserService, tokenService, auditService)
 	adminTOTPHandler := handler.NewAdminTOTPHandler(adminUserService, db)
 	adminAdminsHandler := handler.NewAdminAdminsHandler(adminUserService, tokenService, auditService)
-	adminUsersHandler := handler.NewAdminUsersHandler(userService, tokenService, bus, auditService, presenceService, db)
+	adminUsersHandler := handler.NewAdminUsersHandler(userService, tokenService, bus, auditService, presenceService, db, businessService)
+	adminBusinessesHandler := handler.NewAdminBusinessesHandler(businessService, deviceService, realtimeHandler, tokenService, bus, auditService)
 	adminDevicesHandler := handler.NewAdminDevicesHandler(deviceService, presenceService, bus, auditService, db)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsService, bus, auditService)
 	adminPresetHandler := handler.NewAdminPresetHandler(presetService, auditService)
@@ -241,9 +248,9 @@ func main() {
 	// -------------------------------------------------------------------
 	// Middleware
 	// -------------------------------------------------------------------
-	apiKeyAuth := middleware.NewAPIKeyAuth(settingsService)
-	userAuth := middleware.NewUserAuth(tokenService)
-	adminAuth := middleware.NewAdminAuth(tokenService)
+	apiKeyAuth := middleware.NewAPIKeyAuth(businessService, settingsService)
+	userAuth := middleware.NewUserAuth(tokenService, userService)
+	adminAuth := middleware.NewAdminAuth(tokenService, adminUserService)
 	deviceAuth := middleware.NewDeviceAuth(deviceService)
 
 	// -------------------------------------------------------------------
@@ -265,9 +272,8 @@ func main() {
 
 	// Every other v1 endpoint — including public read-only ones — sits behind
 	// APIKeyAuth.Required() (§2.1 "所有调用官方服务器的接口带 header").
-	// When QUICKDESK_API_KEY isn't configured server-side, apikey.go's
-	// Enabled() returns false and the middleware becomes a no-op, so a
-	// self-hosted deployment without the gate still works.
+	// The key also says which business the request belongs to, so there is
+	// no way to run without one.
 	//
 	// The other routes outside this group are /health (unauthenticated by
 	// design for k8s readiness probes) and the two /v1/realtime/* WS
@@ -281,8 +287,7 @@ func main() {
 		v1.GET("/features", publicHandler.Features)
 		v1.POST("/verification-codes", publicHandler.SendVerificationCode)
 
-		// Auth (public; no user token yet, but API key still required
-		// when configured — see note above).
+		// Auth (public; no user token yet, but API key still required).
 		auth := v1.Group("/auth")
 		{
 			auth.POST("/register", authHandler.Register)
@@ -390,13 +395,25 @@ func main() {
 		admin.DELETE("/admins/me/2fa", adminTOTPHandler.Delete)
 	}
 
-	// All other admin endpoints require admin auth. 2FA is optional: if an
+	// All other admin endpoints require admin auth. Plain admins may only look;
+	// changes need a super admin. 2FA is optional: if an
 	// admin enables it, login requires TOTP; writes are not blocked just
 	// because 2FA is disabled.
 	adminGuarded := router.Group("/v1/admin")
 	adminGuarded.Use(adminAuth.Required())
 	adminGuarded.Use(middleware.IPWhitelistMiddleware(settingsService))
+	adminGuarded.Use(middleware.SuperAdminToChange())
+	superAdminOnly := middleware.SuperAdminOnly()
 	{
+		// Businesses and their app keys.
+		adminGuarded.GET("/businesses", adminBusinessesHandler.List)
+		adminGuarded.POST("/businesses", adminBusinessesHandler.Create)
+		adminGuarded.PATCH("/businesses/:id", adminBusinessesHandler.Patch)
+		adminGuarded.DELETE("/businesses/:id", adminBusinessesHandler.Delete)
+		adminGuarded.GET("/businesses/:id/keys", adminBusinessesHandler.ListKeys)
+		adminGuarded.POST("/businesses/:id/keys", adminBusinessesHandler.CreateKey)
+		adminGuarded.PATCH("/businesses/:id/keys/:key_id", adminBusinessesHandler.PatchKey)
+
 		// Admin accounts (CRUD over the admin users themselves).
 		adminGuarded.GET("/admins", adminAdminsHandler.List)
 		adminGuarded.POST("/admins", adminAdminsHandler.Create)
@@ -404,7 +421,7 @@ func main() {
 		adminGuarded.PATCH("/admins/:id", adminAdminsHandler.Patch)
 		adminGuarded.DELETE("/admins/:id", adminAdminsHandler.Delete)
 
-		// Business users.
+		// App accounts.
 		adminGuarded.GET("/users", adminUsersHandler.List)
 		adminGuarded.POST("/users", adminUsersHandler.Create)
 		adminGuarded.POST("/users:batch", adminUsersHandler.Batch)
@@ -420,6 +437,7 @@ func main() {
 		adminGuarded.GET("/devices/:device_id", adminDevicesHandler.Get)
 		adminGuarded.DELETE("/devices/:device_id", adminDevicesHandler.Delete)
 		adminGuarded.POST("/devices/:device_id/unbind", adminDevicesHandler.ForceUnbind)
+		adminGuarded.POST("/devices/:device_id/business", adminBusinessesHandler.MoveDevice)
 		adminGuarded.POST("/devices/:device_id/secret:rotate", adminDevicesHandler.RotateSecret)
 		adminGuarded.POST("/devices:batch", func(c *gin.Context) {
 			adminDevicesHandler.Batch(c, groupService)
@@ -459,14 +477,14 @@ func main() {
 		adminGuarded.GET("/preset", adminPresetHandler.Get)
 		adminGuarded.PUT("/preset", adminPresetHandler.Update)
 
-		// Settings.
-		adminGuarded.GET("/settings", adminSettingsHandler.Get)
+		// Settings. They hold the TURN and SMS secrets.
+		adminGuarded.GET("/settings", superAdminOnly, adminSettingsHandler.Get)
 		adminGuarded.PUT("/settings", adminSettingsHandler.Update)
 
-		// Webhooks.
-		adminGuarded.GET("/webhooks", adminWebhooksHandler.List)
+		// Webhooks. They hold signing secrets.
+		adminGuarded.GET("/webhooks", superAdminOnly, adminWebhooksHandler.List)
 		adminGuarded.POST("/webhooks", adminWebhooksHandler.Create)
-		adminGuarded.GET("/webhooks/:id", adminWebhooksHandler.Get)
+		adminGuarded.GET("/webhooks/:id", superAdminOnly, adminWebhooksHandler.Get)
 		adminGuarded.PATCH("/webhooks/:id", adminWebhooksHandler.Patch)
 		adminGuarded.DELETE("/webhooks/:id", adminWebhooksHandler.Delete)
 		// §2.2: webhook delivery test. We avoid the AIP-136

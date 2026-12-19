@@ -42,6 +42,11 @@ const (
 	CodeProvisionFailed  = "PROVISION_FAILED"
 	CodePeerDisconnected = "PEER_DISCONNECTED"
 
+	// Businesses
+	CodeDeviceOtherBusiness = "DEVICE_OTHER_BUSINESS"
+	CodeDeviceLimitReached  = "DEVICE_LIMIT_REACHED"
+	CodeFeatureOff          = "FEATURE_OFF"
+
 	// SMS
 	CodeSmsDisabled   = "SMS_DISABLED"
 	CodeSmsRateLimit  = "SMS_RATE_LIMIT"

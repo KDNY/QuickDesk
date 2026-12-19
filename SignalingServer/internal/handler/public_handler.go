@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"quickdesk/signaling/internal/middleware"
 	"quickdesk/signaling/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -157,10 +158,12 @@ func (h *PublicHandler) PublicSettings(c *gin.Context) {
 
 // Features implements GET /v1/features. Per §2.2 the payload is a flat
 // set of booleans the Qt / Web frontends use to decide which UI to show.
+// `features` is what the API key's business allows on its own devices.
 func (h *PublicHandler) Features(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"sms_enabled":      h.sms.IsEnabled(),
 		"register_enabled": true,
+		"features":         middleware.CurrentBusiness(c).BusinessFeatures,
 	})
 }
 

@@ -17,21 +17,66 @@
 --     tokens, rate-limit counters) live entirely in Redis — no DB rows.
 
 -- ---------------------------------------------------------------
+-- Businesses (customers of this server) and their app keys
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS businesses (
+    id                BIGSERIAL PRIMARY KEY,
+    name              VARCHAR(100) UNIQUE NOT NULL,
+    status            BOOLEAN      NOT NULL DEFAULT TRUE,   -- FALSE = turned off, every request refused
+    device_limit      INTEGER,                              -- NULL = no limit
+    allow_support     BOOLEAN      NOT NULL DEFAULT TRUE,   -- business 1 may connect with the access code
+    -- Feature switches for this business's devices
+    remote_control    BOOLEAN      NOT NULL DEFAULT TRUE,   -- FALSE = view only
+    file_transfer     BOOLEAN      NOT NULL DEFAULT TRUE,
+    clipboard         BOOLEAN      NOT NULL DEFAULT TRUE,
+    ai_tools          BOOLEAN      NOT NULL DEFAULT TRUE,
+    session_recording BOOLEAN      NOT NULL DEFAULT TRUE,
+    devices_view      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+-- Business 1 is the server owner's own; accounts and devices from before
+-- businesses existed belong to it.
+INSERT INTO businesses (id, name) VALUES (1, 'DialPOS') ON CONFLICT DO NOTHING;
+SELECT setval(pg_get_serial_sequence('businesses', 'id'),
+    GREATEST((SELECT MAX(id) FROM businesses), (SELECT last_value FROM businesses_id_seq)));
+
+CREATE TABLE IF NOT EXISTS business_keys (
+    id           BIGSERIAL PRIMARY KEY,
+    business_id  BIGINT       NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+    label        VARCHAR(100) NOT NULL DEFAULT '',
+    key_hash     VARCHAR(64)  UNIQUE NOT NULL,              -- hex SHA-256; the key itself is not stored
+    last4        VARCHAR(4)   NOT NULL DEFAULT '',
+    status       BOOLEAN      NOT NULL DEFAULT TRUE,
+    last_used_at TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_business_keys_business_id ON business_keys(business_id);
+
+-- ---------------------------------------------------------------
 -- Users
 -- ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
     id            BIGSERIAL PRIMARY KEY,
+    business_id   BIGINT       NOT NULL DEFAULT 1 REFERENCES businesses(id),
     username      VARCHAR(64)  UNIQUE NOT NULL,
     phone         VARCHAR(32)  UNIQUE,
     email         VARCHAR(128) UNIQUE,
     password      VARCHAR(128) NOT NULL,           -- bcrypt hash
     level         VARCHAR(10)  NOT NULL DEFAULT 'V1',     -- V1..V5
     device_count  INTEGER      NOT NULL DEFAULT 0,        -- device quota
-    channel_type  VARCHAR(20)  NOT NULL DEFAULT '全球',   -- 全球 / 中国大陆
+    channel_type  VARCHAR(20)  NOT NULL DEFAULT '全球',   -- 全球 (Global) / North America
     status        BOOLEAN      NOT NULL DEFAULT TRUE,     -- enabled
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+-- Added after the table shipped. The default keeps server versions that don't
+-- know about businesses working.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
+CREATE INDEX IF NOT EXISTS idx_users_business_id ON users(business_id);
+
+-- Sign-up used to store a garbled "全球", and 中国大陆 is no longer a choice.
+UPDATE users SET channel_type = '全球' WHERE channel_type NOT IN ('全球', 'North America');
 
 -- ---------------------------------------------------------------
 -- Devices
@@ -45,6 +90,7 @@ CREATE TABLE IF NOT EXISTS devices (
     os                   VARCHAR(32),
     os_version           VARCHAR(32),
     app_version          VARCHAR(32),
+    business_id          BIGINT       NOT NULL DEFAULT 1 REFERENCES businesses(id),
     user_id              BIGINT       REFERENCES users(id) ON DELETE SET NULL,
     device_name          VARCHAR(128),
     restaurant_name      VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
@@ -60,6 +106,8 @@ CREATE TABLE IF NOT EXISTS devices (
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
+CREATE INDEX IF NOT EXISTS idx_devices_business_id ON devices(business_id);
 CREATE INDEX IF NOT EXISTS idx_devices_user_id   ON devices(user_id);
 CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen_at);
 
@@ -199,7 +247,7 @@ CREATE TABLE IF NOT EXISTS settings (
     turn_credential_ttl   INTEGER      NOT NULL DEFAULT 86400,
     stun_urls             TEXT,
     turn_config_version   BIGINT       NOT NULL DEFAULT 1,
-    api_key               VARCHAR(500),
+    api_key               VARCHAR(500),  -- first key of business 1; only read when that business has no key yet
     allowed_origins       TEXT,
     admin_ip_whitelist    TEXT,
     sms_access_key_id     VARCHAR(200),

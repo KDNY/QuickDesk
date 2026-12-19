@@ -30,7 +30,7 @@ type AdminConfig struct {
 }
 
 type SecurityConfig struct {
-	APIKey         string   // API Key for client authentication; empty means disabled
+	APIKey         string   // First app key of the home business; unused once that has a key
 	AllowedOrigins []string // Allowed Origin domains for WebClient; empty means disabled
 	AccessCodeKey  string   // Encrypts device access codes in the database; required
 }

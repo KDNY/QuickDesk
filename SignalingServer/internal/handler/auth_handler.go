@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"quickdesk/signaling/internal/middleware"
 	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
 	"quickdesk/signaling/internal/service"
@@ -109,10 +110,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	user, err := h.users.Register(c.Request.Context(), service.RegisterInput{
-		Username: req.Username,
-		Password: req.Password,
-		Phone:    req.Phone,
-		Email:    req.Email,
+		BusinessID: middleware.CurrentBusiness(c).ID,
+		Username:   req.Username,
+		Password:   req.Password,
+		Phone:      req.Phone,
+		Email:      req.Email,
 	})
 	if err != nil {
 		writeUserErrorProblem(c, err)
@@ -127,7 +129,7 @@ func (h *AuthHandler) CreateSession(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	user, err := h.users.LoginByIdentifier(c.Request.Context(), strings.TrimSpace(req.Identifier), req.Password)
+	user, err := h.users.LoginByIdentifier(c.Request.Context(), middleware.CurrentBusiness(c).ID, strings.TrimSpace(req.Identifier), req.Password)
 	if err != nil {
 		writeUserErrorProblem(c, err)
 		return
@@ -149,7 +151,7 @@ func (h *AuthHandler) CreateSessionSms(c *gin.Context) {
 		writeSmsProblem(c, err)
 		return
 	}
-	user, err := h.users.LoginByPhone(c.Request.Context(), req.Phone)
+	user, err := h.users.LoginByPhone(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.Phone)
 	if err != nil {
 		writeUserErrorProblem(c, err)
 		return
@@ -162,6 +164,19 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
+	}
+	// Check before the token is used up: the account must belong to the API
+	// key's business.
+	if uid, ok := h.tokens.RefreshSubject(c.Request.Context(), service.ScopeUser, req.RefreshToken); ok {
+		business, err := h.users.BusinessOf(c.Request.Context(), uid)
+		if err != nil && !errors.Is(err, service.ErrUserNotFound) {
+			ProblemInternal(c, "Failed to load the account")
+			return
+		}
+		if err != nil || business != middleware.CurrentBusiness(c).ID {
+			ProblemUnauthorized(c, ProblemCodeRefreshInvalid, "Refresh token invalid or rotated")
+			return
+		}
 	}
 	tokens, err := h.tokens.RotateRefreshToken(c.Request.Context(), service.ScopeUser, req.RefreshToken)
 	if err != nil {
@@ -216,7 +231,7 @@ func (h *AuthHandler) RequestPasswordReset(c *gin.Context) {
 	}
 	// Don't leak whether the phone is registered; just silently return OK
 	// when no user exists.
-	if _, err := h.users.GetByPhone(c.Request.Context(), req.Phone); err != nil {
+	if _, err := h.users.GetByPhone(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.Phone); err != nil {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 		return
 	}
@@ -241,7 +256,7 @@ func (h *AuthHandler) ConfirmPasswordReset(c *gin.Context) {
 		writeSmsProblem(c, err)
 		return
 	}
-	if err := h.users.ResetPasswordByPhone(c.Request.Context(), req.Phone, req.NewPassword); err != nil {
+	if err := h.users.ResetPasswordByPhone(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.Phone, req.NewPassword); err != nil {
 		writeUserErrorProblem(c, err)
 		return
 	}
@@ -250,7 +265,7 @@ func (h *AuthHandler) ConfirmPasswordReset(c *gin.Context) {
 	// token can silently mint a new access_token. Look up the user so
 	// we can target the reverse-family index, then publish
 	// session.revoked to kick any connected events WebSocket.
-	if u, err := h.users.GetByPhone(c.Request.Context(), req.Phone); err == nil && u != nil {
+	if u, err := h.users.GetByPhone(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.Phone); err == nil && u != nil {
 		h.tokens.RevokeAllForSubject(c.Request.Context(), service.ScopeUser, u.ID)
 		observability.Event("auth", "sessions_revoked", map[string]interface{}{
 			"reason":     "password_reset",

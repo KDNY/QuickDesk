@@ -86,6 +86,12 @@ func (t *TokenService) refreshKey(scope TokenScope, token string) string {
 	return fmt.Sprintf("qd:session:%s:refresh:%s", scope, token)
 }
 
+// revokedKey marks a signed-out family, so access tokens it already handed out
+// stop working at once instead of when they expire.
+func (t *TokenService) revokedKey(scope TokenScope, family string) string {
+	return fmt.Sprintf("qd:session:%s:family_revoked:%s", scope, family)
+}
+
 func (t *TokenService) familyKey(scope TokenScope, family string) string {
 	return fmt.Sprintf("qd:session:%s:family:%s", scope, family)
 }
@@ -236,6 +242,13 @@ func (t *TokenService) LookupAccessToken(ctx context.Context, scope TokenScope, 
 	// a bare decimal string. Try JSON first, fall back to Sscanf.
 	var ap accessPayload
 	if jerr := json.Unmarshal([]byte(val), &ap); jerr == nil && ap.SubjectID != 0 {
+		revoked, rerr := t.rdb.Exists(ctx, t.revokedKey(scope, ap.FamilyID)).Result()
+		if rerr != nil {
+			return "", 0, rerr
+		}
+		if revoked > 0 {
+			return "", 0, ErrTokenNotFound
+		}
 		return ap.FamilyID, ap.SubjectID, nil
 	}
 	var id uint
@@ -302,6 +315,20 @@ func (t *TokenService) ListSessionsWithMeta(ctx context.Context, scope TokenScop
 // logout). The refresh family is revoked separately via RevokeFamily.
 func (t *TokenService) RevokeAccessToken(ctx context.Context, scope TokenScope, token string) error {
 	return t.rdb.Del(ctx, t.accessKey(scope, token)).Err()
+}
+
+// RefreshSubject returns the account a refresh token belongs to without using
+// the token up; false when the token is not (or no longer) valid.
+func (t *TokenService) RefreshSubject(ctx context.Context, scope TokenScope, refresh string) (uint, bool) {
+	body, err := t.rdb.Get(ctx, t.refreshKey(scope, refresh)).Result()
+	if err != nil {
+		return 0, false
+	}
+	var p refreshPayload
+	if json.Unmarshal([]byte(body), &p) != nil {
+		return 0, false
+	}
+	return p.SubjectID, true
 }
 
 // RotateRefreshToken consumes the old refresh, issues a new (access,
@@ -374,6 +401,16 @@ func (t *TokenService) RotateRefreshToken(ctx context.Context, scope TokenScope,
 	}
 	t.rdb.SAdd(ctx, t.familyKey(scope, payload.FamilyID), newRefresh)
 	t.rdb.Expire(ctx, t.familyKey(scope, payload.FamilyID), refreshTTL)
+	// Keep the reverse index as long as the family, or RevokeAllForSubject would
+	// miss an app that has stayed signed in longer than one refresh period.
+	t.rdb.SAdd(ctx, t.userFamiliesKey(scope, payload.SubjectID), payload.FamilyID)
+	t.rdb.Expire(ctx, t.userFamiliesKey(scope, payload.SubjectID), refreshTTL)
+
+	// Signed out while we were rotating: don't bring the session back.
+	if n, err := t.rdb.Exists(ctx, t.revokedKey(scope, payload.FamilyID)).Result(); err != nil || n > 0 {
+		t.RevokeFamily(ctx, scope, payload.FamilyID)
+		return SessionTokens{}, ErrRefreshInvalid
+	}
 
 	return SessionTokens{
 		AccessToken:      access,
@@ -385,13 +422,14 @@ func (t *TokenService) RotateRefreshToken(ctx context.Context, scope TokenScope,
 }
 
 // RevokeFamily kills every refresh token in the family and the family set
-// itself. Access tokens issued from this family will expire on their own;
-// callers that care can publish a `session.revoked` event so connected
-// clients drop their access_token immediately.
+// itself, and its access tokens stop working too. Callers can publish a
+// `session.revoked` event so connected clients notice at once.
 func (t *TokenService) RevokeFamily(ctx context.Context, scope TokenScope, familyID string) {
 	if familyID == "" {
 		return
 	}
+	_, refreshTTL := scopeTTLs(scope)
+	t.rdb.Set(ctx, t.revokedKey(scope, familyID), "1", refreshTTL)
 	key := t.familyKey(scope, familyID)
 	members, _ := t.rdb.SMembers(ctx, key).Result()
 	pipe := t.rdb.Pipeline()
@@ -469,9 +507,12 @@ func (t *TokenService) subjectForFamily(ctx context.Context, scope TokenScope, f
 // =====================================================================
 
 type SignalTokenPayload struct {
-	DeviceID string     `json:"device_id"`
-	Role     SignalRole `json:"role"`
-	ClientID string     `json:"client_id,omitempty"`
+	DeviceID string `json:"device_id"`
+	// The business whose app the token was given to; 0 for tokens from before
+	// businesses existed.
+	BusinessID uint       `json:"business_id,omitempty"`
+	Role       SignalRole `json:"role"`
+	ClientID   string     `json:"client_id,omitempty"`
 }
 
 // IssueSignalToken creates a single-use signal token. role determines TTL.

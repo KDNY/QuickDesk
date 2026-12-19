@@ -11,8 +11,8 @@ import (
 )
 
 // AdminSettingsHandler serves /v1/admin/settings. The public slice lives
-// in PublicHandler; this is the full record (TURN, SMS credentials, API
-// key, etc.).
+// in PublicHandler; this is the full record (TURN, SMS credentials,
+// etc.). App keys belong to businesses, see AdminBusinessesHandler.
 type AdminSettingsHandler struct {
 	settings *service.SettingsService
 	bus      *service.EventBus
@@ -38,7 +38,6 @@ type adminSettingsPatch struct {
 	TurnAuthSecret     *string `json:"turn_auth_secret"`
 	TurnCredentialTTL  *int    `json:"turn_credential_ttl"`
 	StunURLs           *string `json:"stun_urls"`
-	APIKey             *string `json:"api_key"`
 	AllowedOrigins     *string `json:"allowed_origins"`
 	AdminIPWhitelist   *string `json:"admin_ip_whitelist"`
 	SmsAccessKeyID     *string `json:"sms_access_key_id"`
@@ -90,7 +89,6 @@ func (h *AdminSettingsHandler) Update(c *gin.Context) {
 		turnChanged = true
 	}
 
-	applyString(&cur.APIKey, p.APIKey)
 	applyString(&cur.AllowedOrigins, p.AllowedOrigins)
 	applyString(&cur.AdminIPWhitelist, p.AdminIPWhitelist)
 	applyString(&cur.SmsAccessKeyID, p.SmsAccessKeyID)

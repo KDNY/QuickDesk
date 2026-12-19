@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"quickdesk/signaling/internal/config"
+	"quickdesk/signaling/internal/httpx"
 	"quickdesk/signaling/internal/middleware"
+	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
 	"quickdesk/signaling/internal/service"
 
@@ -34,6 +36,7 @@ type HostHandler struct {
 	settings    *service.SettingsService
 	rateLimit   *service.RateLimitService
 	bus         *service.EventBus
+	businesses  *service.BusinessService
 	serverSince time.Time
 	appConfig   *config.Config
 }
@@ -45,6 +48,7 @@ func NewHostHandler(
 	settings *service.SettingsService,
 	rateLimit *service.RateLimitService,
 	bus *service.EventBus,
+	businesses *service.BusinessService,
 	appConfig *config.Config,
 ) *HostHandler {
 	return &HostHandler{
@@ -54,6 +58,7 @@ func NewHostHandler(
 		settings:    settings,
 		rateLimit:   rateLimit,
 		bus:         bus,
+		businesses:  businesses,
 		serverSince: time.Now().UTC(),
 		appConfig:   appConfig,
 	}
@@ -84,6 +89,7 @@ func (h *HostHandler) Provision(c *gin.Context) {
 		return
 	}
 	result, err := h.devices.Provision(c.Request.Context(), service.ProvisionRequest{
+		BusinessID:         middleware.CurrentBusiness(c).ID,
 		DeviceUUID:         req.DeviceUUID,
 		MachineFingerprint: req.MachineFingerprint,
 		OS:                 req.OS,
@@ -91,7 +97,14 @@ func (h *HostHandler) Provision(c *gin.Context) {
 		AppVersion:         req.AppVersion,
 	})
 	if err != nil {
-		ProblemInternal(c, err.Error())
+		switch {
+		case errors.Is(err, service.ErrDeviceOtherBusiness):
+			ProblemForbidden(c, httpx.CodeDeviceOtherBusiness, "This device belongs to another business")
+		case errors.Is(err, service.ErrDeviceLimitReached):
+			ProblemForbidden(c, httpx.CodeDeviceLimitReached, "This business has reached its device limit")
+		default:
+			ProblemInternal(c, err.Error())
+		}
 		return
 	}
 	observability.Event("device", "provisioned", map[string]interface{}{
@@ -213,8 +226,9 @@ func (h *HostHandler) IssueHostSignalToken(c *gin.Context) {
 		return
 	}
 	tok, exp, err := h.tokens.IssueSignalToken(c.Request.Context(), service.SignalTokenPayload{
-		DeviceID: deviceID,
-		Role:     service.SignalRoleHost,
+		DeviceID:   deviceID,
+		BusinessID: middleware.CurrentBusiness(c).ID,
+		Role:       service.SignalRoleHost,
 	})
 	if err != nil {
 		ProblemInternal(c, err.Error())
@@ -360,15 +374,32 @@ type verifyCodeReq struct {
 type verifyCodeResp struct {
 	SignalToken string `json:"signal_token"`
 	ExpiresAt   string `json:"expires_at"`
+	// What the business of the device being controlled allows.
+	Features models.BusinessFeatures `json:"features"`
 }
 
 func (h *HostHandler) VerifyAccessCode(c *gin.Context) {
 	deviceID := c.Param("device_id")
 	ip := c.ClientIP()
 
+	// A device this business may not connect to must look exactly like one that
+	// doesn't exist.
+	from := middleware.CurrentBusiness(c)
+	var target models.Business
+	reachable := false
+	device, err := h.devices.GetByDeviceID(c.Request.Context(), deviceID)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		ProblemInternal(c, err.Error())
+		return
+	}
+	if err == nil {
+		target, reachable = h.businesses.CanConnect(from, device.BusinessID)
+	}
+
 	// Rate-limit precheck (§2.10): per-IP ⇒ 429, per-device or
 	// per-(device,ip) ⇒ 403 TOO_MANY_ATTEMPTS.
-	if decision, _ := h.rateLimit.CheckVerifyPreflight(c.Request.Context(), deviceID, ip); decision.Blocked {
+	if decision, _ := h.rateLimit.CheckVerifyPreflight(c.Request.Context(), deviceID, ip); decision.Blocked &&
+		(reachable || decision.Kind == service.VerifyBlockPerIP) {
 		switch decision.Kind {
 		case service.VerifyBlockPerIP:
 			ProblemTooManyRequests(c, ProblemCodeRateLimited, decision.Reason, decision.RetryAfterSec)
@@ -388,6 +419,10 @@ func (h *HostHandler) VerifyAccessCode(c *gin.Context) {
 		return
 	}
 
+	if !reachable {
+		ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
+		return
+	}
 	exists, matches, err := h.devices.VerifyAccessCode(c.Request.Context(), deviceID, req.Code)
 	if err != nil {
 		ProblemInternal(c, err.Error())
@@ -441,9 +476,10 @@ func (h *HostHandler) VerifyAccessCode(c *gin.Context) {
 	// Code matched → reset counters and mint a single-use signal_token.
 	h.rateLimit.ResetVerifyFailures(c.Request.Context(), deviceID, ip)
 	tok, exp, err := h.tokens.IssueSignalToken(c.Request.Context(), service.SignalTokenPayload{
-		DeviceID: deviceID,
-		Role:     service.SignalRoleClient,
-		ClientID: req.ClientID,
+		DeviceID:   deviceID,
+		BusinessID: from.ID,
+		Role:       service.SignalRoleClient,
+		ClientID:   req.ClientID,
 	})
 	if err != nil {
 		ProblemInternal(c, err.Error())
@@ -451,10 +487,12 @@ func (h *HostHandler) VerifyAccessCode(c *gin.Context) {
 	}
 	observability.Event("access_verify", "accepted", map[string]interface{}{
 		"client_id": req.ClientID, "device_id": deviceID, "ip": ip, "request_id": c.GetString("request_id"),
+		"business_id": from.ID, "device_business_id": target.ID,
 	})
 	c.JSON(http.StatusOK, verifyCodeResp{
 		SignalToken: tok,
 		ExpiresAt:   exp.Format("2006-01-02T15:04:05Z"),
+		Features:    target.BusinessFeatures,
 	})
 }
 

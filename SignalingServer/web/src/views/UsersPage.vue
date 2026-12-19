@@ -4,7 +4,7 @@
       <h2>{{ t('userMgmt.title') }}</h2>
       <div class="header-actions">
         <el-button :icon="Download" size="small" @click="handleExport">{{ t('common.export') }}</el-button>
-        <el-button type="primary" :icon="Plus" size="small" @click="handleAdd">{{ t('userMgmt.addUser') }}</el-button>
+        <el-button v-if="$canEdit()" type="primary" :icon="Plus" size="small" @click="handleAdd">{{ t('userMgmt.addUser') }}</el-button>
       </div>
     </div>
 
@@ -21,12 +21,8 @@
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="filters.level" :placeholder="t('userMgmt.filterLevel')" clearable style="width: 120px" @change="handleFilter">
-          <el-option label="V1" value="V1" />
-          <el-option label="V2" value="V2" />
-          <el-option label="V3" value="V3" />
-          <el-option label="V4" value="V4" />
-          <el-option label="V5" value="V5" />
+        <el-select v-model="filters.business_id" :placeholder="t('businesses.belongsTo')" clearable style="width: 180px" @change="handleFilter">
+          <el-option v-for="b in businesses" :key="b.id" :label="b.name" :value="b.id" />
         </el-select>
         <el-select v-model="filters.status" :placeholder="t('userMgmt.filterStatus')" clearable style="width: 120px" @change="handleFilter">
           <el-option :label="t('common.enabled')" value="true" />
@@ -34,19 +30,18 @@
         </el-select>
         <el-select v-model="filters.channel_type" :placeholder="t('userMgmt.filterChannel')" clearable style="width: 140px" @change="handleFilter">
           <el-option :label="t('userMgmt.channelGlobal')" value="全球" />
-          <el-option :label="t('userMgmt.channelChina')" value="中国大陆" />
+          <el-option :label="t('userMgmt.channelNorthAmerica')" value="North America" />
         </el-select>
         <el-button :icon="Search" @click="handleSearch">{{ t('common.search') }}</el-button>
       </div>
     </el-card>
 
     <!-- Batch Toolbar -->
-    <div v-if="selectedIds.length > 0" class="batch-bar">
+    <div v-if="$canEdit() && selectedIds.length > 0" class="batch-bar">
       <span>{{ t('batch.selected', { count: selectedIds.length }) }}</span>
       <el-button size="small" @click="handleBatch('enable')">{{ t('batch.enable') }}</el-button>
       <el-button size="small" @click="handleBatch('disable')">{{ t('batch.disable') }}</el-button>
       <el-button size="small" type="danger" @click="handleBatch('delete')">{{ t('batch.delete') }}</el-button>
-      <el-button size="small" @click="handleBatch('set_level')">{{ t('batch.setLevel') }}</el-button>
     </div>
 
     <!-- Table -->
@@ -64,18 +59,16 @@
         <el-table-column type="selection" width="40" />
         <el-table-column prop="id" label="ID" width="60" sortable="custom" />
         <el-table-column prop="username" :label="t('userMgmt.username')" min-width="120" sortable="custom" />
+        <el-table-column :label="t('businesses.belongsTo')" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ businessName(row.business_id) }}</template>
+        </el-table-column>
         <el-table-column prop="phone" :label="t('userMgmt.phone')" min-width="120" />
         <el-table-column prop="email" :label="t('userMgmt.email')" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="level" :label="t('userMgmt.level')" width="90" sortable="custom">
-          <template #default="{ row }">
-            <el-tag :type="getLevelType(row.level)" size="small">{{ row.level }}</el-tag>
-          </template>
-        </el-table-column>
         <el-table-column prop="device_count" :label="t('userMgmt.deviceCount')" width="100" sortable="custom" />
         <el-table-column prop="channel_type" :label="t('userMgmt.channelType')" width="110">
           <template #default="{ row }">
-            <el-tag :type="row.channel_type === '全球' ? 'success' : 'warning'" size="small">
-              {{ row.channel_type === '全球' ? t('userMgmt.channelGlobal') : t('userMgmt.channelChina') }}
+            <el-tag :type="row.channel_type === 'North America' ? 'primary' : 'success'" size="small">
+              {{ row.channel_type === 'North America' ? t('userMgmt.channelNorthAmerica') : t('userMgmt.channelGlobal') }}
             </el-tag>
           </template>
         </el-table-column>
@@ -84,6 +77,7 @@
             <el-switch
               v-model="row.status"
               size="small"
+              :disabled="!$canEdit()"
               @click.stop
               @change="(val) => handleStatusChange(row, val)"
             />
@@ -94,7 +88,7 @@
             {{ formatDate(row.created_at) }}
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.operation')" width="150" fixed="right">
+        <el-table-column v-if="$canEdit()" :label="t('common.operation')" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click.stop="handleEdit(row)">
               <el-icon><Edit /></el-icon>
@@ -143,6 +137,11 @@
         <el-form-item :label="t('userMgmt.username')" prop="username">
           <el-input v-model="form.username" :placeholder="t('userMgmt.usernamePlaceholder')" :disabled="isEdit" />
         </el-form-item>
+        <el-form-item :label="t('businesses.belongsTo')" v-if="!isEdit">
+          <el-select v-model="form.business_id" style="width: 100%">
+            <el-option v-for="b in businesses" :key="b.id" :label="b.name" :value="b.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('userMgmt.phone')" prop="phone">
           <el-input v-model="form.phone" :placeholder="t('userMgmt.phonePlaceholder')" />
         </el-form-item>
@@ -155,22 +154,13 @@
         <el-form-item :label="t('userMgmt.password')" prop="password" v-else>
           <el-input v-model="form.password" type="password" :placeholder="t('userMgmt.passwordHint')" show-password />
         </el-form-item>
-        <el-form-item :label="t('userMgmt.level')" prop="level">
-          <el-select v-model="form.level" :placeholder="t('userMgmt.levelPlaceholder')" style="width: 100%">
-            <el-option label="V1" value="V1" />
-            <el-option label="V2" value="V2" />
-            <el-option label="V3" value="V3" />
-            <el-option label="V4" value="V4" />
-            <el-option label="V5" value="V5" />
-          </el-select>
-        </el-form-item>
         <el-form-item :label="t('userMgmt.deviceCount')" prop="device_count">
           <el-input-number v-model="form.device_count" :min="0" style="width: 100%" />
         </el-form-item>
         <el-form-item :label="t('userMgmt.channelType')" prop="channel_type">
           <el-select v-model="form.channel_type" :placeholder="t('userMgmt.channelPlaceholder')" style="width: 100%">
             <el-option :label="t('userMgmt.channelGlobal')" value="全球" />
-            <el-option :label="t('userMgmt.channelChina')" value="中国大陆" />
+            <el-option :label="t('userMgmt.channelNorthAmerica')" value="North America" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('common.status')" prop="status">
@@ -185,24 +175,6 @@
       </template>
     </el-dialog>
 
-    <!-- Batch Set Level Dialog -->
-    <el-dialog v-model="levelDialogVisible" :title="t('batch.setLevel')" width="400px" destroy-on-close>
-      <el-form>
-        <el-form-item :label="t('userMgmt.level')">
-          <el-select v-model="selectedLevel" style="width:100%" :placeholder="t('userMgmt.levelPlaceholder')">
-            <el-option label="V1" value="V1" />
-            <el-option label="V2" value="V2" />
-            <el-option label="V3" value="V3" />
-            <el-option label="V4" value="V4" />
-            <el-option label="V5" value="V5" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="levelDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="confirmBatchLevel" :disabled="!selectedLevel">{{ t('common.confirm') }}</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -213,11 +185,14 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Search, Download } from '@element-plus/icons-vue'
 import { getUsers, createUser, updateUser, deleteUser, batchUsers } from '../api/users.js'
+import { HOME_BUSINESS_ID } from '../api/businesses.js'
+import { useBusinesses } from '../utils/businesses.js'
 import { exportCSV } from '../utils/export.js'
 import CursorPagination from '../components/CursorPagination.vue'
 
 const { t } = useI18n()
 const router = useRouter()
+const { businesses, businessName } = useBusinesses()
 const loading = ref(false)
 const users = ref([])
 const selectedIds = ref([])
@@ -228,7 +203,7 @@ const formRef = ref(null)
 
 const filters = reactive({
   search: '',
-  level: '',
+  business_id: '',
   status: '',
   channel_type: ''
 })
@@ -255,7 +230,6 @@ const form = reactive({
   phone: '',
   email: '',
   password: '',
-  level: 'V1',
   device_count: 0,
   channel_type: '全球',
   status: true
@@ -271,11 +245,6 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleString('zh-CN')
 }
 
-function getLevelType(level) {
-  const types = { 'V1': '', 'V2': 'success', 'V3': 'warning', 'V4': 'danger', 'V5': 'info' }
-  return types[level] || ''
-}
-
 async function loadUsers() {
   loading.value = true
   try {
@@ -285,7 +254,7 @@ async function loadUsers() {
       sort: sort.field,
       order: sort.order,
       search: filters.search,
-      level: filters.level,
+      business_id: filters.business_id,
       status: filters.status,
       channel_type: filters.channel_type
     })
@@ -346,11 +315,11 @@ function handleAdd() {
   isEdit.value = false
   Object.assign(form, {
     id: null,
+    business_id: filters.business_id || HOME_BUSINESS_ID,
     username: '',
     phone: '',
     email: '',
     password: '',
-    level: 'V1',
     device_count: 0,
     channel_type: '全球',
     status: true
@@ -366,7 +335,6 @@ function handleEdit(row) {
     phone: row.phone,
     email: row.email,
     password: '',
-    level: row.level,
     device_count: row.device_count,
     channel_type: row.channel_type,
     status: row.status
@@ -423,19 +391,16 @@ function handleExport() {
   const columns = [
     { key: 'id', label: 'ID' },
     { key: 'username', label: 'Username' },
+    { key: 'belongs_to', label: 'Belongs To' },
     { key: 'phone', label: 'Phone' },
     { key: 'email', label: 'Email' },
-    { key: 'level', label: 'Level' },
     { key: 'device_count', label: 'Device Count' },
     { key: 'channel_type', label: 'Channel' },
     { key: 'status', label: 'Status' },
     { key: 'created_at', label: 'Created At' }
   ]
-  exportCSV(columns, users.value, 'users.csv')
+  exportCSV(columns, users.value.map((u) => ({ ...u, belongs_to: businessName(u.business_id) })), 'users.csv')
 }
-
-const levelDialogVisible = ref(false)
-const selectedLevel = ref('')
 
 function handleSelectionChange(rows) {
   selectedIds.value = rows.map(r => r.id)
@@ -444,30 +409,12 @@ function handleSelectionChange(rows) {
 async function handleBatch(action) {
   if (selectedIds.value.length === 0) return
   try {
-    // §2.2 batch op names match server enum: enable|disable|delete|set_level.
-    if (action === 'set_level') {
-      selectedLevel.value = ''
-      levelDialogVisible.value = true
-      return
-    }
     await ElMessageBox.confirm(t('batch.confirmBatch', { count: selectedIds.value.length }), t('common.tip'), { type: 'warning' })
     await batchUsers(action, selectedIds.value)
     ElMessage.success(t('batch.success'))
     loadUsers()
   } catch (e) {
     if (e !== 'cancel' && e?.message) ElMessage.error(e.message)
-  }
-}
-
-async function confirmBatchLevel() {
-  if (!selectedLevel.value) return
-  try {
-    await batchUsers('set_level', selectedIds.value, selectedLevel.value)
-    ElMessage.success(t('batch.success'))
-    levelDialogVisible.value = false
-    loadUsers()
-  } catch (e) {
-    ElMessage.error(e.message)
   }
 }
 

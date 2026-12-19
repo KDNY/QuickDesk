@@ -28,6 +28,8 @@ type SessionRecordingHandler struct {
 	recordings *service.SessionRecordingService
 	bus        *service.EventBus
 	store      SessionRecordingStore
+	devices    *service.DeviceService
+	businesses *service.BusinessService
 }
 
 // SessionRecordingStore describes where uploaded media files live and how
@@ -47,8 +49,10 @@ func NewSessionRecordingHandler(
 	recordings *service.SessionRecordingService,
 	bus *service.EventBus,
 	store SessionRecordingStore,
+	devices *service.DeviceService,
+	businesses *service.BusinessService,
 ) *SessionRecordingHandler {
-	return &SessionRecordingHandler{recordings: recordings, bus: bus, store: store}
+	return &SessionRecordingHandler{recordings: recordings, bus: bus, store: store, devices: devices, businesses: businesses}
 }
 
 type createSessionRecordingReq struct {
@@ -82,6 +86,23 @@ func (h *SessionRecordingHandler) Create(c *gin.Context) {
 	var req createSessionRecordingReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	// The switch of the business that owns the recorded device decides. A device
+	// this account can't reach counts as its own, so nothing is revealed.
+	allowed := middleware.CurrentBusiness(c)
+	device, err := h.devices.GetByDeviceID(c.Request.Context(), req.DeviceID)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		ProblemInternal(c, err.Error())
+		return
+	}
+	if err == nil {
+		if owner, ok := h.businesses.CanConnect(allowed, device.BusinessID); ok {
+			allowed = owner
+		}
+	}
+	if !allowed.SessionRecording {
+		ProblemForbidden(c, httpx.CodeFeatureOff, "Session recording is turned off for this business")
 		return
 	}
 	var startedAt time.Time

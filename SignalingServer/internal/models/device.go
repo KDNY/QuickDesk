@@ -26,6 +26,9 @@ type Device struct {
 	OSVersion          string `gorm:"size:32" json:"os_version"`
 	AppVersion         string `gorm:"size:32" json:"app_version"`
 
+	// The business whose key the device uses; see models.Business.
+	BusinessID uint `gorm:"not null;default:1;index" json:"business_id"`
+
 	// Ownership. Nil when the device is unbound (or user was deleted).
 	UserID     *uint  `gorm:"index" json:"user_id"`
 	DeviceName string `gorm:"size:128" json:"device_name"`

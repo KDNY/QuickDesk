@@ -38,13 +38,11 @@ export function deleteUser(id) {
   return authJson(`${BASE}/${id}`, { method: 'DELETE' })
 }
 
-// §2.2: POST /v1/admin/users:batch body = { ids:[...], op, level? }.
+// §2.2: POST /v1/admin/users:batch body = { ids:[...], op }.
 // Server contract (admin_users_handler.go):
-//   op ∈ {enable, disable, delete, set_level}
-//   level required when op=set_level
-export function batchUsers(op, ids, level) {
+//   op ∈ {enable, disable, delete}
+export function batchUsers(op, ids) {
   const body = { ids, op }
-  if (level !== undefined && level !== null && level !== '') body.level = level
   return authJson(`${BASE}:batch`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -78,7 +76,7 @@ function buildQuery(params) {
   if (params.sort)  q.set('sort',  params.sort)
   if (params.order) q.set('order', params.order)
   if (params.search) q.set('search', params.search)
-  if (params.level) q.set('level', params.level)
+  if (params.business_id) q.set('business_id', params.business_id)
   if (params.status !== undefined && params.status !== '') q.set('status', params.status)
   // Server reads `channel_type` (snake_case, unified per architect review).
   // Callers may pass either snake_case (preferred) or the legacy camelCase

@@ -2,7 +2,7 @@
   <div class="admin-user-page">
     <div class="page-header">
       <h2>{{ t('adminUser.title') }}</h2>
-      <el-button type="primary" size="small" @click="showCreateDialog" :icon="Plus">
+      <el-button v-if="$canEdit()" type="primary" size="small" @click="showCreateDialog" :icon="Plus">
         {{ t('adminUser.addAdmin') }}
       </el-button>
     </div>
@@ -45,7 +45,7 @@
         </el-table-column>
         <el-table-column :label="t('common.operation')" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" size="small" text @click="showEditDialog(row)">
+            <el-button v-if="$canEdit()" type="primary" size="small" text @click="showEditDialog(row)">
               {{ t('common.edit') }}
             </el-button>
             <!-- §2.2: /v1/admin/admins/me/2fa:{setup,verify,delete} only
@@ -60,7 +60,7 @@
                 {{ t('adminUser.totpDisable') }}
               </el-button>
             </template>
-            <el-button type="danger" size="small" text @click="handleDelete(row)" :disabled="row.role === 'super_admin'">
+            <el-button v-if="$canEdit()" type="danger" size="small" text @click="handleDelete(row)" :disabled="row.id === currentAdmin?.id">
               {{ t('common.delete') }}
             </el-button>
           </template>
@@ -113,13 +113,13 @@
           <el-input v-model="form.email" :placeholder="t('adminUser.emailPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('adminUser.role')" prop="role">
-          <el-select v-model="form.role" :placeholder="t('adminUser.rolePlaceholder')" style="width: 100%">
+          <el-select v-model="form.role" :disabled="isSelf" :placeholder="t('adminUser.rolePlaceholder')" style="width: 100%">
             <el-option :label="t('adminUser.roleAdmin')" value="admin" />
             <el-option :label="t('adminUser.roleSuperAdmin')" value="super_admin" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('common.status')" prop="status" v-if="isEdit">
-          <el-switch v-model="form.status" :active-text="t('common.enabled')" :inactive-text="t('common.disabled')" />
+          <el-switch v-model="form.status" :disabled="isSelf" :active-text="t('common.enabled')" :inactive-text="t('common.disabled')" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -172,6 +172,9 @@ const form = ref({
   role: 'admin',
   status: true
 })
+
+// The server refuses to turn off, downgrade or delete your own login.
+const isSelf = computed(() => isEdit.value && form.value.id === currentAdmin.value?.id)
 
 const rules = computed(() => ({
   username: [

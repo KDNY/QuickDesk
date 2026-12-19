@@ -80,19 +80,6 @@
           </div>
         </template>
         <el-form label-width="180px" label-position="top">
-          <el-form-item :label="t('settings.apiKey')">
-            <el-input
-              v-model="form.api_key"
-              :placeholder="t('settings.apiKeyPlaceholder')"
-              style="max-width:500px"
-              show-password
-              type="password"
-            />
-            <div class="form-tip">
-              {{ t('settings.apiKeyTip') }}
-            </div>
-          </el-form-item>
-
           <el-form-item :label="t('settings.allowedOrigins')">
             <div class="form-tip">
               {{ t('settings.allowedOriginsTip') }}
@@ -207,7 +194,6 @@ const form = reactive({
   turn_auth_secret: '',
   turn_credential_ttl: 86400,
   stun_urls: '',
-  api_key: '',
   allowed_origins: '',
   sms_access_key_id: '',
   sms_access_key_secret: '',
