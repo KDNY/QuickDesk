@@ -45,12 +45,14 @@ CREATE TABLE IF NOT EXISTS business_keys (
     id           BIGSERIAL PRIMARY KEY,
     business_id  BIGINT       NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
     label        VARCHAR(100) NOT NULL DEFAULT '',
-    key_hash     VARCHAR(64)  UNIQUE NOT NULL,              -- hex SHA-256; the key itself is not stored
+    key_hash     VARCHAR(64)  UNIQUE NOT NULL,              -- hex SHA-256
+    secret       TEXT         NOT NULL DEFAULT '',          -- the key, encrypted (enc:v1:...); '' = not known yet
     last4        VARCHAR(4)   NOT NULL DEFAULT '',
     status       BOOLEAN      NOT NULL DEFAULT TRUE,
     last_used_at TIMESTAMPTZ,
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+ALTER TABLE business_keys ADD COLUMN IF NOT EXISTS secret TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_business_keys_business_id ON business_keys(business_id);
 
 -- ---------------------------------------------------------------

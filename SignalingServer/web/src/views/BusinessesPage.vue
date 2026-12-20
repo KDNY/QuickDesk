@@ -90,7 +90,7 @@
     </el-dialog>
 
     <!-- Keys -->
-    <el-dialog v-model="keysVisible" :title="t('businesses.keysOf', { name: keysOf.name })" width="640px" destroy-on-close>
+    <el-dialog v-model="keysVisible" :title="t('businesses.keysOf', { name: keysOf.name })" width="720px" style="max-width: calc(100vw - 24px)" destroy-on-close>
       <p class="form-tip">{{ t('businesses.keysTip') }}</p>
       <el-table :data="keys" size="small" v-loading="keysLoading">
         <el-table-column prop="label" :label="t('businesses.keyLabel')" min-width="140" show-overflow-tooltip>
@@ -101,6 +101,14 @@
         </el-table-column>
         <el-table-column :label="t('businesses.lastUsed')" width="170">
           <template #default="{ row }">{{ row.last_used_at ? formatDate(row.last_used_at) : t('businesses.neverUsed') }}</template>
+        </el-table-column>
+        <el-table-column v-if="$canEdit()" :label="t('common.operation')" width="140">
+          <template #default="{ row }">
+            <el-button v-if="row.status && row.can_show" link type="primary" size="small" @click="showKey(row)">{{ t('businesses.showQr') }}</el-button>
+            <span v-else-if="row.status" class="form-tip">{{ t('businesses.notKept') }}</span>
+            <el-button v-else-if="keys.length > 1" link type="danger" size="small" @click="removeKey(row)">{{ t('common.delete') }}</el-button>
+            <span v-else class="form-tip">{{ t('common.off') }}</span>
+          </template>
         </el-table-column>
         <el-table-column :label="t('common.status')" width="90">
           <template #default="{ row }">
@@ -115,10 +123,9 @@
       </div>
     </el-dialog>
 
-    <!-- A new key, shown once -->
+    <!-- One key: QR code, copy, email -->
     <el-dialog v-model="secretVisible" :title="t('businesses.keyFor', { name: secretFor.name })" width="560px" style="max-width: calc(100vw - 24px)" append-to-body
                :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" @closed="secret = secretQr = ''">
-      <el-alert :title="t('businesses.keyOnce')" type="warning" show-icon :closable="false" />
       <img v-if="secretQr" :src="secretQr" :alt="t('businesses.qrAlt')" class="qr" width="200" height="200" />
       <el-input ref="secretInput" :model-value="secret" readonly class="secret" @focus="(e) => e.target.select()">
         <template #append><el-button @click="copySecret">{{ t('businesses.copy') }}</el-button></template>
@@ -132,7 +139,7 @@
       <p v-else-if="emailedTo" class="form-tip emailed" role="status">{{ t('businesses.emailSent', { email: emailedTo }) }}</p>
       <p v-else class="form-tip">{{ t(canEmail ? 'businesses.emailTip' : 'businesses.emailOff') }}</p>
       <template #footer>
-        <el-button type="primary" @click="secretVisible = false">{{ t(emailedTo ? 'businesses.done' : 'businesses.keySaved') }}</el-button>
+        <el-button type="primary" @click="secretVisible = false">{{ t('businesses.done') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -146,7 +153,8 @@ import { Plus, Refresh } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import {
   HOME_BUSINESS_ID, getBusinesses, createBusiness, updateBusiness, deleteBusiness,
-  getBusinessKeys, createBusinessKey, updateBusinessKey, emailBusinessKey,
+  getBusinessKeys, createBusinessKey, updateBusinessKey, revealBusinessKey, deleteBusinessKey,
+  emailBusinessKey,
 } from '../api/businesses.js'
 
 const FEATURES = ['remote_control', 'file_transfer', 'clipboard', 'ai_tools', 'session_recording', 'devices_view']
@@ -272,6 +280,23 @@ async function addKey() {
     const { key } = await createBusinessKey(keysOf.value.id, newLabel.value)
     newLabel.value = ''
     await showSecret(keysOf.value, key)
+    await loadKeys()
+  })
+}
+
+async function showKey(k) {
+  await run(async () => {
+    const { key } = await revealBusinessKey(keysOf.value.id, k.id)
+    await showSecret(keysOf.value, key)
+  })
+}
+
+async function removeKey(k) {
+  const text = t('businesses.keyDeleteConfirm', { label: k.label, last4: k.last4 })
+  if (!await confirmed(text, t('businesses.deleteForever'))) return
+  await run(async () => {
+    await deleteBusinessKey(keysOf.value.id, k.id)
+    ElMessage.success(t('businesses.keyDeleted'))
     await loadKeys()
   })
 }

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/repository"
@@ -58,6 +60,86 @@ func TestNoKeyMeansNobodyGetsIn(t *testing.T) {
 		_, err := s.ByKey(key)
 		wantErr(t, fmt.Sprintf("key %q", key), err, ErrKeyInvalid)
 	}
+}
+
+// Keys from before they were kept can be shown again once a device used them.
+func TestKeyCanBeShownAgain(t *testing.T) {
+	db, _ := storageDB(t)
+	ctx := context.Background()
+	s := newBusinesses(t, db, "old-key-of-the-first-server")
+	form := NewBusinessForm()
+	form.Name = "Other"
+	b, key, err := s.Create(ctx, form)
+	must(t, err)
+	keys, err := s.Keys(ctx, b.ID)
+	must(t, err)
+	shown, err := s.RevealKey(ctx, b.ID, keys[0].ID)
+	must(t, err)
+	if shown != key || !keys[0].CanShow {
+		t.Fatalf("shown %q, row %+v", shown, keys[0])
+	}
+	var stored string
+	must(t, db.Raw(`SELECT secret FROM business_keys WHERE id = ?`, keys[0].ID).Scan(&stored).Error)
+	if !strings.HasPrefix(stored, "enc:v1:") || strings.Contains(stored, key) {
+		t.Fatalf("key is not encrypted: %q", stored)
+	}
+	_, err = s.RevealKey(ctx, models.HomeBusinessID, keys[0].ID)
+	wantErr(t, "through another business", err, gorm.ErrRecordNotFound)
+
+	must(t, db.Exec(`UPDATE business_keys SET secret = ''`).Error)
+	s = newBusinesses(t, db, "")
+	_, err = s.RevealKey(ctx, b.ID, keys[0].ID)
+	wantErr(t, "not used yet", err, ErrKeyNotKept)
+	_, err = s.ByKey(key)
+	must(t, err)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if shown, err = s.RevealKey(ctx, b.ID, keys[0].ID); err == nil || time.Now().After(end) {
+			break
+		}
+	}
+	must(t, err)
+	if shown != key {
+		t.Fatalf("shown after use %q", shown)
+	}
+
+	off := false
+	_, err = s.UpdateKey(ctx, b.ID, keys[0].ID, nil, &off)
+	must(t, err)
+	_, err = s.RevealKey(ctx, b.ID, keys[0].ID)
+	wantErr(t, "off", err, ErrKeyOff)
+}
+
+func TestDeleteKey(t *testing.T) {
+	db, _ := storageDB(t)
+	ctx := context.Background()
+	s := newBusinesses(t, db, "old-key-of-the-first-server")
+	keys, err := s.Keys(ctx, models.HomeBusinessID)
+	must(t, err)
+	first := keys[0].ID
+	off := false
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "on", err, ErrKeyIsOn)
+	_, err = s.UpdateKey(ctx, models.HomeBusinessID, first, nil, &off)
+	must(t, err)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "only key", err, ErrLastKey)
+
+	_, second, err := s.CreateKey(ctx, models.HomeBusinessID, "New")
+	must(t, err)
+	_, err = s.DeleteKey(ctx, 999, first)
+	wantErr(t, "no such business", err, ErrBusinessNotFound)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	must(t, err)
+	_, err = s.ByKey("old-key-of-the-first-server")
+	wantErr(t, "deleted key", err, ErrKeyInvalid)
+	// It must not come back at the next start.
+	s = newBusinesses(t, db, "old-key-of-the-first-server")
+	_, err = s.ByKey("old-key-of-the-first-server")
+	wantErr(t, "deleted key after a restart", err, ErrKeyInvalid)
+	_, err = s.ByKey(second)
+	must(t, err)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "deleted twice", err, gorm.ErrRecordNotFound)
 }
 
 func TestBusinessKeysAndSwitches(t *testing.T) {

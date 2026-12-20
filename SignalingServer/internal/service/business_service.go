@@ -19,6 +19,9 @@ import (
 var (
 	ErrKeyInvalid        = errors.New("key is not known")
 	ErrKeyOff            = errors.New("key is turned off")
+	ErrKeyNotKept        = errors.New("this key can be shown after a device connects with it")
+	ErrKeyIsOn           = errors.New("turn the key off before deleting it")
+	ErrLastKey           = errors.New("this is the only key of the business; make another one first")
 	ErrBusinessOff       = errors.New("business is turned off")
 	ErrBusinessNotFound  = errors.New("business not found")
 	ErrBusinessNameEmpty = errors.New("name is required")
@@ -120,11 +123,14 @@ func (s *BusinessService) ByKey(key string) (models.Business, error) {
 	case !k.Status:
 		return models.Business{}, ErrKeyOff
 	}
-	s.touchKey(k.ID)
+	s.touchKey(k, key)
 	return b, nil
 }
 
-func (s *BusinessService) touchKey(id uint) {
+// touchKey notes that a key was used. It also keeps the key if it was made
+// before keys were stored, because only a request brings the whole key.
+func (s *BusinessService) touchKey(k models.BusinessKey, key string) {
+	id := k.ID
 	now := time.Now().UTC()
 	s.touchMu.Lock()
 	fresh := now.Sub(s.touched[id]) < keyTouchInterval
@@ -138,6 +144,17 @@ func (s *BusinessService) touchKey(id uint) {
 	go func() {
 		if err := s.db.Model(&models.BusinessKey{}).Where("id = ?", id).Update("last_used_at", now).Error; err != nil {
 			log.Printf("[Business] key last-used update failed key=%d: %v", id, err)
+		}
+		if k.Secret != "" {
+			return
+		}
+		// From a struct: GORM does not encrypt a value given by column name.
+		err := s.db.Model(&models.BusinessKey{}).Where("id = ?", id).Select("secret").Updates(&models.BusinessKey{Secret: key}).Error
+		if err == nil {
+			err = s.Reload()
+		}
+		if err != nil {
+			log.Printf("[Business] keeping key=%d failed: %v", id, err)
 		}
 	}()
 }
@@ -221,7 +238,7 @@ func (f *BusinessForm) check(tx *gorm.DB, id uint) error {
 	return nil
 }
 
-// Create adds a business with its first key. The key is returned only here.
+// Create adds a business with its first key.
 func (s *BusinessService) Create(ctx context.Context, f BusinessForm) (b models.Business, key string, err error) {
 	if key, err = randomBusinessKey(); err != nil {
 		return b, "", err
@@ -346,10 +363,28 @@ func (s *BusinessService) Members(ctx context.Context, id uint) (userIDs []uint,
 func (s *BusinessService) Keys(ctx context.Context, businessID uint) ([]models.BusinessKey, error) {
 	keys := []models.BusinessKey{}
 	err := s.db.WithContext(ctx).Where("business_id = ?", businessID).Order("id").Find(&keys).Error
+	for i := range keys {
+		keys[i].CanShow = keys[i].Secret != ""
+	}
 	return keys, err
 }
 
-// CreateKey adds another key to a business. The key is returned only here.
+// RevealKey returns the whole key of a row, to show or email it again.
+func (s *BusinessService) RevealKey(ctx context.Context, businessID, keyID uint) (string, error) {
+	var row models.BusinessKey
+	if err := s.db.WithContext(ctx).Where("id = ? AND business_id = ?", keyID, businessID).First(&row).Error; err != nil {
+		return "", err
+	}
+	switch {
+	case !row.Status:
+		return "", ErrKeyOff
+	case row.Secret == "":
+		return "", ErrKeyNotKept
+	}
+	return row.Secret, nil
+}
+
+// CreateKey adds another key to a business.
 func (s *BusinessService) CreateKey(ctx context.Context, businessID uint, label string) (*models.BusinessKey, string, error) {
 	if _, ok := s.Get(businessID); !ok {
 		return nil, "", ErrBusinessNotFound
@@ -403,6 +438,42 @@ func (s *BusinessService) UpdateKey(ctx context.Context, businessID, keyID uint,
 	return &row, s.Reload()
 }
 
+// DeleteKey permanently removes a key that is turned off. A business keeps at
+// least one: a home business without any would get its first key back, turned
+// on, at the next start.
+func (s *BusinessService) DeleteKey(ctx context.Context, businessID, keyID uint) (models.BusinessKey, error) {
+	var row models.BusinessKey
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var b models.Business
+		if err := lockBusiness(tx, businessID, &b); err != nil {
+			return err
+		}
+		if err := tx.Where("id = ? AND business_id = ?", keyID, businessID).First(&row).Error; err != nil {
+			return err
+		}
+		if row.Status {
+			return ErrKeyIsOn
+		}
+		var all int64
+		if err := tx.Model(&models.BusinessKey{}).Where("business_id = ?", businessID).Count(&all).Error; err != nil {
+			return err
+		}
+		if all < 2 {
+			return ErrLastKey
+		}
+		// Still off: someone may have turned it on since it was read.
+		res := tx.Where("status = FALSE").Delete(&models.BusinessKey{}, row.ID)
+		if res.Error == nil && res.RowsAffected == 0 {
+			return ErrKeyIsOn
+		}
+		return res.Error
+	})
+	if err != nil {
+		return row, err
+	}
+	return row, s.Reload()
+}
+
 // -----------------------------------------------------------------------
 // helpers
 // -----------------------------------------------------------------------
@@ -422,7 +493,7 @@ func hashKey(key string) string {
 }
 
 func newBusinessKey(businessID uint, label, key string) *models.BusinessKey {
-	row := &models.BusinessKey{BusinessID: businessID, Label: label, KeyHash: hashKey(key), Status: true}
+	row := &models.BusinessKey{BusinessID: businessID, Label: label, KeyHash: hashKey(key), Secret: key, CanShow: true, Status: true}
 	if len(key) >= 16 {
 		row.Last4 = key[len(key)-4:]
 	}

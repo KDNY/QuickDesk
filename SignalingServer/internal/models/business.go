@@ -37,13 +37,18 @@ type BusinessFeatures struct {
 
 func (Business) TableName() string { return "businesses" }
 
-// BusinessKey is an app key (X-API-Key) of a business. Only its hash is stored;
-// the key itself is shown once, when it is made.
+// BusinessKey is an app key (X-API-Key) of a business. Requests are
+// checked against its hash. The key itself is kept encrypted, so a super admin
+// can show its QR code or email it again.
 type BusinessKey struct {
-	ID         uint       `gorm:"primaryKey" json:"id"`
-	BusinessID uint       `gorm:"not null;index" json:"business_id"`
-	Label      string     `gorm:"size:100;not null" json:"label"`
-	KeyHash    string     `gorm:"size:64;not null;uniqueIndex" json:"-"` // hex SHA-256
+	ID         uint   `gorm:"primaryKey" json:"id"`
+	BusinessID uint   `gorm:"not null;index" json:"business_id"`
+	Label      string `gorm:"size:100;not null" json:"label"`
+	KeyHash    string `gorm:"size:64;not null;uniqueIndex" json:"-"` // hex SHA-256
+	// Encrypted in the database; see package accesscode. Empty for a key from
+	// before it was kept, until a device uses that key.
+	Secret     string     `gorm:"type:text;not null;serializer:accesscode" json:"-"`
+	CanShow    bool       `gorm:"-" json:"can_show"` // Secret is there
 	Last4      string     `gorm:"column:last4;size:4;not null" json:"last4"`
 	Status     bool       `gorm:"not null" json:"status"`
 	LastUsedAt *time.Time `json:"last_used_at"`

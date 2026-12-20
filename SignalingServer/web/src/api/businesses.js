@@ -13,7 +13,7 @@ export function getBusinesses() {
   return authJson(BASE)
 }
 
-// Returns {business, key}. The key is never shown again.
+// Returns {business, key}.
 export function createBusiness(data) {
   return send(BASE, 'POST', data)
 }
@@ -31,7 +31,7 @@ export async function getBusinessKeys(id) {
   return (await authJson(`${BASE}/${id}/keys`)).items || []
 }
 
-// Returns {item, key}. The key is never shown again.
+// Returns {item, key}.
 export function createBusinessKey(id, label) {
   return send(`${BASE}/${id}/keys`, 'POST', { label })
 }
@@ -40,8 +40,17 @@ export function updateBusinessKey(id, keyId, data) {
   return send(`${BASE}/${id}/keys/${keyId}`, 'PATCH', data)
 }
 
-// Emails a key that was just made. The server only keeps its hash, so the key
-// has to come along.
+// The key must be off, and not the only one of the business.
+export function deleteBusinessKey(id, keyId) {
+  return send(`${BASE}/${id}/keys/${keyId}`, 'DELETE', {})
+}
+
+// Returns {key}: the whole key, to show or email it again.
+export function revealBusinessKey(id, keyId) {
+  return send(`${BASE}/${id}/keys/${keyId}/reveal`, 'POST', {})
+}
+
+// Emails the key that is on screen.
 export function emailBusinessKey(id, key, email) {
   return send(`${BASE}/${id}/key-emails`, 'POST', { key, email })
 }

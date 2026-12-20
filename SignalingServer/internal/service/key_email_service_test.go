@@ -26,7 +26,7 @@ func keyEmails(t *testing.T, cfg config.EmailConfig, handler http.HandlerFunc) *
 
 var testEmailConfig = config.EmailConfig{
 	ResendKey: "re_test", From: "Support <no-reply@example.com>", Enabled: true,
-	DownloadURL: "https://download.example.com", SupportPhone: "555-0100",
+	DownloadURL: "https://example.com/downloads", DownloadCode: "open-123", SupportPhone: "555-0100",
 }
 
 func TestKeyEmailHasTheKeyAndAQRCode(t *testing.T) {
@@ -52,7 +52,7 @@ func TestKeyEmailHasTheKeyAndAQRCode(t *testing.T) {
 	if auth != "Bearer re_test" || sent.From != testEmailConfig.From || len(sent.To) != 1 || sent.To[0] != "owner@example.com" {
 		t.Fatalf("auth %q from %q to %v", auth, sent.From, sent.To)
 	}
-	for _, want := range []string{"dsk_0123", "https://download.example.com", "555-0100", "DialPOS Support"} {
+	for _, want := range []string{"dsk_0123", "https://example.com/downloads", "open-123", "555-0100", "DialPOS Support"} {
 		if !strings.Contains(sent.HTML, want) || !strings.Contains(sent.Text, want) {
 			t.Errorf("%q is missing from the email", want)
 		}
