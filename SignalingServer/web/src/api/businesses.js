@@ -40,6 +40,11 @@ export function updateBusinessKey(id, keyId, data) {
   return send(`${BASE}/${id}/keys/${keyId}`, 'PATCH', data)
 }
 
+// The key must be off, and not the only one of the business.
+export function deleteBusinessKey(id, keyId) {
+  return send(`${BASE}/${id}/keys/${keyId}`, 'DELETE', {})
+}
+
 // Returns {key}: the whole key, to show or email it again.
 export function revealBusinessKey(id, keyId) {
   return send(`${BASE}/${id}/keys/${keyId}/reveal`, 'POST', {})

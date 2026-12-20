@@ -102,10 +102,12 @@
         <el-table-column :label="t('businesses.lastUsed')" width="170">
           <template #default="{ row }">{{ row.last_used_at ? formatDate(row.last_used_at) : t('businesses.neverUsed') }}</template>
         </el-table-column>
-        <el-table-column v-if="$canEdit()" :label="t('businesses.share')" width="140">
+        <el-table-column v-if="$canEdit()" :label="t('common.operation')" width="140">
           <template #default="{ row }">
             <el-button v-if="row.status && row.can_show" link type="primary" size="small" @click="showKey(row)">{{ t('businesses.showQr') }}</el-button>
-            <span v-else class="form-tip">{{ t(row.status ? 'businesses.notKept' : 'common.off') }}</span>
+            <span v-else-if="row.status" class="form-tip">{{ t('businesses.notKept') }}</span>
+            <el-button v-else-if="keys.length > 1" link type="danger" size="small" @click="removeKey(row)">{{ t('common.delete') }}</el-button>
+            <span v-else class="form-tip">{{ t('common.off') }}</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.status')" width="90">
@@ -151,7 +153,8 @@ import { Plus, Refresh } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import {
   HOME_BUSINESS_ID, getBusinesses, createBusiness, updateBusiness, deleteBusiness,
-  getBusinessKeys, createBusinessKey, updateBusinessKey, revealBusinessKey, emailBusinessKey,
+  getBusinessKeys, createBusinessKey, updateBusinessKey, revealBusinessKey, deleteBusinessKey,
+  emailBusinessKey,
 } from '../api/businesses.js'
 
 const FEATURES = ['remote_control', 'file_transfer', 'clipboard', 'ai_tools', 'session_recording', 'devices_view']
@@ -285,6 +288,16 @@ async function showKey(k) {
   await run(async () => {
     const { key } = await revealBusinessKey(keysOf.value.id, k.id)
     await showSecret(keysOf.value, key)
+  })
+}
+
+async function removeKey(k) {
+  const text = t('businesses.keyDeleteConfirm', { label: k.label, last4: k.last4 })
+  if (!await confirmed(text, t('businesses.deleteForever'))) return
+  await run(async () => {
+    await deleteBusinessKey(keysOf.value.id, k.id)
+    ElMessage.success(t('businesses.keyDeleted'))
+    await loadKeys()
   })
 }
 

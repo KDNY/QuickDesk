@@ -421,6 +421,7 @@ func main() {
 		adminGuarded.GET("/businesses/:id/keys", adminBusinessesHandler.ListKeys)
 		adminGuarded.POST("/businesses/:id/keys", adminBusinessesHandler.CreateKey)
 		adminGuarded.PATCH("/businesses/:id/keys/:key_id", adminBusinessesHandler.PatchKey)
+		adminGuarded.DELETE("/businesses/:id/keys/:key_id", adminBusinessesHandler.DeleteKey)
 		adminGuarded.POST("/businesses/:id/keys/:key_id/reveal", adminBusinessesHandler.RevealKey)
 		adminGuarded.POST("/businesses/:id/key-emails", adminBusinessesHandler.EmailKey)
 

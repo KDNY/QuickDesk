@@ -159,6 +159,18 @@ func (h *AdminBusinessesHandler) PatchKey(c *gin.Context) {
 	c.JSON(http.StatusOK, row)
 }
 
+// DeleteKey handles DELETE /v1/admin/businesses/:id/keys/:key_id. The key must
+// be off.
+func (h *AdminBusinessesHandler) DeleteKey(c *gin.Context) {
+	row, err := h.businesses.DeleteKey(c.Request.Context(), parseUint(c.Param("id")), parseUint(c.Param("key_id")))
+	if err != nil {
+		writeBusinessProblem(c, err)
+		return
+	}
+	h.log(c, "business.key.delete", row.BusinessID, fmt.Sprintf("key %d, %s, ends in %s", row.ID, row.Label, row.Last4))
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
 // RevealKey handles POST /v1/admin/businesses/:id/keys/:key_id/reveal: returns
 // the whole key for its QR code. POST, so only super admins can and nothing
 // caches it.
@@ -285,7 +297,8 @@ func writeBusinessProblem(c *gin.Context, err error) {
 		ProblemNotFound(c, ProblemCodeNotFound, "Key not found")
 	case errors.Is(err, service.ErrBusinessNameEmpty), errors.Is(err, service.ErrDeviceLimitValue):
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
-	case errors.Is(err, service.ErrKeyInvalid), errors.Is(err, service.ErrKeyOff), errors.Is(err, service.ErrKeyNotKept):
+	case errors.Is(err, service.ErrKeyInvalid), errors.Is(err, service.ErrKeyOff), errors.Is(err, service.ErrKeyNotKept),
+		errors.Is(err, service.ErrKeyIsOn), errors.Is(err, service.ErrLastKey):
 		ProblemConflict(c, ProblemCodeConflict, err.Error())
 	case errors.Is(err, service.ErrEmailOff):
 		ProblemConflict(c, "EMAIL_OFF", err.Error())

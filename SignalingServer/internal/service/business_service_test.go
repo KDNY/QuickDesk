@@ -109,6 +109,39 @@ func TestKeyCanBeShownAgain(t *testing.T) {
 	wantErr(t, "off", err, ErrKeyOff)
 }
 
+func TestDeleteKey(t *testing.T) {
+	db, _ := storageDB(t)
+	ctx := context.Background()
+	s := newBusinesses(t, db, "old-key-of-the-first-server")
+	keys, err := s.Keys(ctx, models.HomeBusinessID)
+	must(t, err)
+	first := keys[0].ID
+	off := false
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "on", err, ErrKeyIsOn)
+	_, err = s.UpdateKey(ctx, models.HomeBusinessID, first, nil, &off)
+	must(t, err)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "only key", err, ErrLastKey)
+
+	_, second, err := s.CreateKey(ctx, models.HomeBusinessID, "New")
+	must(t, err)
+	_, err = s.DeleteKey(ctx, 999, first)
+	wantErr(t, "no such business", err, ErrBusinessNotFound)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	must(t, err)
+	_, err = s.ByKey("old-key-of-the-first-server")
+	wantErr(t, "deleted key", err, ErrKeyInvalid)
+	// It must not come back at the next start.
+	s = newBusinesses(t, db, "old-key-of-the-first-server")
+	_, err = s.ByKey("old-key-of-the-first-server")
+	wantErr(t, "deleted key after a restart", err, ErrKeyInvalid)
+	_, err = s.ByKey(second)
+	must(t, err)
+	_, err = s.DeleteKey(ctx, models.HomeBusinessID, first)
+	wantErr(t, "deleted twice", err, gorm.ErrRecordNotFound)
+}
+
 func TestBusinessKeysAndSwitches(t *testing.T) {
 	db, _ := storageDB(t)
 	ctx := context.Background()

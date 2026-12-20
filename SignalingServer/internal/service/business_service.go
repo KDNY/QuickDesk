@@ -20,6 +20,8 @@ var (
 	ErrKeyInvalid        = errors.New("key is not known")
 	ErrKeyOff            = errors.New("key is turned off")
 	ErrKeyNotKept        = errors.New("this key can be shown after a device connects with it")
+	ErrKeyIsOn           = errors.New("turn the key off before deleting it")
+	ErrLastKey           = errors.New("this is the only key of the business; make another one first")
 	ErrBusinessOff       = errors.New("business is turned off")
 	ErrBusinessNotFound  = errors.New("business not found")
 	ErrBusinessNameEmpty = errors.New("name is required")
@@ -434,6 +436,42 @@ func (s *BusinessService) UpdateKey(ctx context.Context, businessID, keyID uint,
 		}
 	}
 	return &row, s.Reload()
+}
+
+// DeleteKey permanently removes a key that is turned off. A business keeps at
+// least one: a home business without any would get its first key back, turned
+// on, at the next start.
+func (s *BusinessService) DeleteKey(ctx context.Context, businessID, keyID uint) (models.BusinessKey, error) {
+	var row models.BusinessKey
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var b models.Business
+		if err := lockBusiness(tx, businessID, &b); err != nil {
+			return err
+		}
+		if err := tx.Where("id = ? AND business_id = ?", keyID, businessID).First(&row).Error; err != nil {
+			return err
+		}
+		if row.Status {
+			return ErrKeyIsOn
+		}
+		var all int64
+		if err := tx.Model(&models.BusinessKey{}).Where("business_id = ?", businessID).Count(&all).Error; err != nil {
+			return err
+		}
+		if all < 2 {
+			return ErrLastKey
+		}
+		// Still off: someone may have turned it on since it was read.
+		res := tx.Where("status = FALSE").Delete(&models.BusinessKey{}, row.ID)
+		if res.Error == nil && res.RowsAffected == 0 {
+			return ErrKeyIsOn
+		}
+		return res.Error
+	})
+	if err != nil {
+		return row, err
+	}
+	return row, s.Reload()
 }
 
 // -----------------------------------------------------------------------
