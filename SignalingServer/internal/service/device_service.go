@@ -365,22 +365,27 @@ func (s *DeviceService) Rename(ctx context.Context, deviceID string, userID uint
 		apply(&own.RestaurantName, in.RestaurantName, d.RestaurantName)
 		apply(&own.StationName, in.StationName, d.StationName)
 
-		// A map, not the struct: GORM would replace status=false by its default.
-		now := time.Now().UTC()
-		if err := tx.Model(&models.UserDevice{}).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}, {Name: "device_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"restaurant_name", "station_name", "updated_at"}),
-		}).Create(map[string]interface{}{
-			"user_id": userID, "device_id": deviceID, "status": registered,
-			"restaurant_name": own.RestaurantName, "station_name": own.StationName,
-			"first_bound_at": now, "created_at": now, "updated_at": now,
-		}).Error; err != nil {
+		if err := saveOwnNames(tx, userID, deviceID, registered, own); err != nil {
 			return err
 		}
 		restaurant, station = DisplayNames(&d, own)
 		return nil
 	})
 	return restaurant, station, registered, err
+}
+
+// saveOwnNames stores the names an account uses for a device.
+func saveOwnNames(tx *gorm.DB, userID uint, deviceID string, registered bool, own models.UserDevice) error {
+	// A map, not the struct: GORM would replace status=false by its default.
+	now := time.Now().UTC()
+	return tx.Model(&models.UserDevice{}).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "device_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"restaurant_name", "station_name", "updated_at"}),
+	}).Create(map[string]interface{}{
+		"user_id": userID, "device_id": deviceID, "status": registered,
+		"restaurant_name": own.RestaurantName, "station_name": own.StationName,
+		"first_bound_at": now, "created_at": now, "updated_at": now,
+	}).Error
 }
 
 // cleanStationName makes a name safe for a one-line list: control

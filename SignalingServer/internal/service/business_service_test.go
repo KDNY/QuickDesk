@@ -208,10 +208,58 @@ func TestBusinessesAreKeptApart(t *testing.T) {
 	must(t, devices.SetAccessCode(ctx, first.DeviceID, "123456"))
 	_, err = devices.BindToUser(ctx, models.HomeBusinessID, first.DeviceID, 1, "123456")
 	wantErr(t, "bind another business's device", err, gorm.ErrRecordNotFound)
-	_, err = favorites.Add(ctx, models.HomeBusinessID, 1, FavoriteInput{DeviceID: first.DeviceID})
-	wantErr(t, "favorite another business's device", err, gorm.ErrRecordNotFound)
 	_, err = devices.BindToUser(ctx, other.ID, first.DeviceID, u.ID, "123456")
 	must(t, err)
+
+	// Support (account 1, home business) keeps it in its list; the owner stays.
+	save := func(businessID, userID uint, id, code string) error {
+		_, err := favorites.SaveForSupport(ctx, businessID, userID, id, code)
+		return err
+	}
+	wantErr(t, "save without a code", save(models.HomeBusinessID, 1, first.DeviceID, ""), ErrBindProofRequired)
+	wantErr(t, "save with a wrong code", save(models.HomeBusinessID, 1, first.DeviceID, "000000"), ErrBindProofInvalid)
+	must(t, save(models.HomeBusinessID, 1, first.DeviceID, "123456"))
+	mine := "Till"
+	_, _, _, err = devices.Rename(ctx, first.DeviceID, 1, RenameInput{StationName: &mine})
+	must(t, err)
+	must(t, save(models.HomeBusinessID, 1, first.DeviceID, "123456")) // again: the typed name stays
+	supportSees := func(code string) {
+		t.Helper()
+		saved, err := favorites.List(ctx, 1)
+		must(t, err)
+		if len(saved) != 1 || saved[0].AccessPassword != code || saved[0].RestaurantName != "Other" || saved[0].StationName != "Till" {
+			t.Fatalf("support's list, want code %q: %+v", code, saved)
+		}
+	}
+	supportSees("123456")
+	must(t, devices.SetAccessCode(ctx, first.DeviceID, "654321"))
+	supportSees("654321") // the device's current code
+	if ids, err := favorites.SupportAccounts(ctx, first.DeviceID); err != nil || fmt.Sprint(ids) != "[1]" {
+		t.Fatalf("support accounts: %v %v", ids, err)
+	}
+	_, err = favorites.Add(ctx, other.ID, u.ID, FavoriteInput{DeviceID: first.DeviceID})
+	must(t, err)
+	if list, err := favorites.List(ctx, u.ID); err != nil || len(list) != 1 || list[0].AccessPassword != "" {
+		t.Fatalf("a favorite without proof shows a code: %+v %v", list, err)
+	}
+	must(t, favorites.Delete(ctx, u.ID, first.DeviceID))
+	if d, err := repo.GetByDeviceID(ctx, first.DeviceID); err != nil || d.UserID == nil || *d.UserID != u.ID || d.BusinessID != other.ID {
+		t.Fatalf("the owner changed: %+v %v", d, err)
+	}
+
+	// Never the other way round, and not without the business's permission.
+	home, err := devices.Provision(ctx, ProvisionRequest{BusinessID: models.HomeBusinessID, DeviceUUID: "home"})
+	must(t, err)
+	must(t, devices.SetAccessCode(ctx, home.DeviceID, "123456"))
+	wantErr(t, "business saves a home device", save(other.ID, u.ID, home.DeviceID, "123456"), gorm.ErrRecordNotFound)
+	_, err = favorites.Add(ctx, other.ID, u.ID, FavoriteInput{DeviceID: home.DeviceID})
+	wantErr(t, "business favorites a home device", err, gorm.ErrRecordNotFound)
+	must(t, db.Exec("UPDATE businesses SET allow_support = false WHERE id = ?", other.ID).Error)
+	supportSees("")
+	wantErr(t, "save with support off", save(models.HomeBusinessID, 1, first.DeviceID, "654321"), gorm.ErrRecordNotFound)
+	must(t, db.Exec("UPDATE businesses SET allow_support = true WHERE id = ?", other.ID).Error)
+	_, err = favorites.Add(ctx, models.HomeBusinessID, 1, FavoriteInput{DeviceID: first.DeviceID})
+	wantErr(t, "favorite another business's device without proof", err, gorm.ErrRecordNotFound)
 	_, err = favorites.Add(ctx, other.ID, u.ID, FavoriteInput{DeviceID: first.DeviceID})
 	must(t, err)
 

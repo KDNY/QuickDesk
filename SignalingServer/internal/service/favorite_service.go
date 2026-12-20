@@ -8,6 +8,7 @@ import (
 	"quickdesk/signaling/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // FavoriteService implements the user-scoped /v1/me/favorites surface.
@@ -47,8 +48,25 @@ func (s *FavoriteService) List(ctx context.Context, userID uint) ([]FavoriteItem
 		ids = append(ids, f.DeviceID)
 	}
 	own := registrations(s.db.WithContext(ctx), userID, ids)
+
+	// A device saved for support comes with its current code, like the devices
+	// the account owns (see SaveForSupport).
+	var supported []models.Device
+	if err := supportedDevices(s.db.WithContext(ctx)).
+		Where("device_id IN ? AND ? IN (SELECT id FROM users WHERE business_id = ?)", ids, userID, models.HomeBusinessID).
+		Find(&supported).Error; err != nil {
+		return nil, err
+	}
+	codes := make(map[string]string, len(supported))
+	for _, d := range supported {
+		codes[d.DeviceID] = d.AccessCode
+	}
+
 	out := make([]FavoriteItem, 0, len(favorites))
 	for _, f := range favorites {
+		if code := codes[f.DeviceID]; code != "" {
+			f.AccessPassword = code
+		}
 		out = append(out, FavoriteItem{f, own[f.DeviceID].RestaurantName, own[f.DeviceID].StationName})
 	}
 	return out, nil
@@ -58,6 +76,64 @@ type FavoriteInput struct {
 	DeviceID       string
 	DeviceName     string
 	AccessPassword string
+}
+
+// supportedDevices are the devices of customers that allow our support.
+func supportedDevices(db *gorm.DB) *gorm.DB {
+	return db.Where("business_id IN (SELECT id FROM businesses WHERE id <> ? AND status AND allow_support)", models.HomeBusinessID)
+}
+
+// SaveForSupport puts a customer's device in the favorites of an account of the
+// home business; the customer stays the owner. It takes the device's current
+// access code as proof, once: it is the only way such a device gets into the
+// favorites, so List can hand out the current code afterwards. Fails with
+// gorm.ErrRecordNotFound for everyone and everything else.
+func (s *FavoriteService) SaveForSupport(ctx context.Context, businessID, userID uint, deviceID, accessCode string) (*FavoriteItem, error) {
+	if businessID != models.HomeBusinessID {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var out FavoriteItem
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var d models.Device
+		if err := supportedDevices(tx).Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
+			return err
+		}
+		if err := CheckBindProof(&d, userID, accessCode); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		fav := models.UserFavorite{UserID: userID, DeviceID: deviceID, DeviceName: d.DeviceName, CreatedAt: now, UpdatedAt: now}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&fav).Error; err != nil {
+			return err
+		}
+
+		// Start with the names the device reports; names already typed stay.
+		own := registrations(tx, userID, []string{deviceID})[deviceID]
+		own.RestaurantName, own.StationName = DisplayNames(&d, own)
+		if own.RestaurantName == "" {
+			if err := tx.Model(&models.Business{}).Select("name").Where("id = ?", d.BusinessID).Scan(&own.RestaurantName).Error; err != nil {
+				return err
+			}
+		}
+		fav.AccessPassword = d.AccessCode
+		out = FavoriteItem{fav, own.RestaurantName, own.StationName}
+		return saveOwnNames(tx, userID, deviceID, false, own)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SupportAccounts lists the accounts that saved a customer's device for support.
+func (s *FavoriteService) SupportAccounts(ctx context.Context, deviceID string) ([]uint, error) {
+	var ids []uint
+	err := s.db.WithContext(ctx).Model(&models.UserFavorite{}).
+		Where("device_id = ? AND device_id IN (?)", deviceID,
+			supportedDevices(s.db.WithContext(ctx).Model(&models.Device{})).Select("device_id")).
+		Where("user_id IN (SELECT id FROM users WHERE business_id = ?)", models.HomeBusinessID).
+		Pluck("user_id", &ids).Error
+	return ids, err
 }
 
 // Add fails with gorm.ErrRecordNotFound unless the device is registered and in

@@ -164,6 +164,57 @@ type bindDeviceReq struct {
 	AccessCode string `json:"access_code"`
 }
 
+// codeGuessAllowed applies the brute-force limits of access-code:verify and
+// answers the request when they are reached.
+func (h *DeviceHandler) codeGuessAllowed(c *gin.Context, deviceID string) bool {
+	decision, _ := h.rateLimit.CheckVerifyPreflight(c.Request.Context(), deviceID, c.ClientIP())
+	if !decision.Blocked {
+		return true
+	}
+	if decision.RetryAfterSec > 0 {
+		c.Header("Retry-After", fmt.Sprintf("%d", decision.RetryAfterSec))
+	}
+	ProblemForbidden(c, ProblemCodeTooManyAttempts, decision.Reason)
+	return false
+}
+
+func (h *DeviceHandler) writeBindErr(c *gin.Context, deviceID string, err error) {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
+	case errors.Is(err, service.ErrBindProofRequired):
+		ProblemForbidden(c, ProblemCodeForbidden, err.Error())
+	case errors.Is(err, service.ErrBindProofInvalid):
+		h.rateLimit.RecordVerifyFailure(c.Request.Context(), deviceID, c.ClientIP())
+		ProblemForbidden(c, ProblemCodeInvalidCode, err.Error())
+	default:
+		ProblemInternal(c, err.Error())
+	}
+}
+
+// saveForSupport answers for a device that is not in the account's business: an
+// account of the home business gets a customer's device as a favorite and the
+// customer stays the owner. Call codeGuessAllowed first.
+func (h *DeviceHandler) saveForSupport(c *gin.Context, uid uint, deviceID, accessCode string) {
+	saved, err := h.favorites.SaveForSupport(c.Request.Context(), middleware.CurrentBusiness(c).ID, uid, deviceID, accessCode)
+	if err != nil {
+		h.writeBindErr(c, deviceID, err)
+		return
+	}
+	observability.Event("device", "saved_for_support", map[string]interface{}{
+		"device_id":  deviceID,
+		"request_id": c.GetString("request_id"),
+		"user_id":    uid,
+	})
+	h.bus.Publish(c.Request.Context(), service.Event{
+		Type:     service.EventFavoriteAdded,
+		UserID:   uid,
+		DeviceID: deviceID,
+		Data:     map[string]interface{}{"device_id": deviceID},
+	})
+	c.JSON(http.StatusOK, saved)
+}
+
 // Bind handles POST /v1/me/devices.
 func (h *DeviceHandler) Bind(c *gin.Context) {
 	uid := middleware.MustUserID(c)
@@ -172,33 +223,16 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	ip := c.ClientIP()
-	if req.AccessCode != "" {
-		// Same brute-force limits as access-code:verify.
-		if decision, _ := h.rateLimit.CheckVerifyPreflight(c.Request.Context(), req.DeviceID, ip); decision.Blocked {
-			if decision.RetryAfterSec > 0 {
-				c.Header("Retry-After", fmt.Sprintf("%d", decision.RetryAfterSec))
-			}
-			ProblemForbidden(c, ProblemCodeTooManyAttempts, decision.Reason)
-			return
-		}
+	if req.AccessCode != "" && !h.codeGuessAllowed(c, req.DeviceID) {
+		return
 	}
 	result, err := h.devices.BindToUser(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.DeviceID, uid, req.AccessCode)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		h.saveForSupport(c, uid, req.DeviceID, req.AccessCode)
+		return
+	}
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
-			return
-		}
-		if errors.Is(err, service.ErrBindProofRequired) {
-			ProblemForbidden(c, ProblemCodeForbidden, err.Error())
-			return
-		}
-		if errors.Is(err, service.ErrBindProofInvalid) {
-			h.rateLimit.RecordVerifyFailure(c.Request.Context(), req.DeviceID, ip)
-			ProblemForbidden(c, ProblemCodeInvalidCode, err.Error())
-			return
-		}
-		ProblemInternal(c, err.Error())
+		h.writeBindErr(c, req.DeviceID, err)
 		return
 	}
 
@@ -541,7 +575,9 @@ func (h *DeviceHandler) AddFavorite(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			ProblemNotFound(c, ProblemCodeDeviceNotFound, "Device not registered")
+			if h.codeGuessAllowed(c, req.DeviceID) {
+				h.saveForSupport(c, uid, req.DeviceID, req.AccessPassword)
+			}
 			return
 		}
 		ProblemInternal(c, err.Error())
