@@ -365,6 +365,21 @@ func (s *BusinessService) CreateKey(ctx context.Context, businessID uint, label 
 	return row, key, s.Reload()
 }
 
+// KeyRow returns the stored row of a working key that belongs to the business.
+// Unlike ByKey it does not count as the key being used.
+func (s *BusinessService) KeyRow(businessID uint, key string) (models.BusinessKey, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	k, known := s.keys[hashKey(key)]
+	switch {
+	case !known || k.BusinessID != businessID:
+		return models.BusinessKey{}, ErrKeyInvalid
+	case !k.Status:
+		return models.BusinessKey{}, ErrKeyOff
+	}
+	return k, nil
+}
+
 // UpdateKey changes a key's label or turns it on or off; nil leaves a value.
 func (s *BusinessService) UpdateKey(ctx context.Context, businessID, keyID uint, label *string, status *bool) (*models.BusinessKey, error) {
 	var row models.BusinessKey

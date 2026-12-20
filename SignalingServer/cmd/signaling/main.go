@@ -230,7 +230,8 @@ func main() {
 	adminTOTPHandler := handler.NewAdminTOTPHandler(adminUserService, db)
 	adminAdminsHandler := handler.NewAdminAdminsHandler(adminUserService, tokenService, auditService)
 	adminUsersHandler := handler.NewAdminUsersHandler(userService, tokenService, bus, auditService, presenceService, db, businessService)
-	adminBusinessesHandler := handler.NewAdminBusinessesHandler(businessService, deviceService, realtimeHandler, tokenService, bus, auditService)
+	adminBusinessesHandler := handler.NewAdminBusinessesHandler(businessService, deviceService, realtimeHandler, tokenService, bus, auditService,
+		service.NewKeyEmailService(cfg.Email, settingsService))
 	adminDevicesHandler := handler.NewAdminDevicesHandler(deviceService, presenceService, bus, auditService, db)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsService, bus, auditService)
 	adminPresetHandler := handler.NewAdminPresetHandler(presetService, auditService)
@@ -417,6 +418,7 @@ func main() {
 		adminGuarded.GET("/businesses/:id/keys", adminBusinessesHandler.ListKeys)
 		adminGuarded.POST("/businesses/:id/keys", adminBusinessesHandler.CreateKey)
 		adminGuarded.PATCH("/businesses/:id/keys/:key_id", adminBusinessesHandler.PatchKey)
+		adminGuarded.POST("/businesses/:id/key-emails", adminBusinessesHandler.EmailKey)
 
 		// Admin accounts (CRUD over the admin users themselves).
 		adminGuarded.GET("/admins", adminAdminsHandler.List)

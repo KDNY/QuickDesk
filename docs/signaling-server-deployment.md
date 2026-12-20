@@ -63,6 +63,15 @@ These parameters can be preset in `.env` or configured later in the admin panel 
 > 
 > **SMS:** Aliyun SMS enables phone number verification for login/register. SMS is auto-enabled when all four fields are set; leave any empty to disable.
 
+**Email (optional, `.env` only):** read at every start, not shown in the admin panel.
+
+| Variable | Description |
+|----------|-------------|
+| `RESEND_API_KEY` | Resend API key. With `EMAIL_FROM` set too, the Businesses page can email a new key to the business |
+| `EMAIL_FROM` | Sender, for example `Support <no-reply@example.com>`, on a domain verified in Resend |
+| `EMAIL_DOWNLOAD_URL` | Download page linked in the email (optional) |
+| `EMAIL_SUPPORT_PHONE` | Phone number shown in the email (optional) |
+
 ### Persistent Data Directory
 
 All Docker deployment scripts store user data in a host directory by default. Data is not stored inside the Docker image. The default directory is `~/.quickdesk/signaling/<instance-name>`, which is usually writable on Linux, macOS and Windows Git Bash/WSL. If `--name` is omitted, the instance name is derived from the port, for example port `8000` becomes `port-8000`:

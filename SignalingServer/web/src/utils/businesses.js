@@ -9,7 +9,7 @@ export function useBusinesses() {
   const businessName = (id) => businesses.value.find((b) => b.id === id)?.name || '-'
   onMounted(async () => {
     try {
-      businesses.value = await getBusinesses()
+      businesses.value = (await getBusinesses()).items || []
     } catch (e) {
       ElMessage.error(e.message)
     }
