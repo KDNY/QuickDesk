@@ -116,15 +116,23 @@
     </el-dialog>
 
     <!-- A new key, shown once -->
-    <el-dialog v-model="secretVisible" :title="t('businesses.keyFor', { name: secretFor })" width="560px" append-to-body
-               :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" @closed="secret = ''">
+    <el-dialog v-model="secretVisible" :title="t('businesses.keyFor', { name: secretFor.name })" width="560px" style="max-width: calc(100vw - 24px)" append-to-body
+               :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" @closed="secret = secretQr = ''">
       <el-alert :title="t('businesses.keyOnce')" type="warning" show-icon :closable="false" />
+      <img v-if="secretQr" :src="secretQr" :alt="t('businesses.qrAlt')" class="qr" width="200" height="200" />
       <el-input ref="secretInput" :model-value="secret" readonly class="secret" @focus="(e) => e.target.select()">
         <template #append><el-button @click="copySecret">{{ t('businesses.copy') }}</el-button></template>
       </el-input>
       <p class="form-tip">{{ t('businesses.keyHowTo') }}</p>
+      <div v-if="canEmail" class="new-key">
+        <el-input v-model="emailTo" type="email" maxlength="254" :placeholder="t('businesses.emailPlaceholder')" :aria-label="t('businesses.emailPlaceholder')" @keyup.enter="emailSecret" />
+        <el-button type="primary" plain :loading="emailing" :disabled="!emailTo.trim()" @click="emailSecret">{{ t('businesses.emailSend') }}</el-button>
+      </div>
+      <p v-if="emailError" class="form-tip email-error" role="alert">{{ emailError }}</p>
+      <p v-else-if="emailedTo" class="form-tip emailed" role="status">{{ t('businesses.emailSent', { email: emailedTo }) }}</p>
+      <p v-else class="form-tip">{{ t(canEmail ? 'businesses.emailTip' : 'businesses.emailOff') }}</p>
       <template #footer>
-        <el-button type="primary" @click="secretVisible = false">{{ t('businesses.keySaved') }}</el-button>
+        <el-button type="primary" @click="secretVisible = false">{{ t(emailedTo ? 'businesses.done' : 'businesses.keySaved') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -135,15 +143,17 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
+import QRCode from 'qrcode'
 import {
   HOME_BUSINESS_ID, getBusinesses, createBusiness, updateBusiness, deleteBusiness,
-  getBusinessKeys, createBusinessKey, updateBusinessKey,
+  getBusinessKeys, createBusinessKey, updateBusinessKey, emailBusinessKey,
 } from '../api/businesses.js'
 
 const FEATURES = ['remote_control', 'file_transfer', 'clipboard', 'ai_tools', 'session_recording', 'devices_view']
 
 const { t, locale } = useI18n()
 const businesses = ref([])
+const canEmail = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 
@@ -159,7 +169,7 @@ function switchedOff(b) {
 async function load() {
   loading.value = true
   try {
-    businesses.value = await getBusinesses()
+    ({ items: businesses.value, can_email: canEmail.value } = await getBusinesses())
   } catch (e) {
     ElMessage.error(t('common.loadFailed') + ': ' + e.message)
   } finally {
@@ -189,7 +199,7 @@ async function save() {
       ElMessage.success(t('businesses.saved'))
     } else {
       const { business, key } = await createBusiness(data)
-      showSecret(business.name, key)
+      await showSecret(business, key)
     }
     formVisible.value = false
   })
@@ -261,7 +271,7 @@ async function addKey() {
   await run(async () => {
     const { key } = await createBusinessKey(keysOf.value.id, newLabel.value)
     newLabel.value = ''
-    showSecret(keysOf.value.name, key)
+    await showSecret(keysOf.value, key)
     await loadKeys()
   })
 }
@@ -281,14 +291,38 @@ async function toggleKey(k) {
 }
 
 const secretVisible = ref(false)
-const secretFor = ref('')
+const secretFor = ref({})
 const secret = ref('')
+const secretQr = ref('')
 const secretInput = ref()
 
-function showSecret(name, key) {
-  secretFor.value = name
+async function showSecret(business, key) {
+  secretFor.value = business
   secret.value = key
+  emailTo.value = emailedTo.value = emailError.value = ''
   secretVisible.value = true
+  secretQr.value = await QRCode.toDataURL(key, { width: 400, margin: 2 })
+}
+
+const emailTo = ref('')
+const emailedTo = ref('')
+const emailError = ref('')
+const emailing = ref(false)
+
+async function emailSecret() {
+  const to = emailTo.value.trim()
+  if (emailing.value || !to) return
+  emailing.value = true
+  emailError.value = ''
+  try {
+    await emailBusinessKey(secretFor.value.id, secret.value, to)
+    emailedTo.value = to
+    emailTo.value = ''
+  } catch (e) {
+    emailError.value = e.message
+  } finally {
+    emailing.value = false
+  }
 }
 
 async function copySecret() {
@@ -340,6 +374,10 @@ onMounted(load)
 .switch-row { display: flex; gap: 10px; align-items: flex-start; line-height: 1.5; padding-top: 4px; }
 .new-key { display: flex; gap: 8px; margin-top: 16px; }
 .secret { margin: 16px 0 8px; font-family: monospace; }
+.qr { display: block; margin: 16px auto 0; }
+.emailed { color: #67c23a; }
+.email-error { color: #f56c6c; }
+.email-error::first-letter { text-transform: uppercase; }
 @media (max-width: 767px) {
   .switches { grid-template-columns: 1fr; }
 }

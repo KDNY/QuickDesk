@@ -830,12 +830,13 @@ admin always remains (`409 CONFLICT`).
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/businesses` | `{items}`; each has `devices`, `accounts` and `last_activity` besides the fields below. |
+| `GET` | `/v1/admin/businesses` | `{items, can_email}`; each has `devices`, `accounts` and `last_activity` besides the fields below. |
 | `POST` | `/v1/admin/businesses` | `{name, device_limit?, allow_support?, <switches>?}`. Left out: no limit, everything on. Returns `{business, key}`. |
 | `PATCH` | `/v1/admin/businesses/:id` | Same fields plus `status`. Left out: unchanged; `device_limit: null` removes the limit. `status: false` refuses its keys, signs its accounts out and drops its devices. |
 | `DELETE` | `/v1/admin/businesses/:id` | Body `{name}` must repeat the name (`400 NAME_MISMATCH`), and the business must be off (`409 CONFLICT`). Removes its keys, accounts, devices and recordings for good. |
 | `GET` `POST` | `/v1/admin/businesses/:id/keys` | `POST {label}` returns `{item, key}`. |
 | `PATCH` | `/v1/admin/businesses/:id/keys/:key_id` | `{label?, status?}` |
+| `POST` | `/v1/admin/businesses/:id/key-emails` | `{key, email}` emails a key that was just made to the business, as a QR code and as text. `409 EMAIL_OFF` while `can_email` is false (`RESEND_API_KEY` and `EMAIL_FROM` in `.env`), `424 EMAIL_FAILED` with Resend's reason. The audit log keeps the address, never the key. |
 | `POST` | `/v1/admin/devices/:device_id/business` | `{business_id}` moves a device. It leaves its account, goes offline, and returns once a key of the new business is entered on it. Both apps keep their `device_uuid` when the key changes; an Android app older than the business switches makes a new one per key and comes back as a new device. |
 
 ```jsonc

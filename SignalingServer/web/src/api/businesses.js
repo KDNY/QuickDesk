@@ -8,8 +8,9 @@ const BASE = '/v1/admin/businesses'
 // The owner's own business. It can be renamed, but not turned off or deleted.
 export const HOME_BUSINESS_ID = 1
 
-export async function getBusinesses() {
-  return (await authJson(BASE)).items || []
+// Returns {items, can_email}.
+export function getBusinesses() {
+  return authJson(BASE)
 }
 
 // Returns {business, key}. The key is never shown again.
@@ -37,6 +38,12 @@ export function createBusinessKey(id, label) {
 
 export function updateBusinessKey(id, keyId, data) {
   return send(`${BASE}/${id}/keys/${keyId}`, 'PATCH', data)
+}
+
+// Emails a key that was just made. The server only keeps its hash, so the key
+// has to come along.
+export function emailBusinessKey(id, key, email) {
+  return send(`${BASE}/${id}/key-emails`, 'POST', { key, email })
 }
 
 export function moveDevice(deviceId, businessId) {

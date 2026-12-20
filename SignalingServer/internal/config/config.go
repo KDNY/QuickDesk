@@ -56,6 +56,15 @@ type SmsConfig struct {
 	Enabled         bool // true when all required fields are configured
 }
 
+// EmailConfig is for sending a business its key through Resend.
+type EmailConfig struct {
+	ResendKey    string
+	From         string // "Name <address>" on a domain verified in Resend
+	DownloadURL  string // where the email says to get the app; optional
+	SupportPhone string // optional
+	Enabled      bool   // true when ResendKey and From are set
+}
+
 type Config struct {
 	Server    ServerConfig   `mapstructure:"server"`
 	Database  DatabaseConfig `mapstructure:"database"`
@@ -65,6 +74,7 @@ type Config struct {
 	Security  SecurityConfig
 	Recording RecordingConfig
 	Sms       SmsConfig
+	Email     EmailConfig
 	Runtime   RuntimeConfig
 }
 
@@ -155,6 +165,12 @@ func Load() *Config {
 	viper.SetDefault("ALIYUN_SMS_SIGN_NAME", "")
 	viper.SetDefault("ALIYUN_SMS_TEMPLATE_CODE", "")
 
+	// Email (optional - without the key and sender, keys can't be emailed)
+	viper.SetDefault("RESEND_API_KEY", "")
+	viper.SetDefault("EMAIL_FROM", "")
+	viper.SetDefault("EMAIL_DOWNLOAD_URL", "")
+	viper.SetDefault("EMAIL_SUPPORT_PHONE", "")
+
 	viper.SetDefault("RUN_AUTO_MIGRATE", false)
 	viper.SetDefault("PPROF_ADDR", "")
 	viper.SetDefault("LOG_DIR", "logs")
@@ -237,6 +253,13 @@ func Load() *Config {
 		TemplateCode:    smsTemplate,
 		Enabled:         smsEnabled,
 	}
+	cfg.Email = EmailConfig{
+		ResendKey:    strings.TrimSpace(viper.GetString("RESEND_API_KEY")),
+		From:         strings.TrimSpace(viper.GetString("EMAIL_FROM")),
+		DownloadURL:  viper.GetString("EMAIL_DOWNLOAD_URL"),
+		SupportPhone: viper.GetString("EMAIL_SUPPORT_PHONE"),
+	}
+	cfg.Email.Enabled = cfg.Email.ResendKey != "" && cfg.Email.From != ""
 	cfg.Runtime = RuntimeConfig{
 		RunAutoMigrate:  viper.GetBool("RUN_AUTO_MIGRATE"),
 		PprofAddr:       viper.GetString("PPROF_ADDR"),
@@ -251,11 +274,11 @@ func Load() *Config {
 	if cfg.Security.APIKey != "" {
 		apiKeyStatus = "enabled"
 	}
-	log.Printf("Loaded config: Server=%s:%d, DB=%s:%d/%s, ICE TURN=%d STUN=%d TTL=%ds MaxRate=%dkbps, APIKey=%s, AllowedOrigins=%d, SMS=%v, AutoMigrate=%v, Pprof=%v, LogDir=%s",
+	log.Printf("Loaded config: Server=%s:%d, DB=%s:%d/%s, ICE TURN=%d STUN=%d TTL=%ds MaxRate=%dkbps, APIKey=%s, AllowedOrigins=%d, SMS=%v, Email=%v, AutoMigrate=%v, Pprof=%v, LogDir=%s",
 		cfg.Server.Host, cfg.Server.Port,
 		cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName,
 		len(cfg.Ice.TurnURLs), len(cfg.Ice.StunURLs), cfg.Ice.CredentialTTL, cfg.Ice.MaxRateKbps,
-		apiKeyStatus, len(cfg.Security.AllowedOrigins), cfg.Sms.Enabled, cfg.Runtime.RunAutoMigrate, cfg.Runtime.PprofAddr != "", cfg.Runtime.LogDir)
+		apiKeyStatus, len(cfg.Security.AllowedOrigins), cfg.Sms.Enabled, cfg.Email.Enabled, cfg.Runtime.RunAutoMigrate, cfg.Runtime.PprofAddr != "", cfg.Runtime.LogDir)
 
 	return cfg
 }

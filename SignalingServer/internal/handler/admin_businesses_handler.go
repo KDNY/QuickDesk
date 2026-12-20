@@ -23,6 +23,7 @@ type AdminBusinessesHandler struct {
 	tokens     *service.TokenService
 	bus        *service.EventBus
 	audit      *service.AuditService
+	emails     *service.KeyEmailService
 }
 
 func NewAdminBusinessesHandler(
@@ -32,8 +33,9 @@ func NewAdminBusinessesHandler(
 	tokens *service.TokenService,
 	bus *service.EventBus,
 	audit *service.AuditService,
+	emails *service.KeyEmailService,
 ) *AdminBusinessesHandler {
-	return &AdminBusinessesHandler{businesses: businesses, devices: devices, realtime: realtime, tokens: tokens, bus: bus, audit: audit}
+	return &AdminBusinessesHandler{businesses: businesses, devices: devices, realtime: realtime, tokens: tokens, bus: bus, audit: audit, emails: emails}
 }
 
 // List handles GET /v1/admin/businesses.
@@ -43,7 +45,7 @@ func (h *AdminBusinessesHandler) List(c *gin.Context) {
 		ProblemInternal(c, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{"items": items, "can_email": h.emails.Enabled()})
 }
 
 // Create handles POST /v1/admin/businesses. Fields left out get their default:
@@ -158,6 +160,42 @@ func (h *AdminBusinessesHandler) PatchKey(c *gin.Context) {
 	c.JSON(http.StatusOK, row)
 }
 
+// EmailKey handles POST /v1/admin/businesses/:id/key-emails: sends a key the
+// admin has just made to the business. The key comes from the request because
+// the server only keeps its hash.
+func (h *AdminBusinessesHandler) EmailKey(c *gin.Context) {
+	var req struct {
+		Key   string `json:"key" binding:"required"`
+		Email string `json:"email" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	to, err := service.ParseEmail(req.Email)
+	if err != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	b, ok := h.businesses.Get(parseUint(c.Param("id")))
+	if !ok {
+		writeBusinessProblem(c, service.ErrBusinessNotFound)
+		return
+	}
+	row, err := h.businesses.KeyRow(b.ID, req.Key)
+	if err != nil {
+		writeBusinessProblem(c, err)
+		return
+	}
+	if err := h.emails.Send(c.Request.Context(), to, b.Name, req.Key); err != nil {
+		h.log(c, "business.key.email_failed", b.ID, fmt.Sprintf("key %d to %s", row.ID, to))
+		writeBusinessProblem(c, err)
+		return
+	}
+	h.log(c, "business.key.email", b.ID, fmt.Sprintf("key %d to %s", row.ID, to))
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
 // MoveDevice handles POST /v1/admin/devices/:device_id/business.
 func (h *AdminBusinessesHandler) MoveDevice(c *gin.Context) {
 	var req struct {
@@ -235,6 +273,13 @@ func writeBusinessProblem(c *gin.Context, err error) {
 		ProblemNotFound(c, ProblemCodeNotFound, "Key not found")
 	case errors.Is(err, service.ErrBusinessNameEmpty), errors.Is(err, service.ErrDeviceLimitValue):
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+	case errors.Is(err, service.ErrKeyInvalid), errors.Is(err, service.ErrKeyOff):
+		ProblemConflict(c, ProblemCodeConflict, err.Error())
+	case errors.Is(err, service.ErrEmailOff):
+		ProblemConflict(c, "EMAIL_OFF", err.Error())
+	case errors.Is(err, service.ErrEmailFailed):
+		// Not 502: a proxy like Cloudflare replaces that with its own page.
+		WriteProblem(c, http.StatusFailedDependency, "EMAIL_FAILED", "Email not sent", err.Error())
 	case errors.Is(err, service.ErrBusinessConfirm):
 		ProblemBadRequest(c, "NAME_MISMATCH", err.Error())
 	case errors.Is(err, service.ErrBusinessNameTaken):
