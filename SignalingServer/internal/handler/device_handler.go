@@ -243,12 +243,18 @@ func (h *DeviceHandler) saveForSupport(c *gin.Context, uid uint, deviceID, acces
 		h.bus.Publish(c.Request.Context(), service.Event{
 			Type: service.EventDeviceBound, UserID: uid, DeviceID: deviceID, Data: deviceEventData(item),
 		})
-		h.bus.Publish(c.Request.Context(), service.Event{
-			Type: service.EventDeviceAccessCodeChanged, UserID: uid, DeviceID: deviceID,
-			Data: map[string]interface{}{"device_id": deviceID, "access_code_changed": true},
-		})
+		h.announceCode(c, uid, deviceID)
 	}
 	c.JSON(http.StatusOK, saved)
+}
+
+// announceCode makes the account's apps read the code of a device that just
+// joined their list; until then they would ask for it at every connection.
+func (h *DeviceHandler) announceCode(c *gin.Context, uid uint, deviceID string) {
+	h.bus.Publish(c.Request.Context(), service.Event{
+		Type: service.EventDeviceAccessCodeChanged, UserID: uid, DeviceID: deviceID,
+		Data: map[string]interface{}{"device_id": deviceID, "access_code_changed": true},
+	})
 }
 
 // deviceEventData is what device.bound / device.added carry: no access code.
@@ -345,6 +351,9 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 			DeviceID: req.DeviceID,
 			Data:     eventData,
 		})
+	}
+	if !result.AlreadyOwned {
+		h.announceCode(c, uid, req.DeviceID)
 	}
 
 	c.JSON(http.StatusOK, item)
