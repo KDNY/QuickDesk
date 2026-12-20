@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api/business.dart';
 import '../host/host_credential_store.dart';
 import '../l10n/app_strings.dart';
 import 'account_hub.dart';
@@ -71,7 +72,7 @@ class _AccountPageState extends State<AccountPage> {
     } catch (e) {
       if (mounted && generation == _generation) {
         setState(
-          () => _error = L10n.t(
+          () => _error = refusalText(e is AccountException ? e.code : '') ?? L10n.t(
             switch (e is AccountException ? e.code : '') {
               'HOST_NOT_READY' => 'account.hostNotReady',
               'LOGOUT_OFFLINE' => 'account.logoutOffline',
@@ -197,7 +198,8 @@ class _AccountPageState extends State<AccountPage> {
         _error ??
         (loadError == null
             ? null
-            : L10n.t(
+            : refusalText(loadError is AccountException ? loadError.code : '') ??
+              L10n.t(
                 // The server refuses every request without its API key.
                 loadError is AccountException && loadError.code == 'FORBIDDEN'
                     ? 'account.error.FORBIDDEN'

@@ -52,6 +52,11 @@ public:
 
     bool isRunning() const;
 
+    // The "AI tools" switch of this device's business. Off: the client gets an
+    // empty tool list and every call is refused; the user's own setting and the
+    // skill host itself are left alone.
+    void setAllowed(bool allowed);
+
 signals:
     // Emitted when the skill host reports its available tools (on start or hot-reload).
     void capabilitiesChanged(const QJsonArray& tools);
@@ -71,6 +76,8 @@ private slots:
     void onMessageFromClient(const QString& jsonData);
 
 private:
+    void sendToClient(const QJsonObject& message);
+
     // Send a JSON object to the skill host's stdin as a single JSON Line.
     void sendToSkillHost(const QJsonObject& message);
 
@@ -80,6 +87,7 @@ private:
     QPointer<HostManager> m_hostManager;
     QPointer<QProcess>    m_skillHostProcess;
     QByteArray            m_readBuffer;  // accumulates partial lines from stdout
+    bool                  m_allowed = true;
     QJsonArray            m_cachedTools; // tools from the last capabilitiesReady
 };
 

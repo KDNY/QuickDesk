@@ -15,6 +15,7 @@ Rectangle {
     property bool knownOffline: false
     property var displaySource: null
     property string statusOverride: ""
+    property string refusal: ""
     property string sessionState: "offline"
     property bool receivedFrame: false
     readonly property bool sessionExists: !!clientManager && (clientManager.connectedDeviceIds || []).indexOf(deviceId) >= 0
@@ -98,6 +99,7 @@ Rectangle {
         color: "white"
         text: {
             if (tile.statusOverride === "other-workspace") return qsTr("Session belongs to another workspace")
+            if (tile.refusal) return tile.refusal
             if (tile.statusOverride === "credentials") return qsTr("A valid access code is required")
             if (tile.statusOverride === "failed") return qsTr("Connection Failed")
             if (tile.statusOverride === "verifying") return qsTr("Verifying access…")

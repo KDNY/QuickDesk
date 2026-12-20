@@ -32,6 +32,8 @@ Item {
         Item { Layout.fillWidth: true }
         QDButton {
             text: qsTr("Devices")
+            visible: !root.mainController || !root.mainController.authManager
+                || root.mainController.authManager.devicesView !== false
             onClicked: root.openScreenWall()
         }
     }

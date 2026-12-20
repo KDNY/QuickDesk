@@ -2,6 +2,7 @@
 #ifndef QUICKDESK_MANAGER_AUTHMANAGER_H
 #define QUICKDESK_MANAGER_AUTHMANAGER_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QDateTime>
@@ -39,6 +40,9 @@ class AuthManager : public QObject {
     Q_PROPERTY(uint userId READ userId NOTIFY loginStateChanged)
     Q_PROPERTY(QString token READ token NOTIFY loginStateChanged)
     Q_PROPERTY(bool smsEnabled READ smsEnabled NOTIFY smsEnabledChanged)
+    // This app's own business: its switches, and why its key is refused ("" = it isn't).
+    Q_PROPERTY(bool devicesView READ devicesView NOTIFY businessChanged)
+    Q_PROPERTY(QString refusal READ refusal NOTIFY businessChanged)
 
 public:
     explicit AuthManager(ServerManager* serverManager, QObject* parent = nullptr);
@@ -52,8 +56,9 @@ public:
     // present, runs a silent refresh before fetching user profile.
     void restoreSession();
 
-    // Fetch server feature flags (sms_enabled, etc.). Used by login UI to
-    // decide whether to show the SMS login tab.
+    // Fetch server feature flags (sms_enabled, etc.) and the switches of this
+    // key's business. Used by login UI to decide whether to show the SMS login
+    // tab; repeated every minute, so a key or business turned off is noticed.
     Q_INVOKABLE void fetchFeatures();
 
     Q_INVOKABLE void login(const QString& identifier, const QString& password);
@@ -77,6 +82,11 @@ public:
     uint userId() const;
     QString token() const;
     bool smsEnabled() const;
+    bool devicesView() const;
+    bool aiTools() const;
+    QString refusal() const { return m_refusal; }
+    // The text for a refusal code, "" for another kind of error.
+    Q_INVOKABLE QString refusalText(const QString& code) const;
 
     // ----- shared HTTP helper for user-scoped calls -----
 
@@ -105,6 +115,9 @@ public:
 signals:
     void loginStateChanged();
     void smsEnabledChanged();
+    void businessChanged();
+    // Every time the server refuses the key, not only the first.
+    void keyRefused(const QString& code);
     void loginSuccess();
     void loginFailed(const QString& errorCode, const QString& errorMsg);
     void registerSuccess();
@@ -134,6 +147,8 @@ private:
                     const QString& body,
                     ResponseCallback callback);
 
+    void setBusiness(const QJsonObject& features, const QString& refusal);
+
     // Extract RFC7807 {code, detail/title} or fallback to errorMsg.
     static std::pair<QString, QString> parseProblem(const std::string& data,
                                                      const std::string& fallback);
@@ -156,6 +171,9 @@ private:
     QDateTime m_accessExpiresAt;
     QDateTime m_refreshExpiresAt;
     QTimer m_accessRefreshTimer;
+    QTimer m_featuresTimer;
+    QJsonObject m_businessFeatures;
+    QString m_refusal;
 
     // Prevent concurrent refresh storms: queue callbacks while a refresh
     // is in flight.

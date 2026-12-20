@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../../account/account_service.dart';
 import '../../account/client_rows.dart';
+import '../../api/business.dart';
 import '../../l10n/app_strings.dart';
 
 /// Server limit for restaurant and station names.
 const _maxName = 128;
 
-String addClientErrorText(Object error) => L10n.t(
+String addClientErrorText(Object error) =>
+    refusalText(error is AccountException ? error.code : '') ??
+    L10n.t(
       switch (error is AccountException ? error.code : '') {
         'INVALID_CODE' => 'connect.errInvalidCode',
         'DEVICE_NOT_FOUND' => 'clients.errNoDevice',

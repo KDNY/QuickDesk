@@ -5,6 +5,7 @@
 ///   GET  /v1/ice-config                            → STUN/TURN 列表
 library;
 
+import 'business.dart';
 import 'signaling_http.dart';
 
 export 'signaling_http.dart' show IceServerEntry, SignalingApiException;
@@ -12,8 +13,11 @@ export 'signaling_http.dart' show IceServerEntry, SignalingApiException;
 class SignalingApi extends SignalingHttpBase {
   SignalingApi(super.signalingWsUrl, {super.apiKey});
 
-  /// 校验访问码并换取一次性 signal_token
-  Future<String> verifyAccessCode(String deviceId, String accessCode) async {
+  /// 校验访问码并换取一次性 signal_token, with the switches of the device's business
+  Future<({String token, DeviceFeatures features})> verifyAccessCode(
+    String deviceId,
+    String accessCode,
+  ) async {
     final json = await requestJson(
       'POST',
       '/v1/devices/$deviceId/access-code:verify',
@@ -23,7 +27,7 @@ class SignalingApi extends SignalingHttpBase {
     if (token == null || token.isEmpty) {
       throw SignalingApiException(200, 'NO_TOKEN', 'missing signal_token');
     }
-    return token;
+    return (token: token, features: DeviceFeatures.fromJson(json['features']));
   }
 
   /// 获取 ICE 配置（STUN/TURN），失败返回空列表

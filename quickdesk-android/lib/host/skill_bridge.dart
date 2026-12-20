@@ -62,13 +62,14 @@ class SkillBridge {
   /// Calls are answered one at a time, in arrival order (one gesture at a time on the device).
   Future<void> _tail = Future.value();
 
-  Future<String?> handle(String clientId, String data) {
-    final next = _tail.then((_) => _handle(clientId, data));
+  /// [allowed] false: the device's business has AI tools turned off.
+  Future<String?> handle(String clientId, String data, {bool allowed = true}) {
+    final next = _tail.then((_) => _handle(clientId, data, allowed));
     _tail = next.then((_) {}, onError: (_) {});
     return next;
   }
 
-  Future<String?> _handle(String clientId, String data) async {
+  Future<String?> _handle(String clientId, String data, bool allowed) async {
     Map<String, dynamic> msg;
     try {
       final decoded = jsonDecode(data);
@@ -83,9 +84,10 @@ class SkillBridge {
     try {
       switch (msg['type']) {
         case 'listTools':
-          final tools = jsonDecode(await _device.listTools());
+          final tools = allowed ? jsonDecode(await _device.listTools()) : const [];
           return jsonEncode({'id': id, 'type': 'toolResult', 'tools': tools});
         case 'toolCall':
+          if (!allowed) return _error(id, 'AI tools are turned off for this business');
           final tool = msg['tool'];
           if (tool is! String || tool.isEmpty) return _error(id, 'tool is required');
           final args = msg['args'] ?? const <String, dynamic>{};

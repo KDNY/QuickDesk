@@ -36,7 +36,16 @@ class _HomePageState extends State<HomePage> {
   void _signIn() => setState(() => _index = _account);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: _hub,
+        builder: (context, _) => _page(context),
+      );
+
+  Widget _page(BuildContext context) {
+    // The business can turn the Devices view off.
+    final wall = _hub.account?.features.devicesView ?? true;
+    if (!wall && _index == _wall) _index = 0;
+    final tabs = [0, if (wall) _wall, 2, _account];
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -79,17 +88,18 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        selectedIndex: tabs.indexOf(_index),
+        onDestinationSelected: (i) => setState(() => _index = tabs[i]),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.support_agent),
             label: L10n.t('home.remote'),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.grid_view),
-            label: L10n.t('home.wall'),
-          ),
+          if (wall)
+            NavigationDestination(
+              icon: const Icon(Icons.grid_view),
+              label: L10n.t('home.wall'),
+            ),
           NavigationDestination(
             icon: const Icon(Icons.smartphone_outlined),
             label: L10n.t('home.receive'),

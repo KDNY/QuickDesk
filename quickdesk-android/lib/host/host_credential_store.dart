@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../account/account_service.dart';
+import '../api/business.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
@@ -42,6 +43,9 @@ class HostCredentials {
 class HostCredentialStore {
   final AccountTokenStore secure;
   final String scope;
+
+  /// Where versions before business keys kept this device.
+  final String _oldScope;
   static final changes = ValueNotifier<int>(0);
 
   HostCredentialStore({
@@ -49,13 +53,20 @@ class HostCredentialStore {
     String? apiKey,
     AccountTokenStore? secure,
   }) : secure = secure ?? const SecureAccountTokenStore(),
-       scope = scopeFor(signalingUrl, apiKey);
+       scope = scopeFor(signalingUrl),
+       _oldScope = _scope('host_v2', '${_base(signalingUrl)}\n${apiKey ?? ''}');
 
   /// No migration: legacy host credentials have no trustworthy server origin.
   /// A fresh UUID prevents provisioning the old device on another server.
-  static String scopeFor(String url, String? apiKey) {
+  /// The API key is not part of it: with a new key the device stays the same.
+  static String scopeFor(String url) => _scope('host_v3', _base(url));
+
+  static String _scope(String prefix, String of) =>
+      '${prefix}_${sha256.convert(utf8.encode(of))}';
+
+  static String _base(String url) {
     final uri = Uri.parse(url.trim());
-    final base = uri
+    return uri
         .replace(
           scheme: uri.scheme == 'wss'
               ? 'https'
@@ -65,16 +76,17 @@ class HostCredentialStore {
         )
         .toString()
         .replaceFirst(RegExp(r'/+$'), '');
-    return 'host_v2_${sha256.convert(utf8.encode('$base\n${apiKey ?? ''}'))}';
   }
 
   String get _kUuid => '${scope}_uuid';
   String get _kDeviceId => '${scope}_id';
   String get _kDeviceSecret => '${scope}_secret';
   String get _kAccessCode => '${scope}_access_code';
+  String get _kFeatures => '${scope}_features';
 
   Future<HostCredentials> load() async {
     final prefs = await SharedPreferences.getInstance();
+    await _adoptOldScope(prefs);
     var uuid = prefs.getString(_kUuid);
     if (uuid == null || uuid.isEmpty) {
       uuid = generateUuidV4();
@@ -113,6 +125,41 @@ class HostCredentialStore {
       accessCode: accessCode,
     );
   }
+
+  /// Copies a device that was kept per API key. The UUID comes last, so a copy
+  /// that was cut off starts over; the old entries stay for a downgrade.
+  Future<void> _adoptOldScope(SharedPreferences prefs) async {
+    final uuid = prefs.getString('${_oldScope}_uuid');
+    if (prefs.containsKey(_kUuid) || uuid == null) return;
+    try {
+      for (final name in const ['_secret', '_access_code']) {
+        final value = await secure.read('$_oldScope$name');
+        if (value != null) await secure.write('$scope$name', value);
+      }
+    } catch (_) {
+      throw const AccountException(
+        0,
+        'SECURE_STORAGE',
+        'Unable to read host credentials securely.',
+      );
+    }
+    for (final name in const ['_id', '_access_code', '_uuid']) {
+      final value = prefs.getString('$_oldScope$name');
+      if (value != null) await prefs.setString('$scope$name', value);
+    }
+  }
+
+  /// The switches last received, for a start without a network.
+  Future<DeviceFeatures> loadFeatures() async {
+    final saved = (await SharedPreferences.getInstance()).getString(_kFeatures);
+    return DeviceFeatures.fromJson(saved == null ? null : jsonDecode(saved));
+  }
+
+  Future<void> saveFeatures(DeviceFeatures features) async =>
+      (await SharedPreferences.getInstance()).setString(
+        _kFeatures,
+        jsonEncode(features.toJson()),
+      );
 
   Future<void> saveProvision({
     required String deviceId,

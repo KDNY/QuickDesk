@@ -60,7 +60,8 @@ Popup {
             } else if (errorCode === "TOO_MANY_ATTEMPTS") {
                 root.errorMessage = qsTr("Too many attempts. Wait a while and try again.")
             } else {
-                root.errorMessage = qsTr("The device could not be added. Check the connection and try again.")
+                root.errorMessage = root.mainController.authManager.refusalText(errorCode)
+                    || qsTr("The device could not be added. Check the connection and try again.")
             }
         }
     }

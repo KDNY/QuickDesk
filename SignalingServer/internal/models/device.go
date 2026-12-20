@@ -36,6 +36,9 @@ type Device struct {
 	// client list and kept while the device is offline.
 	RestaurantName string `gorm:"size:128;not null;default:''" json:"restaurant_name"`
 	StationName    string `gorm:"size:128;not null;default:''" json:"station_name"`
+	// Its app obeys the feature switches of its business. The app says so in a
+	// heartbeat; false means it needs the update.
+	FollowsFeatures bool `gorm:"not null;default:false" json:"follows_features"`
 	// Encrypted in the database; see package accesscode.
 	AccessCode string `gorm:"type:text;serializer:accesscode" json:"access_code"`
 

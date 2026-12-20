@@ -513,12 +513,17 @@ Request (all fields optional):
 
 ```json
 { "app_version": "2.10.0", "os": "win", "stats": { "cpu": 12.5 },
-  "restaurant_name": "PURE Thai Cookhouse", "station_name": "Main POS" }
+  "restaurant_name": "PURE Thai Cookhouse", "station_name": "Main POS",
+  "follows_features": true }
 ```
 
 `restaurant_name` / `station_name` are stored on the device (max 128
 characters) and kept while it is offline. Omitted or empty means "not
 reported": the stored name stays.
+
+`follows_features: true` says the app on the device obeys the feature switches
+of its business (§8.6). The server remembers it; a device that never sent it is
+marked "Needs app update" in the admin pages. One heartbeat with it is enough.
 
 Response:
 
@@ -767,7 +772,7 @@ admin always remains (`409 CONFLICT`).
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os`, `online` (`true`/`false`) and `business_id` filter the list. |
+| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os`, `online` (`true`/`false`) and `business_id` filter the list. `follows_features: false` marks a device whose app does not obey the switches of its business yet. |
 | `POST` | `/v1/admin/devices:batch` | `{ids: [...], op: "delete"\|"assign_group"\|"remove_group"}` |
 | `GET` | `/v1/admin/devices/:device_id` | |
 | `DELETE` | `/v1/admin/devices/:device_id` | Hard delete. |
@@ -818,7 +823,7 @@ admin always remains (`409 CONFLICT`).
 | `DELETE` | `/v1/admin/businesses/:id` | Body `{name}` must repeat the name (`400 NAME_MISMATCH`), and the business must be off (`409 CONFLICT`). Removes its keys, accounts, devices and recordings for good. |
 | `GET` `POST` | `/v1/admin/businesses/:id/keys` | `POST {label}` returns `{item, key}`. |
 | `PATCH` | `/v1/admin/businesses/:id/keys/:key_id` | `{label?, status?}` |
-| `POST` | `/v1/admin/devices/:device_id/business` | `{business_id}` moves a device. It leaves its account, goes offline, and returns once a key of the new business is entered on it. The Android app makes a new `device_uuid` per server and key, so there the device comes back as a new one instead. |
+| `POST` | `/v1/admin/devices/:device_id/business` | `{business_id}` moves a device. It leaves its account, goes offline, and returns once a key of the new business is entered on it. Both apps keep their `device_uuid` when the key changes; an Android app older than the business switches makes a new one per key and comes back as a new device. |
 
 ```jsonc
 {
@@ -834,6 +839,25 @@ admin always remains (`409 CONFLICT`).
 `key` is returned only when it is made. The server stores its SHA-256 and the
 last 4 characters. Business 1 is the home business: it can be renamed, but not
 turned off or deleted.
+
+Where a switch takes effect. A switch only takes away: it never turns on what
+is off on the device itself.
+
+| Switch | Enforced by |
+|---|---|
+| `remote_control`, `file_transfer`, `clipboard` | The technician's app, from the `features` of `access-code:verify`. It asks again every 5 minutes during a session. |
+| `ai_tools` | The device, from `GET /v1/features` (at start and every 1 to 5 minutes); the technician's app refuses them too. |
+| `session_recording` | The server. The apps only hide the button. |
+| `devices_view` | The technician's app: its own Devices view follows the switches of its own business, each device those of the business that owns it. |
+
+When a key or business is turned off, the device ends the running session
+within a minute or so and the technician's app within 5 minutes; the server
+refuses new ones at once.
+
+Known limit: the remote engine of the Windows app copies text between a
+support computer and a Windows device by itself, and has no option to stop it.
+There the `clipboard` switch only covers the clipboard functions of the app and
+its API.
 
 ---
 

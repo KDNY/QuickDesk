@@ -1820,6 +1820,10 @@ Frame rate: %3 fps</translation>
         <source>OK</source>
         <translation>OK</translation>
     </message>
+    <message>
+        <source>View only: remote control is turned off for this business</source>
+        <translation>View only: remote control is turned off for this business</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -2551,6 +2555,10 @@ Access Code: %2</translation>
         <source>Never</source>
         <translation>Never</translation>
     </message>
+    <message>
+        <source>The session ended: you no longer have access to this device</source>
+        <translation>The session ended: you no longer have access to this device</translation>
+    </message>
 </context>
 <context>
     <name>quickdesk::PresetManager</name>
@@ -3122,6 +3130,33 @@ Access Code: %2</translation>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
         <source>Save Names</source>
         <translation>Save Names</translation>
+    </message>
+</context>
+<context>
+    <name>BusinessRefusal</name>
+    <message>
+        <source>The server doesn&apos;t know this API key. Check it in Settings.</source>
+        <translation>The server doesn&apos;t know this API key. Check it in Settings.</translation>
+    </message>
+    <message>
+        <source>This API key was turned off. Ask DialPOS for a new one.</source>
+        <translation>This API key was turned off. Ask DialPOS for a new one.</translation>
+    </message>
+    <message>
+        <source>Support is turned off for this business. Contact DialPOS.</source>
+        <translation>Support is turned off for this business. Contact DialPOS.</translation>
+    </message>
+    <message>
+        <source>This business has reached its device limit. Contact DialPOS.</source>
+        <translation>This business has reached its device limit. Contact DialPOS.</translation>
+    </message>
+    <message>
+        <source>This device belongs to another business. Ask DialPOS to move it.</source>
+        <translation>This device belongs to another business. Ask DialPOS to move it.</translation>
+    </message>
+    <message>
+        <source>This feature is turned off for this business</source>
+        <translation>This feature is turned off for this business</translation>
     </message>
 </context>
 </TS>

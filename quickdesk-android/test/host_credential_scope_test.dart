@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:quickdesk_android/account/account_service.dart';
+import 'package:quickdesk_android/api/business.dart';
 import 'package:quickdesk_android/host/host_credential_store.dart';
 
 class MemorySecrets implements AccountTokenStore {
@@ -28,7 +29,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   test(
-    'host identity/secret/code are isolated by canonical server and API key',
+    'host identity/secret/code are kept per canonical server, whatever the API key',
     () async {
       final secrets = MemorySecrets();
       HostCredentialStore store(String url, [String? key]) =>
@@ -41,18 +42,64 @@ void main() {
       expect(restored.deviceUuid, uuid);
       expect(restored.deviceSecret, 'secret-A');
       expect(restored.accessCode, '654321');
-      for (final other in [
-        store('wss://b.example'),
-        store('wss://a.example', 'other-key'),
-      ]) {
-        final credentials = await other.load();
-        expect(credentials.deviceUuid, isNot(uuid));
-        expect(credentials.isProvisioned, isFalse);
-        expect(credentials.deviceSecret, isNull);
-        expect(credentials.accessCode, isNull);
-      }
+      final newKey = await store('wss://a.example', 'other-key').load();
+      expect(newKey.deviceUuid, uuid);
+      expect(newKey.deviceSecret, 'secret-A');
+      expect(newKey.accessCode, '654321');
+      final other = await store('wss://b.example').load();
+      expect(other.deviceUuid, isNot(uuid));
+      expect(other.isProvisioned, isFalse);
+      expect(other.deviceSecret, isNull);
+      expect(other.accessCode, isNull);
     },
   );
+  group('a device kept per API key', () {
+    // host_v2_<sha256 of "https://a.example\nkey">
+    const old =
+        'host_v2_1f8bfced4920159f45703fd438612e168129800d87751f89bbc431cf1838a611';
+    late MemorySecrets secrets;
+    HostCredentialStore store([String key = 'key']) => HostCredentialStore(
+          signalingUrl: 'wss://a.example/',
+          apiKey: key,
+          secure: secrets,
+        );
+    setUp(() {
+      SharedPreferences.setMockInitialValues({
+        '${old}_uuid': 'old-uuid',
+        '${old}_id': '123',
+      });
+      secrets = MemorySecrets()
+        ..values['${old}_secret'] = 'old-secret'
+        ..values['${old}_access_code'] = '654321';
+    });
+
+    test('stays the same device after the update, then with a new key', () async {
+      for (final key in ['key', 'new-key']) {
+        final credentials = await store(key).load();
+        expect(credentials.deviceUuid, 'old-uuid');
+        expect(credentials.deviceId, '123');
+        expect(credentials.deviceSecret, 'old-secret');
+        expect(credentials.accessCode, '654321');
+      }
+    });
+
+    test('is not given up when secure storage fails', () async {
+      secrets.fail = true;
+      await expectLater(store().load(), throwsA(isA<AccountException>()));
+      secrets.fail = false;
+      expect((await store().load()).deviceUuid, 'old-uuid');
+    });
+  });
+  test('the switches are kept for a start without a network', () async {
+    final store = HostCredentialStore(
+      signalingUrl: 'https://a.example',
+      secure: MemorySecrets(),
+    );
+    expect((await store.loadFeatures()).aiTools, isTrue);
+    await store.saveFeatures(const DeviceFeatures(aiTools: false));
+    expect((await store.loadFeatures()).aiTools, isFalse);
+    expect((await store.loadFeatures()).clipboard, isTrue);
+  });
   test('a code saved in plain preferences moves to secure storage', () async {
     final secrets = MemorySecrets();
     final store = HostCredentialStore(

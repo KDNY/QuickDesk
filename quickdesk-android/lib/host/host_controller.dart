@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 
+import '../api/business.dart';
 import '../api/host_api.dart';
 import '../api/signaling_api.dart' show SignalingApiException;
 import '../l10n/app_strings.dart';
@@ -78,6 +79,8 @@ class HostController {
   HostSession? _session;
   final StationInfoStore _stationInfo;
   Timer? _heartbeatTimer;
+  DeviceFeatures _features = const DeviceFeatures();
+  Timer? _featuresTimer;
   final List<StreamSubscription> _subs = [];
   Future<MediaStream>? _captureWork;
 
@@ -195,6 +198,10 @@ class HostController {
 
       _check(generation);
 
+      _features = await _store.loadFeatures();
+      await _refreshFeatures();
+      _check(generation);
+
       // 5. Host 身份证书 + SPAKE2 共享密钥哈希。
       final hostCertificate = await _identityChannel.invokeMethod<String>(
         'getCertificate',
@@ -220,8 +227,11 @@ class HostController {
         screenHeight: screenHeight,
         iceServers: iceServers,
         capabilities: '',
-        onInput: (event) => _injector.inject(event),
-        onSkillMessage: SkillBridge.instance.handle,
+        onInput: (event) {
+          if (_features.remoteControl) _injector.inject(event);
+        },
+        onSkillMessage: (clientId, data) => SkillBridge.instance
+            .handle(clientId, data, allowed: _features.aiTools),
       );
       _session = session;
 
@@ -265,9 +275,10 @@ class HostController {
       }
       _emit(
         HostStage.error,
-        message: e.code == 'FORBIDDEN'
-            ? L10n.t('host.msgApiKey')
-            : L10n.t('host.msgServerError', {'code': e.code}),
+        message: refusalText(e.code) ??
+            (e.code == 'FORBIDDEN'
+                ? L10n.t('host.msgApiKey')
+                : L10n.t('host.msgServerError', {'code': e.code})),
       );
       await _cleanup(releaseCapture: false);
     } catch (e) {
@@ -380,8 +391,22 @@ class HostController {
       const Duration(seconds: 30),
       (_) => sendHeartbeat(),
     );
+    _featuresTimer?.cancel();
+    _featuresTimer = Timer.periodic(
+      featuresRefresh,
+      (_) => _refreshFeatures(),
+    );
     // The server shows the device online only after a heartbeat: don't wait 30 s for the first.
     unawaited(sendHeartbeat());
+  }
+
+  /// Offline or an older server: the switches stay as they were.
+  Future<void> _refreshFeatures() async {
+    try {
+      final features = await _api.features();
+      _features = features;
+      await _store.saveFeatures(features);
+    } catch (_) {}
   }
 
   /// One heartbeat with the restaurant and station name. Also sent right after staff edit the names.
@@ -399,6 +424,18 @@ class HostController {
         restaurantName: info.restaurant,
         stationName: info.station,
       );
+    } on SignalingApiException catch (e) {
+      // The key or the business was turned off: end the running sessions too.
+      // HostRuntime keeps trying, so the device comes back by itself.
+      final reason = refusalText(e.code);
+      if (reason == null ||
+          _heartbeatTimer == null ||
+          _starting != null ||
+          _stopping != null) {
+        return;
+      }
+      _emit(HostStage.error, message: reason);
+      await stop(releaseCapture: false);
     } catch (_) {
       // 单次心跳失败忽略；连接状态由信令 WS 反映
     }
@@ -421,6 +458,7 @@ class HostController {
   Future<void> _cleanup({bool releaseCapture = true}) async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _featuresTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }

@@ -7,6 +7,7 @@
 #include "../api/WebSocketServer.h"
 #include "../api/TrustHandler.h"
 #include "../api/OcrEngine.h"
+#include "../common/BusinessFeatures.h"
 #include "infra/env/applicationcontext.h"
 #include "infra/log/log.h"
 #include "core/localconfigcenter.h"
@@ -29,6 +30,7 @@
 namespace {
 constexpr const char* kMcpHttpBindHost = "0.0.0.0";
 constexpr const char* kMcpHttpDisplayHost = "127.0.0.1";
+constexpr int kSessionRecheckMs = 5 * 60 * 1000;
 
 QString firstReachableIpv4Address() {
     const auto interfaces = QNetworkInterface::allInterfaces();
@@ -81,6 +83,23 @@ MainController::MainController(QObject* parent)
     // Create SkillHostManager and wire it to HostManager (host-side skill bridge)
     m_skillHostManager = std::make_unique<SkillHostManager>(this);
     m_skillHostManager->setHostManager(m_hostManager.get());
+
+    // This PC follows the switches of its own business, and takes no remote
+    // session while the server refuses its key.
+    m_skillHostManager->setAllowed(m_authManager->aiTools());
+    connect(m_authManager.get(), &AuthManager::businessChanged, this, [this]() {
+        m_skillHostManager->setAllowed(m_authManager->aiTools());
+    });
+    connect(m_authManager.get(), &AuthManager::keyRefused, this, [this](const QString& code) {
+        for (const auto& session : m_hostManager->connectedClients()) {
+            LOG_WARN("Ending remote session {}: the server refused this PC's key ({})",
+                     session.connectionId.toStdString(), code.toStdString());
+            m_hostManager->kickClient(session.connectionId);
+        }
+        recheckSessions();
+    });
+    connect(&m_sessionRecheckTimer, &QTimer::timeout, this, &MainController::recheckSessions);
+    m_sessionRecheckTimer.start(kSessionRecheckMs);
 
     // Connect ProcessManager signals
     connect(m_processManager.get(), &ProcessManager::hostProcessStarted,
@@ -152,6 +171,7 @@ MainController::MainController(QObject* parent)
     // Listen to Client connection removed to update primary device
     connect(m_clientManager.get(), &ClientManager::connectionRemoved,
             this, [this](const QString& deviceId) {
+        m_sessionCodes.remove(deviceId);
         if (deviceId == m_primaryDeviceId) {
             m_primaryDeviceId.clear();
             
@@ -438,15 +458,18 @@ void MainController::verifyAndConnectToRemoteHost(const QString& deviceId,
             m_cloudDeviceManager->verifyAccessCode(
                 deviceId, accessCode,
                 [this, deviceId, accessCode, serverUrl, remoteOs, isCurrent](
-                    const QString& signalToken) {
+                    const QString& signalToken, const QJsonObject& features) {
                     if (!isCurrent()) return;
                     m_pendingRemoteAttempts.remove(deviceId);
+                    m_clientManager->setFeatures(deviceId, features);
                     LOG_INFO("verifyAccessCode OK for device={} — spawning client",
                              deviceId.toStdString());
                     QString result = m_clientManager->connectToHost(
                         deviceId, accessCode, signalToken, serverUrl, remoteOs);
                     if (result.isEmpty()) {
                         m_connectionTracks.remove(deviceId);
+                    } else {
+                        m_sessionCodes.insert(deviceId, accessCode);
                     }
                 },
                 [this, deviceId, accessCode, serverUrl, allowRefreshRetry, attempt, isCurrent, reportFailure](
@@ -492,6 +515,36 @@ void MainController::reportVerifyAccessCodeFailure(const QString& deviceId,
         deviceId,
         code.isEmpty() ? QStringLiteral("VERIFY_FAILED") : code,
         detail);
+}
+
+void MainController::recheckSessions()
+{
+    const auto sessions = m_sessionCodes;
+    for (auto it = sessions.cbegin(); it != sessions.cend(); ++it) {
+        const QString deviceId = it.key();
+        const QString accessCode = it.value();
+        m_cloudDeviceManager->verifyAccessCode(
+            deviceId, accessCode,
+            [this, deviceId](const QString&, const QJsonObject& features) {
+                if (m_sessionCodes.contains(deviceId)) m_clientManager->setFeatures(deviceId, features);
+            },
+            [this, deviceId, accessCode](int httpStatus, const QString& code, const QString& detail) {
+                // Ended or opened again meanwhile.
+                if (m_sessionCodes.value(deviceId) != accessCode) return;
+                if (code == QLatin1String("INVALID_CODE")) {
+                    // The code was changed during the session: that only
+                    // concerns the next one, and asking again counts as a
+                    // failed attempt.
+                    m_sessionCodes.remove(deviceId);
+                    return;
+                }
+                const bool gone = code == QLatin1String("DEVICE_NOT_FOUND");
+                if (!gone && !isKeyRefusal(code)) return;  // no network, server busy
+                disconnectFromRemoteHost(deviceId);
+                reportVerifyAccessCodeFailure(deviceId, httpStatus, code, gone
+                    ? tr("The session ended: you no longer have access to this device") : detail);
+            });
+    }
 }
 
 void MainController::cancelPendingRemoteConnection(const QString& deviceId)

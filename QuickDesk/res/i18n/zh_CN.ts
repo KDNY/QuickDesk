@@ -1820,6 +1820,10 @@ Frame rate: %3 fps</source>
         <source>OK</source>
         <translation>确定</translation>
     </message>
+    <message>
+        <source>View only: remote control is turned off for this business</source>
+        <translation>仅查看：该商家已关闭远程控制</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -2551,6 +2555,10 @@ Access Code: %2</source>
         <source>Never</source>
         <translation>从不</translation>
     </message>
+    <message>
+        <source>The session ended: you no longer have access to this device</source>
+        <translation>您已无权访问此设备，会话已结束</translation>
+    </message>
 </context>
 <context>
     <name>quickdesk::PresetManager</name>
@@ -3121,6 +3129,33 @@ Access Code: %2</source>
         <location filename="../../qml/quickdeskcomponent/StationNamesForm.qml" line="79"/>
         <source>Save Names</source>
         <translation>保存名称</translation>
+    </message>
+</context>
+<context>
+    <name>BusinessRefusal</name>
+    <message>
+        <source>The server doesn&apos;t know this API key. Check it in Settings.</source>
+        <translation>服务器不认识此 API Key，请在设置中检查。</translation>
+    </message>
+    <message>
+        <source>This API key was turned off. Ask DialPOS for a new one.</source>
+        <translation>此 API Key 已停用，请向 DialPOS 索取新的 Key。</translation>
+    </message>
+    <message>
+        <source>Support is turned off for this business. Contact DialPOS.</source>
+        <translation>该商家的远程支持已关闭，请联系 DialPOS。</translation>
+    </message>
+    <message>
+        <source>This business has reached its device limit. Contact DialPOS.</source>
+        <translation>该商家的设备数量已达上限，请联系 DialPOS。</translation>
+    </message>
+    <message>
+        <source>This device belongs to another business. Ask DialPOS to move it.</source>
+        <translation>此设备属于另一个商家，请联系 DialPOS 转移设备。</translation>
+    </message>
+    <message>
+        <source>This feature is turned off for this business</source>
+        <translation>该商家已关闭此功能</translation>
     </message>
 </context>
 </TS>

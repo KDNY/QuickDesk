@@ -77,6 +77,7 @@ set(API_HEADERS
 )
 
 set(COMMON_HEADERS
+    src/common/BusinessFeatures.h
     src/common/ProcessStatus.h
 )
 

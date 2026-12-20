@@ -152,6 +152,29 @@ void main() {
     await subscription.cancel();
     controller.dispose();
   });
+  test('a key that was turned off is named as the reason', () async {
+    final api = LifecycleApi();
+    final controller = HostController(
+      signalingUrl: 'https://a.example',
+      credentialStore: LifecycleStore(),
+      injector: LifecycleInput()..gate.complete(true),
+      capture: LifecycleCapture(),
+      api: api,
+    );
+    HostStatus? last;
+    final subscription = controller.onStatus.listen((s) => last = s);
+    final start = controller.start();
+    await api.provisionStarted.future;
+    api.provisionGate.completeError(
+      SignalingApiException(403, 'KEY_OFF', 'Off'),
+    );
+    await start;
+    await Future<void>.delayed(Duration.zero);
+    expect(last?.stage, HostStage.error);
+    expect(last?.message, L10n.t('refused.keyOff'));
+    await subscription.cancel();
+    controller.dispose();
+  });
   test(
     'late provision secret is saved in original scope without restarting host',
     () async {

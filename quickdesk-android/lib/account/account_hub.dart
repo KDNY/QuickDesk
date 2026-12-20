@@ -108,6 +108,8 @@ class AccountHub extends ChangeNotifier with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
       final away = DateTime.now().difference(_pausedAt!);
       _pausedAt = null;
+      // The business's switches may have changed meanwhile.
+      account?.fetchFeatures().catchError((Object _) {});
       // The connection may have died while Android had the app asleep.
       if (!live || away > const Duration(seconds: 30)) devices?.reconnect();
     }

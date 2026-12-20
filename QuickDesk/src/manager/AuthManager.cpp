@@ -2,6 +2,7 @@
 #include "AuthManager.h"
 #include "ServerManager.h"
 #include "HostManager.h"
+#include "common/BusinessFeatures.h"
 #include "infra/http/httprequest.h"
 #include "infra/log/log.h"
 #include "core/localconfigcenter.h"
@@ -24,6 +25,7 @@ constexpr int kRequestTimeoutMs = 10000;
 constexpr int kAccessRefreshMarginSeconds = 60;
 constexpr int kProactiveRefreshMarginSeconds = 5 * 60;
 constexpr int kProactiveRefreshRetrySeconds = 60;
+constexpr int kFeaturesRefreshMs = 60 * 1000;
 }
 
 AuthManager::AuthManager(ServerManager* serverManager, QObject* parent)
@@ -45,6 +47,12 @@ AuthManager::AuthManager(ServerManager* serverManager, QObject* parent)
             m_accessRefreshTimer.start(kProactiveRefreshRetrySeconds * 1000);
         });
     });
+
+    m_businessFeatures = QJsonDocument::fromJson(
+        core::LocalConfigCenter::instance().businessFeatures().toUtf8()).object();
+    connect(&m_featuresTimer, &QTimer::timeout, this, &AuthManager::fetchFeatures);
+    connect(&core::LocalConfigCenter::instance(), &core::LocalConfigCenter::signalApiKeyChanged,
+            this, &AuthManager::fetchFeatures);
 }
 
 void AuthManager::setHostManager(HostManager* host)
@@ -112,8 +120,9 @@ std::pair<QString, QString> AuthManager::parseProblem(const std::string& data,
     if (doc.isObject()) {
         QJsonObject obj = doc.object();
         // Prefer RFC7807 {code, detail, title} over legacy {error}.
-        QString code = obj["code"].toString();
-        QString msg = obj["detail"].toString();
+        QString code = problemCode(obj);
+        QString msg = quickdesk::refusalText(code);
+        if (msg.isEmpty()) msg = obj["detail"].toString();
         if (msg.isEmpty()) msg = obj["title"].toString();
         if (msg.isEmpty()) msg = obj["error"].toString();
         if (msg.isEmpty()) msg = obj["message"].toString();
@@ -210,6 +219,7 @@ void AuthManager::restoreSession()
 
     // Always fetch features regardless of login state
     fetchFeatures();
+    m_featuresTimer.start(kFeaturesRefreshMs);
 
     if (m_accessToken.isEmpty() && m_refreshToken.isEmpty()) {
         LOG_INFO("[AuthManager] No saved tokens, not logged in");
@@ -251,17 +261,26 @@ void AuthManager::fetchFeatures()
     QUrl url(httpBaseUrl() + "v1/features");
     auto headers = publicHeaders();
 
+    const QString apiKey = effectiveApiKey();
     infra::HttpRequest::instance().sendGetRequest(
         url, headers, kRequestTimeoutMs,
-        [this](int statusCode, const std::string& errorMsg, const std::string& data) {
-            QMetaObject::invokeMethod(this, [this, statusCode, errorMsg, data]() {
+        [this, apiKey](int statusCode, const std::string& errorMsg, const std::string& data) {
+            QMetaObject::invokeMethod(this, [this, apiKey, statusCode, errorMsg, data]() {
+                // The key was changed meanwhile: its own request is under way.
+                if (apiKey != effectiveApiKey()) return;
+                const QJsonObject root = QJsonDocument::fromJson(QByteArray::fromStdString(data)).object();
                 if (statusCode != 200 || !errorMsg.empty()) {
-                    LOG_WARN("[AuthManager] Failed to fetch features: {}", errorMsg);
+                    const QString code = problemCode(root);
+                    LOG_WARN("[AuthManager] Failed to fetch features: status={} code={} err={}",
+                             statusCode, code.toStdString(), errorMsg);
+                    if (statusCode == 403 && isKeyRefusal(code)) {
+                        setBusiness(m_businessFeatures, code);
+                        emit keyRefused(code);
+                    }
                     return;
                 }
 
-                QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(data));
-                QJsonObject root = doc.object();
+                setBusiness(root["features"].toObject(), QString());
                 bool smsEnabled = root["sms_enabled"].toBool(false);
                 if (m_smsEnabled != smsEnabled) {
                     m_smsEnabled = smsEnabled;
@@ -270,6 +289,33 @@ void AuthManager::fetchFeatures()
                 }
             });
         });
+}
+
+void AuthManager::setBusiness(const QJsonObject& features, const QString& refusal)
+{
+    if (features == m_businessFeatures && refusal == m_refusal) return;
+    if (features != m_businessFeatures) {
+        core::LocalConfigCenter::instance().setBusinessFeatures(
+            QString::fromUtf8(QJsonDocument(features).toJson(QJsonDocument::Compact)));
+    }
+    m_businessFeatures = features;
+    m_refusal = refusal;
+    emit businessChanged();
+}
+
+bool AuthManager::devicesView() const
+{
+    return featureOn(m_businessFeatures, QStringLiteral("devices_view"));
+}
+
+bool AuthManager::aiTools() const
+{
+    return featureOn(m_businessFeatures, QStringLiteral("ai_tools"));
+}
+
+QString AuthManager::refusalText(const QString& code) const
+{
+    return quickdesk::refusalText(code);
 }
 
 // -----------------------------------------------------------------------

@@ -133,6 +133,14 @@ func (r *DeviceRepository) UpdateStationInfo(ctx context.Context, deviceID, rest
 	return res.RowsAffected > 0, res.Error
 }
 
+// SetFollowsFeatures remembers that the device's app obeys the feature
+// switches of its business.
+func (r *DeviceRepository) SetFollowsFeatures(ctx context.Context, deviceID string) error {
+	return r.db.WithContext(ctx).Model(&models.Device{}).
+		Where("device_id = ? AND NOT follows_features", deviceID).
+		Update("follows_features", true).Error
+}
+
 func (r *DeviceRepository) SetLoggedIn(ctx context.Context, deviceID string, intent bool) error {
 	return r.db.WithContext(ctx).Model(&models.Device{}).
 		Where("device_id = ?", deviceID).
