@@ -95,5 +95,49 @@ if __name__ == "__main__":
     browser.directoryResult(*child[:3], listing("remote-child", [entry("Old session file", "bad")]))
     check(visible_text_item(browser, "Old session file") is None and len(batches) == 2,
           "switching connection clears selection and rejects late replies")
+    drives = [entry("C:\\", "c-id", True), entry("G:/", "g-id", True)]
+    c_folders = [entry("downloads.txt", "file-5"), entry("DOWNLOADS", "dl-id", True), entry("Users", "users-id", True)]
+
+    def answer(request, *args, **kwargs):
+        browser.directoryResult(*request[:3], listing(*args, **kwargs))
+        QTest.qWait(40)
+        return requests[-1]
+
+    def reopen():
+        browser.close()
+        QTest.qWait(40)
+        browser.show()
+        QTest.qWait(80)
+        return next(req for req in reversed(requests) if req[1])
+
+    drive = answer(reopen(), "remote-roots", drives, writable=False)
+    check(drive[1] and drive[3] == "c-id", "opening goes on to the C: drive")
+    downloads = answer(drive, "C:", c_folders, canNavigateUp=True)
+    check(downloads[1] and downloads[3] == "dl-id", "then to the Downloads folder, not a file named like it")
+    count = len(requests)
+    answer(downloads, "C:/Downloads", [entry("Downloads", "nested", True), entry("Menu.pdf", "file-6")],
+           parent="c-id", canNavigateUp=True)
+    check(len(requests) == count and visible_text_item(browser, "Menu.pdf") is not None,
+          "stops in C:/Downloads")
+    QTest.mouseClick(browser, Qt.LeftButton, Qt.NoModifier, center)
+    QTest.qWait(80)
+    check(requests[-1][3] == "c-id", "Up One Level leaves Downloads")
+    count = len(requests)
+    answer(requests[-1], "C:", c_folders, canNavigateUp=True)
+    check(len(requests) == count, "and does not jump back in")
+
+    drive = answer(reopen(), "remote-roots", drives, writable=False)
+    count = len(requests)
+    answer(drive, "C:", [entry("Users", "users-id", True)], canNavigateUp=True)
+    check(len(requests) == count and visible_text_item(browser, "Users") is not None,
+          "without the folder it stays at C:")
+
+    downloads = answer(answer(reopen(), "remote-roots", drives, writable=False), "C:", c_folders)
+    browser.directoryResult(*downloads[:3], dict(ok=False))
+    QTest.qWait(40)
+    check(requests[-1][3] == "", "a Downloads folder that can't be opened falls back to the drives")
+    count = len(requests)
+    answer(requests[-1], "remote-roots", drives, writable=False)
+    check(len(requests) == count and visible_text_item(browser, "G:/") is not None, "and stays there")
     browser.close()
-    print("PASS: dual-pane navigation, selected destinations, multi-selection and stale-session guards")
+    print("PASS: start folder, dual-pane navigation, selected destinations, multi-selection and stale-session guards")

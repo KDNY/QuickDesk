@@ -6,6 +6,10 @@ session permits file transfer. Older hosts keep the original upload and download
 entry points. The desktop file manager does not automate the host's file picker
 or use the optional skill host.
 
+Both panes open in `C:\Downloads`, which the Windows installer creates and keeps
+on uninstall. The view gets there by following the listed drive and folder; a
+computer without the folder opens at `C:\`, one without a C: drive at its roots.
+
 ## Windows acceptance
 
 - Use paired Windows Remoting builds with native file-browser support. The
