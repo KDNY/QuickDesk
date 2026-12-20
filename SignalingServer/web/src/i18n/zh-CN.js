@@ -164,7 +164,7 @@ export default {
     },
     support: 'DialPOS 支持',
     allowSupport: '允许 DialPOS 支持',
-    allowSupportTip: '您自己的应用可以使用设备ID和当前访问码连接其设备。',
+    allowSupportTip: '您自己的账号可以使用设备ID和当前访问码添加并连接其设备。设备仍归该商家所有。',
     saved: '已保存',
     turnOn: '启用',
     turnOff: '停用',

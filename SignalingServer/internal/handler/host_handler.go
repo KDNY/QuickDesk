@@ -31,6 +31,7 @@ import (
 // See docs §2.5, §2.6, §2.10, §2.19, §2.23.
 type HostHandler struct {
 	devices     *service.DeviceService
+	favorites   *service.FavoriteService
 	tokens      *service.TokenService
 	presence    *service.PresenceService
 	settings    *service.SettingsService
@@ -43,6 +44,7 @@ type HostHandler struct {
 
 func NewHostHandler(
 	devices *service.DeviceService,
+	favorites *service.FavoriteService,
 	tokens *service.TokenService,
 	presence *service.PresenceService,
 	settings *service.SettingsService,
@@ -53,6 +55,7 @@ func NewHostHandler(
 ) *HostHandler {
 	return &HostHandler{
 		devices:     devices,
+		favorites:   favorites,
 		tokens:      tokens,
 		presence:    presence,
 		settings:    settings,
@@ -280,6 +283,19 @@ func (h *HostHandler) SetAccessCode(c *gin.Context) {
 				"device_id":           deviceID,
 				"access_code_changed": true,
 			},
+		})
+	}
+	// Support that saved the device reads its favorites again for the new code.
+	supporters, err := h.favorites.SupportAccounts(c.Request.Context(), deviceID)
+	if err != nil {
+		log.Printf("[Device] support accounts lookup failed device=%s: %v", deviceID, err)
+	}
+	for _, uid := range supporters {
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type:     service.EventFavoriteUpdated,
+			UserID:   uid,
+			DeviceID: deviceID,
+			Data:     map[string]interface{}{"device_id": deviceID},
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})

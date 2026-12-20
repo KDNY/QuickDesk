@@ -223,7 +223,7 @@ func main() {
 		URLSecret: cfg.Recording.URLSecret,
 		TicketTTL: time.Duration(cfg.Recording.TicketTTLSeconds) * time.Second,
 	}, deviceService, businessService)
-	hostHandler := handler.NewHostHandler(deviceService, tokenService, presenceService, settingsService, rateLimitService, bus, businessService, cfg)
+	hostHandler := handler.NewHostHandler(deviceService, favoriteService, tokenService, presenceService, settingsService, rateLimitService, bus, businessService, cfg)
 	realtimeHandler := handler.NewRealtimeHandler(tokenService, bus, presenceService, deviceService, favoriteService, metricsService, redisClient, userService, businessService)
 
 	adminAuthHandler := handler.NewAdminAuthHandler(adminUserService, tokenService, auditService)

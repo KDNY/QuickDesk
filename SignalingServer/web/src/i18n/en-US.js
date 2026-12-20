@@ -163,7 +163,7 @@ export default {
     },
     support: 'DialPOS support',
     allowSupport: 'Allow DialPOS support',
-    allowSupportTip: 'Your own apps can connect to its devices with the device ID and the current access code.',
+    allowSupportTip: 'Your own accounts can add and connect to its devices with the device ID and the current access code. The business keeps its devices.',
     saved: 'Saved',
     turnOn: 'Turn On',
     turnOff: 'Turn Off',

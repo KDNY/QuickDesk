@@ -361,7 +361,7 @@ The unified envelope is `{items: [DeviceItem], next_cursor}`. Every
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/v1/me/devices?cursor=&limit=` | — | Cursor-paginated list. |
-| `POST` | `/v1/me/devices` | `{device_id, access_code?}` | Bind / take-over. `access_code` (the device's current code) is required unless `me` already owns the device. Idempotent — re-binding a device already owned by `me` is a 200 no-op. Take-over publishes `device.ownership.lost` to the previous owner. |
+| `POST` | `/v1/me/devices` | `{device_id, access_code?}` | Bind / take-over. `access_code` (the device's current code) is required unless `me` already owns the device. Idempotent — re-binding a device already owned by `me` is a 200 no-op. Take-over publishes `device.ownership.lost` to the previous owner. A customer's device (another business with `allow_support`) added by an account of the home business is not bound but saved for support, see §5.5. |
 | `GET` | `/v1/me/devices/:device_id` | — | One-shot device detail. |
 | `PATCH` | `/v1/me/devices/:device_id` | `{remark?, device_name?}` or `{restaurant_name?, station_name?}` | Partial update. The two names belong to the account: a heartbeat never overwrites them and `""` goes back to what the device reports. They also work for a device that is only in the account's favorites. Returns the names now shown; publishes `device.info.changed` (registered) or `favorite.updated` (favorite only). |
 | `DELETE` | `/v1/me/devices/:device_id` | — | Unbind (clears `user_id` and `logged_in_intent`), forget the account's own names and remove its favorite for the device (`favorite.removed`). Connection history stays. Binding again needs the access code. |
@@ -458,6 +458,14 @@ cannot be reaped.
 
 `FavoriteItem` shape: `{device_id, device_name, access_password, created_at}`.
 `access_password` is at most 32 characters and is encrypted in the database.
+
+**Saved for support.** An account of the home business can add a device of a business with `allow_support`, here or with
+`POST /v1/me/devices`. It needs the device's current access code once (`access_password` / `access_code`; same errors and
+attempt limits as binding). The device becomes a favorite of that account and the customer stays the owner. The answer is
+a `FavoriteItem` with `restaurant_name` and `station_name` filled in. From then on `access_password` is the device's
+current code, and `favorite.updated` is published when the code changes. With `allow_support` off the code is no longer
+given out and connecting is refused. For all other devices outside the account's business the answer is
+`404 DEVICE_NOT_FOUND`.
 
 ---
 
