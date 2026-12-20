@@ -70,10 +70,10 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "屏幕共享",
+                getString(R.string.screen_share_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "DialPOS Support 正在被远程控制/共享屏幕"
+                description = getString(R.string.screen_share_channel_description)
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -87,8 +87,8 @@ class ScreenCaptureService : Service() {
         }
 
         return builder
-            .setContentTitle("DialPOS Support 屏幕共享中")
-            .setContentText("您的屏幕正在被远程访问")
+            .setContentTitle(getString(R.string.screen_share_notification_title))
+            .setContentText(getString(R.string.screen_share_notification_text))
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setOngoing(true)
             .build()

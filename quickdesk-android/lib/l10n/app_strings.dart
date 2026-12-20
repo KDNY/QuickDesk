@@ -581,7 +581,7 @@ class L10n {
         '(smoother, full keyboard).',
     'host.a11yTitle': 'Accessibility service required',
     'host.a11yDesc':
-        'Sharing needs the "DialPOS Support input" accessibility service to '
+        'Sharing needs the "DialPOS Support" accessibility service to '
         'perform remote taps and swipes. Tap below to enable it in system settings, '
         'then tap "Start sharing" again.',
     'host.a11yGo': 'Open accessibility settings',
