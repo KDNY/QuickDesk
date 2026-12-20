@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_settings.dart';
 import '../l10n/app_strings.dart';
+import 'scan_key_page.dart';
 
 /// The server this device uses, for supporting others and for being supported.
 class ServerSettingsCard extends StatefulWidget {
@@ -33,6 +34,14 @@ class _ServerSettingsCardState extends State<ServerSettingsCard> {
     messenger.showSnackBar(SnackBar(content: Text(L10n.t(message))));
   }
 
+  /// The scanner only returns a real key, so it is saved right away.
+  Future<void> _scan() async {
+    final key = await ScanKeyPage.open(context);
+    if (key == null || !mounted) return;
+    _apiKey.text = key;
+    await _save();
+  }
+
   @override
   Widget build(BuildContext context) => Card(
         child: ExpansionTile(
@@ -61,7 +70,14 @@ class _ServerSettingsCardState extends State<ServerSettingsCard> {
               obscureText: true,
               enableSuggestions: false,
               autocorrect: false,
-              decoration: InputDecoration(labelText: L10n.t('connect.apiKey')),
+              decoration: InputDecoration(
+                labelText: L10n.t('connect.apiKey'),
+                suffixIcon: TextButton.icon(
+                  onPressed: _scan,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(L10n.t('scan.button')),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             FilledButton.tonal(
