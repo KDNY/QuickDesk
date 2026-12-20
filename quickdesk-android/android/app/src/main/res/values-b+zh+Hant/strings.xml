@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">DialPOS Support 被控輸入</string>
+    <string name="accessibility_service_description">DialPOS Support 被控模式：允許遠端控制端在本裝置上執行點按、滑動與文字輸入。僅在您主動開啟被控並授權後生效。</string>
+    <string name="screen_share_channel_name">螢幕共享</string>
+    <string name="screen_share_channel_description">DialPOS Support 正在被遠端控制/共享螢幕</string>
+    <string name="screen_share_notification_title">DialPOS Support 螢幕共享中</string>
+    <string name="screen_share_notification_text">您的螢幕正在被遠端存取</string>
+</resources>

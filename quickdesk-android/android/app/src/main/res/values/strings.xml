@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (accessibility settings, notifications). They follow the device language:
+     English here, Chinese in values-zh (Simplified) and values-b+zh+Hant (Traditional). -->
 <resources>
-    <string name="accessibility_service_description">DialPOS Support 被控模式：允许远程控制端在本设备上执行点按、滑动与文本输入。仅在您主动开启被控并授权后生效。</string>
+    <string name="accessibility_service_label">DialPOS Support</string>
+    <string name="accessibility_service_description">Lets DialPOS support tap, swipe and type on this device while sharing is on.</string>
+    <string name="screen_share_channel_name">Screen sharing</string>
+    <string name="screen_share_channel_description">Shown while support can see this screen</string>
+    <string name="screen_share_notification_title">DialPOS Support is sharing this screen</string>
+    <string name="screen_share_notification_text">Support can see your screen</string>
 </resources>
