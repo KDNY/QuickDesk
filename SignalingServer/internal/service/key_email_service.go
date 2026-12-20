@@ -68,7 +68,7 @@ func (s *KeyEmailService) Send(ctx context.Context, to, business, key string) er
 	}
 	data := keyEmailData{
 		App: s.settings.Get().SiteName, Business: business, Key: key,
-		DownloadURL: s.cfg.DownloadURL, Phone: s.cfg.SupportPhone,
+		DownloadURL: s.cfg.DownloadURL, DownloadCode: s.cfg.DownloadCode, Phone: s.cfg.SupportPhone,
 	}
 	var html, text bytes.Buffer
 	if err := keyEmailHTML.Execute(&html, data); err != nil {
@@ -137,54 +137,61 @@ func qrPNG(text string) ([]byte, error) {
 }
 
 type keyEmailData struct {
-	App, Business, Key, DownloadURL, Phone string
+	App, Business, Key, DownloadURL, DownloadCode, Phone string
+}
+
+// DownloadName is the download address the way people type it.
+func (d keyEmailData) DownloadName() string {
+	return strings.TrimSuffix(strings.TrimPrefix(d.DownloadURL, "https://"), "/")
 }
 
 var keyEmailHTML = template.Must(template.New("html").Parse(`<!DOCTYPE html>
 <html lang="en"><body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2933">
 <div style="max-width:560px;margin:0 auto;padding:28px;background:#ffffff;border-radius:8px">
-<h1 style="margin:0 0 12px;font-size:21px">Your {{.App}} key</h1>
-<p style="margin:0 0 16px">This key connects the computers, tablets and phones of <b>{{.Business}}</b> to {{.App}}. Use the same key on each device.</p>
+<h1 style="margin:0 0 12px;font-size:21px">Set up {{.App}}</h1>
+<p style="margin:0 0 20px">Three steps connect a computer, tablet or phone of <b>{{.Business}}</b> to {{.App}}. Do them on each device.</p>
+<p style="margin:0 0 6px;font-size:17px"><b>1. Download the app</b></p>
+<p style="margin:0 0 20px">{{if .DownloadURL}}On the device, go to <a href="{{.DownloadURL}}">{{.DownloadName}}</a> and choose <b>{{.App}}</b>, then Windows or Android. {{if .DownloadCode}}The page asks for a download code: <b>{{.DownloadCode}}</b>{{else}}The page asks for a download code{{if .Phone}}: call us at {{.Phone}} for it{{end}}.{{end}}{{else}}Get {{.App}} on the device.{{end}}</p>
+<p style="margin:0 0 6px;font-size:17px"><b>2. Install it</b></p>
+<ul style="margin:0 0 20px;padding-left:22px">
+<li><b>Android:</b> open the downloaded file and tap Install. If Android asks, tap Settings, allow your browser to install apps, then go back and tap Install again.</li>
+<li><b>Windows:</b> open the downloaded file and follow the steps. If it says "Windows protected your PC", click More info, then Run anyway.</li>
+</ul>
+<p style="margin:0 0 6px;font-size:17px"><b>3. Scan this code, or paste the key</b></p>
 <p style="margin:0 0 8px;text-align:center"><img src="cid:business-key" width="220" height="220" alt="QR code of the key below"></p>
-<p style="margin:0 0 20px;padding:12px;background:#f4f5f7;border-radius:6px;text-align:center;font-family:Consolas,Menlo,monospace;font-size:14px;word-break:break-all">{{.Key}}</p>
-<p style="margin:0 0 6px"><b>First, install {{.App}}</b></p>
-<p style="margin:0 0 16px">{{if .DownloadURL}}Get it from <a href="{{.DownloadURL}}">{{.DownloadURL}}</a>. The page asks for a download code{{if .Phone}}: call us for it{{end}}.{{else}}Install the app on each device.{{end}}</p>
-<p style="margin:0 0 6px"><b>On a Windows computer</b></p>
-<ol style="margin:0 0 16px;padding-left:22px">
-<li>Copy the key above.</li>
-<li>In {{.App}}, open Settings, then Network.</li>
-<li>Paste it under API Key and click Update.</li>
-<li>Close {{.App}} and open it again.</li>
-</ol>
-<p style="margin:0 0 6px"><b>On an Android tablet or phone</b></p>
-<ol style="margin:0 0 16px;padding-left:22px">
-<li>In {{.App}}, tap Account, then Server settings.</li>
-<li>Tap Scan and point the camera at the code above. The key is saved by itself.</li>
-</ol>
-<p style="margin:0 0 16px">Reading this email on the same tablet or phone? Copy the key instead, paste it under API Key and tap Save server settings.</p>
+<p style="margin:0 0 4px;text-align:center">The same key as text:</p>
+<p style="margin:0 0 16px;padding:12px;background:#f4f5f7;border-radius:6px;text-align:center;font-family:Consolas,Menlo,monospace;font-size:14px;word-break:break-all">{{.Key}}</p>
+<ul style="margin:0 0 20px;padding-left:22px">
+<li><b>Android:</b> open this email on another screen. In {{.App}}, tap Account, then Server settings, then Scan, and point the camera at the code. The key is saved by itself. No other screen? Copy the key, paste it under API Key and tap Save server settings.</li>
+<li><b>Windows:</b> copy the key. In {{.App}}, open Settings, then Network. Paste it under API Key and click Update. Close {{.App}} and open it again.</li>
+</ul>
 <p style="margin:0 0 16px"><b>Keep this email private.</b> Anyone who has the key or the code can connect a device to {{.Business}}. If someone else has seen it, tell us and we will replace the key.</p>
 {{if .Phone}}<p style="margin:0">Questions? Call us at {{.Phone}}.</p>{{end}}
 </div></body></html>
 `))
 
 // Plain text: nothing to escape.
-var keyEmailText = texttemplate.Must(texttemplate.New("text").Parse(`This key connects the computers, tablets and phones of {{.Business}} to {{.App}}.
-Use the same key on each device:
+var keyEmailText = texttemplate.Must(texttemplate.New("text").Parse(`Three steps connect a computer, tablet or phone of {{.Business}} to {{.App}}.
+Do them on each device.
 
+1. Download the app
+{{if .DownloadURL}}On the device, go to {{.DownloadURL}}
+and choose {{.App}}, then Windows or Android.
+{{if .DownloadCode}}The page asks for a download code: {{.DownloadCode}}{{else}}The page asks for a download code{{if .Phone}}: call us at {{.Phone}} for it{{end}}.{{end}}{{else}}Get {{.App}} on the device.{{end}}
+
+2. Install it
+- Android: open the downloaded file and tap Install. If Android asks, tap Settings,
+  allow your browser to install apps, then go back and tap Install again.
+- Windows: open the downloaded file and follow the steps. If it says
+  "Windows protected your PC", click More info, then Run anyway.
+
+3. Add your key
 {{.Key}}
 
-First, install {{.App}}{{if .DownloadURL}} from {{.DownloadURL}}
-The page asks for a download code{{if .Phone}}: call us for it{{end}}{{end}}.
-
-On a Windows computer
-1. In {{.App}}, open Settings, then Network.
-2. Paste the key under API Key and click Update.
-3. Close {{.App}} and open it again.
-
-On an Android tablet or phone
-1. In {{.App}}, tap Account, then Server settings.
-2. Paste the key under API Key and tap Save server settings. If you have the code on
-   another screen, tap Scan instead.
+- Android: in {{.App}}, tap Account, then Server settings. Paste the key under API Key
+  and tap Save server settings. If you can see the QR code on another screen, tap Scan instead.
+- Windows: in {{.App}}, open Settings, then Network. Paste the key under API Key and
+  click Update. Close {{.App}} and open it again.
 
 Keep this email private. Anyone who has the key can connect a device to {{.Business}}.
 If someone else has seen it, tell us and we will replace the key.

@@ -61,6 +61,7 @@ type EmailConfig struct {
 	ResendKey    string
 	From         string // "Name <address>" on a domain verified in Resend
 	DownloadURL  string // where the email says to get the app; optional
+	DownloadCode string // the code that page asks for; empty: the email says to call
 	SupportPhone string // optional
 	Enabled      bool   // true when ResendKey and From are set
 }
@@ -169,6 +170,7 @@ func Load() *Config {
 	viper.SetDefault("RESEND_API_KEY", "")
 	viper.SetDefault("EMAIL_FROM", "")
 	viper.SetDefault("EMAIL_DOWNLOAD_URL", "")
+	viper.SetDefault("EMAIL_DOWNLOAD_CODE", "")
 	viper.SetDefault("EMAIL_SUPPORT_PHONE", "")
 
 	viper.SetDefault("RUN_AUTO_MIGRATE", false)
@@ -257,6 +259,7 @@ func Load() *Config {
 		ResendKey:    strings.TrimSpace(viper.GetString("RESEND_API_KEY")),
 		From:         strings.TrimSpace(viper.GetString("EMAIL_FROM")),
 		DownloadURL:  viper.GetString("EMAIL_DOWNLOAD_URL"),
+		DownloadCode: viper.GetString("EMAIL_DOWNLOAD_CODE"),
 		SupportPhone: viper.GetString("EMAIL_SUPPORT_PHONE"),
 	}
 	cfg.Email.Enabled = cfg.Email.ResendKey != "" && cfg.Email.From != ""
