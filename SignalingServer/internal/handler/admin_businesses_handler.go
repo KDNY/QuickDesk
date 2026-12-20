@@ -49,7 +49,7 @@ func (h *AdminBusinessesHandler) List(c *gin.Context) {
 }
 
 // Create handles POST /v1/admin/businesses. Fields left out get their default:
-// everything on, no device limit. `key` is never shown again.
+// everything on, no device limit.
 func (h *AdminBusinessesHandler) Create(c *gin.Context) {
 	form := service.NewBusinessForm()
 	if err := c.ShouldBindJSON(&form); err != nil {
@@ -122,8 +122,7 @@ func (h *AdminBusinessesHandler) ListKeys(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": keys})
 }
 
-// CreateKey handles POST /v1/admin/businesses/:id/keys. `key` is never shown
-// again.
+// CreateKey handles POST /v1/admin/businesses/:id/keys.
 func (h *AdminBusinessesHandler) CreateKey(c *gin.Context) {
 	var req struct {
 		Label string `json:"label"`
@@ -160,9 +159,22 @@ func (h *AdminBusinessesHandler) PatchKey(c *gin.Context) {
 	c.JSON(http.StatusOK, row)
 }
 
-// EmailKey handles POST /v1/admin/businesses/:id/key-emails: sends a key the
-// admin has just made to the business. The key comes from the request because
-// the server only keeps its hash.
+// RevealKey handles POST /v1/admin/businesses/:id/keys/:key_id/reveal: returns
+// the whole key for its QR code. POST, so only super admins can and nothing
+// caches it.
+func (h *AdminBusinessesHandler) RevealKey(c *gin.Context) {
+	id, keyID := parseUint(c.Param("id")), parseUint(c.Param("key_id"))
+	key, err := h.businesses.RevealKey(c.Request.Context(), id, keyID)
+	if err != nil {
+		writeBusinessProblem(c, err)
+		return
+	}
+	h.log(c, "business.key.reveal", id, fmt.Sprintf("key %d", keyID))
+	c.JSON(http.StatusOK, gin.H{"key": key})
+}
+
+// EmailKey handles POST /v1/admin/businesses/:id/key-emails: sends the key the
+// admin has on screen to the business.
 func (h *AdminBusinessesHandler) EmailKey(c *gin.Context) {
 	var req struct {
 		Key   string `json:"key" binding:"required"`
@@ -273,7 +285,7 @@ func writeBusinessProblem(c *gin.Context, err error) {
 		ProblemNotFound(c, ProblemCodeNotFound, "Key not found")
 	case errors.Is(err, service.ErrBusinessNameEmpty), errors.Is(err, service.ErrDeviceLimitValue):
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
-	case errors.Is(err, service.ErrKeyInvalid), errors.Is(err, service.ErrKeyOff):
+	case errors.Is(err, service.ErrKeyInvalid), errors.Is(err, service.ErrKeyOff), errors.Is(err, service.ErrKeyNotKept):
 		ProblemConflict(c, ProblemCodeConflict, err.Error())
 	case errors.Is(err, service.ErrEmailOff):
 		ProblemConflict(c, "EMAIL_OFF", err.Error())

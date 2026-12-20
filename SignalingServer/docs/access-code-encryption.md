@@ -11,6 +11,16 @@ one-click connect.
 The server does not start when the key is missing or wrong, or when the columns
 are still too short. In each case the database is left unchanged.
 
+`business_keys.secret` holds each business key the same way, so a super admin
+can show its QR code or email it again (each time is written to the audit log).
+Requests are still checked against the hash. A key made before this column
+existed is filled in the first time a device uses it. Add the column before
+starting the new image; an older server ignores it:
+
+```sql
+ALTER TABLE business_keys ADD COLUMN IF NOT EXISTS secret TEXT NOT NULL DEFAULT '';
+```
+
 ## Update an existing server
 
 1. Back up the database. This backup still contains readable codes: delete it
@@ -58,5 +68,6 @@ have to be typed again.
 
 ```sql
 UPDATE devices SET access_code = '';
+UPDATE business_keys SET secret = '';  -- filled in again on the next use
 UPDATE user_favorites SET access_password = '';
 ```

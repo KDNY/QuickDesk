@@ -11,10 +11,11 @@ class ScanKeyPage extends StatefulWidget {
   static Future<String?> open(BuildContext context) => Navigator.of(context)
       .push<String>(MaterialPageRoute(builder: (_) => const ScanKeyPage()));
 
-  /// The key a code holds, or null when it is some other code.
+  /// The key a code holds, or null when it is some other code. The server's
+  /// first key can be older than the dsk_ prefix.
   static String? keyIn(String? code) {
     final text = code?.trim() ?? '';
-    return RegExp(r'^dsk_[0-9a-f]{48}$').hasMatch(text) ? text : null;
+    return RegExp(r'^(dsk_)?[0-9a-f]{48}$').hasMatch(text) ? text : null;
   }
 
   @override

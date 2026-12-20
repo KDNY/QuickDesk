@@ -78,6 +78,7 @@ void main() {
 
   test('only a whole business key counts', () {
     expect(ScanKeyPage.keyIn(' $_key\n'), _key);
+    expect(ScanKeyPage.keyIn('0a' * 24), '0a' * 24);
     for (final other in [null, '', 'dsk_', 'https://example.com', '$_key!']) {
       expect(ScanKeyPage.keyIn(other), isNull);
     }

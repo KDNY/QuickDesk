@@ -147,9 +147,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("Load businesses: %v (migrations/001_init.sql not applied?)", err)
 	}
-	// The newest column: without it no device could register.
-	if err := db.Exec("SELECT follows_features FROM devices LIMIT 1").Error; err != nil {
-		log.Fatalf("Check devices: %v (migrations/001_init.sql not applied?)", err)
+	// The newest columns: without them no device could register and no key could
+	// be made.
+	for _, probe := range []string{"SELECT follows_features FROM devices LIMIT 1", "SELECT secret FROM business_keys LIMIT 1"} {
+		if err := db.Exec(probe).Error; err != nil {
+			log.Fatalf("Check columns: %v (migrations/001_init.sql not applied?)", err)
+		}
 	}
 	recordingLifecycle := service.NewRecordingLifecycle(
 		sessionRecordingService,
@@ -418,6 +421,7 @@ func main() {
 		adminGuarded.GET("/businesses/:id/keys", adminBusinessesHandler.ListKeys)
 		adminGuarded.POST("/businesses/:id/keys", adminBusinessesHandler.CreateKey)
 		adminGuarded.PATCH("/businesses/:id/keys/:key_id", adminBusinessesHandler.PatchKey)
+		adminGuarded.POST("/businesses/:id/keys/:key_id/reveal", adminBusinessesHandler.RevealKey)
 		adminGuarded.POST("/businesses/:id/key-emails", adminBusinessesHandler.EmailKey)
 
 		// Admin accounts (CRUD over the admin users themselves).
