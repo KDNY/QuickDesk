@@ -64,7 +64,7 @@ class _Devices extends DeviceService {
     {'device_id': '100000001', 'device_name': ''},
   ];
   final calls = <String>[];
-  Object? bindError;
+  Object? bindError, renameError;
 
   void live(bool value) {
     syncConnected = value;
@@ -97,8 +97,11 @@ class _Devices extends DeviceService {
   }
 
   @override
-  Future<void> rename(String id, {String? restaurant, String? station}) async =>
-      calls.add('rename $id $restaurant $station');
+  Future<void> rename(String id, {String? restaurant, String? station}) async {
+    if (renameError != null) throw renameError!;
+    calls.add('rename $id $restaurant $station');
+  }
+
   @override
   Future<void> unbind(String id) async => calls.add('unbind $id');
   @override
@@ -281,6 +284,31 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(devices.calls, ['bind 200000001 secret']);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('add a client with names: saved after adding, can be retried', (
+    tester,
+  ) async {
+    await show(tester, clients());
+    await tester.tap(find.text('Add Client'));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('client-dialog-submit'));
+    Future<void> type(String key, String text) =>
+        tester.enterText(find.byKey(Key(key)), text);
+    await type('client-device-id', '200000001');
+    await type('client-access-code', 'secret');
+    await type('client-station', ' Server ');
+    devices.renameError = const AccountException(0, 'NETWORK', 'x');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('was added, but'), findsOneWidget);
+    expect(devices.calls, ['bind 200000001 secret']);
+    devices.renameError = null;
+    await type('client-restaurant', 'Golden Wok');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(devices.calls.last, 'rename 200000001 Golden Wok Server');
     expect(find.byType(AlertDialog), findsNothing);
   });
 

@@ -140,9 +140,33 @@ Widget _codeField(TextEditingController controller, {bool autofocus = false}) =>
           (value ?? '').trim().isEmpty ? L10n.t('account.required') : null,
     );
 
+Widget _nameField(Key key, TextEditingController controller, String label) =>
+    TextFormField(
+      key: key,
+      controller: controller,
+      maxLength: _maxName,
+      decoration: InputDecoration(labelText: L10n.t(label), counterText: ''),
+    );
+
+/// The device was added but its names were not saved.
+class _NamesNotSaved implements Exception {
+  const _NamesNotSaved();
+}
+
 class AddClientDialog extends StatefulWidget {
-  const AddClientDialog({super.key, required this.onAdd});
+  const AddClientDialog({
+    super.key,
+    required this.onAdd,
+    required this.onName,
+  });
   final Future<void> Function(String deviceId, String accessCode) onAdd;
+
+  /// Runs after [onAdd], with only the names that were typed.
+  final Future<void> Function(
+    String deviceId, {
+    String? restaurant,
+    String? station,
+  }) onName;
 
   @override
   State<AddClientDialog> createState() => _AddClientDialogState();
@@ -151,6 +175,8 @@ class AddClientDialog extends StatefulWidget {
 class _AddClientDialogState extends State<AddClientDialog> {
   final _id = TextEditingController();
   final _code = TextEditingController();
+  final _restaurant = TextEditingController();
+  final _station = TextEditingController();
 
   String get _deviceId => _id.text.replaceAll(RegExp(r'\s'), '');
 
@@ -158,7 +184,24 @@ class _AddClientDialogState extends State<AddClientDialog> {
   void dispose() {
     _id.dispose();
     _code.dispose();
+    _restaurant.dispose();
+    _station.dispose();
     super.dispose();
+  }
+
+  Future<void> _add() async {
+    final id = _deviceId;
+    String? typed(TextEditingController field) =>
+        field.text.trim().isEmpty ? null : field.text.trim();
+    final restaurant = typed(_restaurant);
+    final station = typed(_station);
+    await widget.onAdd(id, _code.text.trim());
+    if (restaurant == null && station == null) return;
+    try {
+      await widget.onName(id, restaurant: restaurant, station: station);
+    } catch (_) {
+      throw const _NamesNotSaved();
+    }
   }
 
   @override
@@ -166,8 +209,10 @@ class _AddClientDialogState extends State<AddClientDialog> {
         title: L10n.t('clients.add'),
         action: L10n.t('clients.add'),
         hint: L10n.t('clients.addHint'),
-        errorText: addClientErrorText,
-        submit: () => widget.onAdd(_deviceId, _code.text.trim()),
+        errorText: (error) => error is _NamesNotSaved
+            ? L10n.t('clients.errAddNames')
+            : addClientErrorText(error),
+        submit: _add,
         fields: [
           TextFormField(
             key: const Key('client-device-id'),
@@ -183,6 +228,16 @@ class _AddClientDialogState extends State<AddClientDialog> {
                 : L10n.t('clients.idNineDigits'),
           ),
           _codeField(_code),
+          _nameField(
+            const Key('client-restaurant'),
+            _restaurant,
+            'clients.restaurantOptional',
+          ),
+          _nameField(
+            const Key('client-station'),
+            _station,
+            'clients.stationOptional',
+          ),
         ],
       );
 }
@@ -218,14 +273,6 @@ class _EditClientDialogState extends State<EditClientDialog> {
     await widget.onSave(restaurant: restaurant, station: station);
   }
 
-  Widget _name(Key key, TextEditingController controller, String label) =>
-      TextFormField(
-        key: key,
-        controller: controller,
-        maxLength: _maxName,
-        decoration: InputDecoration(labelText: L10n.t(label), counterText: ''),
-      );
-
   @override
   Widget build(BuildContext context) => _SubmitDialog(
         title: L10n.t('clients.editTitle', {'id': widget.row.deviceId}),
@@ -234,12 +281,12 @@ class _EditClientDialogState extends State<EditClientDialog> {
         errorText: (_) => L10n.t('clients.errSave'),
         submit: _save,
         fields: [
-          _name(
+          _nameField(
             const Key('client-restaurant'),
             _restaurant,
             'host.restaurantName',
           ),
-          _name(const Key('client-station'), _station, 'host.stationName'),
+          _nameField(const Key('client-station'), _station, 'host.stationName'),
         ],
       );
 }
