@@ -271,20 +271,16 @@ Windows 安装程序由 **Inno Setup** 生成（`scripts/installer/quickdesk.iss
 |--------|------|
 | `desktopicon` | 创建桌面快捷方式 |
 | `startmenuicon` | 创建开始菜单快捷方式 |
-| `vdd` | 安装虚拟显示器驱动（IDD）及相关文件，虚拟屏功能所需 |
 
-三个任务默认均为勾选（`Flags: checkedonce`，首次安装默认勾选，升级安装保留用户上次选择）。若不需要虚拟显示器驱动，可通过 `/TASKS` 显式排除 `vdd`。
+两个任务默认均为勾选（`Flags: checkedonce`，首次安装默认勾选，升级安装保留用户上次选择）。安装程序不再安装虚拟显示器驱动，升级时会移除旧版本安装的驱动。
 
 示例：
 
 ```bat
-REM 使用安装程序默认勾选的任务（通常包含虚拟显示器驱动）
+REM 使用安装程序默认勾选的任务
 QuickDesk-win-x64-setup.exe /VERYSILENT
 
 REM 显式指定任务
-QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon,vdd"
-
-REM 不安装虚拟显示器驱动及对应文件
 QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
 
 REM 指定安装目录

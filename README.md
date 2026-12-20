@@ -277,20 +277,16 @@ Available tasks:
 |------|-------------|
 | `desktopicon` | Create desktop shortcut |
 | `startmenuicon` | Create Start Menu shortcut |
-| `vdd` | Install virtual display driver (IDD) and related files, required for virtual display feature |
 
-All three tasks are selected by default (`Flags: checkedonce` — checked on first install, preserves user choice on upgrades). To skip the virtual display driver, explicitly exclude `vdd` via `/TASKS`.
+Both tasks are selected by default (`Flags: checkedonce` — checked on first install, preserves user choice on upgrades). The virtual display driver is not installed; upgrading removes the one from older versions.
 
 Examples:
 
 ```bat
-REM Default tasks (includes virtual display driver when selected in script defaults)
+REM Default tasks
 QuickDesk-win-x64-setup.exe /VERYSILENT
 
 REM Explicit tasks
-QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon,vdd"
-
-REM Install without virtual display driver
 QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
 
 REM Custom install path

@@ -125,6 +125,25 @@ jobs:
         shell: cmd
         run: call scripts\package_qd_win.bat Release
 
+      - name: Install over a version that had the display driver
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $vdd = "$env:ProgramFiles\QuickDesk\drivers\vdd"
+          New-Item -ItemType Directory $vdd | Out-Null
+          Copy-Item quickdesk-virtual-display\prebuilt\x64\* $vdd
+          Start-Process "$vdd\nefconw.exe" '--create-device-node --class-name Display --class-guid "{4D36E968-E325-11CE-BFC1-08002BE10318}" --hardware-id Root\QuickDesk\VDD --no-duplicates' -Wait
+          function Device { Get-PnpDevice | Where-Object HardwareID -contains 'Root\QuickDesk\VDD' }
+          if (-not (Device)) { throw 'the old device was not created, so this test proves nothing' }
+
+          $setup = Start-Process publish\DialPOS-Support-win-x64-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "setup ended with $($setup.ExitCode)" }
+          if (Device) { throw 'the display device is still there' }
+          if (Test-Path "$env:ProgramFiles\QuickDesk\drivers") { throw 'driver files are still there' }
+          if (pnputil /enum-drivers | Select-String quickdesk) { throw 'a display driver was installed' }
+          Get-Service QuickDeskHost
+          Get-Item "$env:ProgramFiles\QuickDesk\QuickDesk.exe"
+
       - name: Get version
         id: version
         shell: bash
