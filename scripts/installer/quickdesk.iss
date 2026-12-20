@@ -185,6 +185,10 @@ Name: "startmenuicon"; Description: "{cm:CreateStartMenuShortcut}"; GroupDescrip
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; File Manager opens both computers here. Kept on uninstall: it holds the user's files.
+[Dirs]
+Name: "{sd}\Downloads"; Flags: uninsneveruninstall
+
 ; Shortcuts left by versions that were still called QuickDesk.
 [InstallDelete]
 Type: files; Name: "{autodesktop}\QuickDesk.lnk"

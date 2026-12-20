@@ -25,6 +25,8 @@ Window {
     property int requestSequence: 0
     property string submissionError: ""
     property bool awaitingInitialBrowse: false
+    // Both sides open in C:\Downloads. The installer creates the folder.
+    readonly property var startFolders: ["c:", "downloads"]
     readonly property bool transferBusy: {
         const changes = trackedJobs
         return !!clientManager && !!connectionToken && clientManager.fileBrowserBusy(connectionToken)
@@ -43,8 +45,8 @@ Window {
     function refreshBoth() {
         awaitingInitialBrowse = transferBusy
         if (awaitingInitialBrowse) return
-        localFiles.load("")
-        remoteFiles.load("")
+        localFiles.openStart()
+        remoteFiles.openStart()
     }
 
     function directoryResult(session, remote, request, listing) {
@@ -53,7 +55,13 @@ Window {
         if (!pane.loading || request !== pane.request) return
         pane.stopWaiting()
         if (!listing || listing.ok !== true || !listing.directory) {
-            pane.failed = true
+            // Never get stuck on the way to the start folder: show the drives.
+            if (pane.startStep > 0) {
+                pane.startStep = -1
+                pane.load("")
+            } else {
+                pane.failed = true
+            }
             return
         }
         pane.directory = listing.directory
@@ -65,6 +73,7 @@ Window {
             ? Array.from(listing.entries).filter(row => row && typeof row.name === "string"
                 && typeof row.id === "string" && !!row.id) : []
         pane.canReceive = listing.canReceive === true
+        pane.continueToStart()
     }
 
     function submit(upload) {
@@ -139,6 +148,8 @@ Window {
         property bool failed: false
         property int request: 0
         property string requestedDirectory: ""
+        // Next of startFolders to open, -1 once the start folder was reached.
+        property int startStep: -1
         readonly property bool ready: !!directory && !loading && !failed
         readonly property var filteredEntries: {
             var query = filter.text.trim().toLowerCase()
@@ -170,7 +181,24 @@ Window {
             canReceive = false
             stopWaiting()
             failed = false
+            startStep = -1
             filter.clear()
+        }
+
+        function openStart() {
+            startStep = 0
+            load("")
+        }
+
+        // Follows the listed folders by name, because a path can't be asked
+        // for directly. Stays at the last folder found when one is missing.
+        function continueToStart() {
+            if (startStep < 0) return
+            const wanted = browser.startFolders[startStep]
+            const next = wanted && entries.find(row => row.directory === true
+                && row.name.replace(/[\\/]+$/, "").toLowerCase() === wanted)
+            startStep = next ? startStep + 1 : -1
+            if (next) load(next.id)
         }
 
         function load(next) {
