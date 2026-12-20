@@ -359,6 +359,33 @@ if __name__ == "__main__":
     QTest.qWait(300)
     check(field("addClientCode").property("text") == "", "the code is wiped after adding")
     check("Device 100000001 added" in window.property("toasts").toVariant(), "adding is confirmed")
+    check(cloud.renames == [], "without typed names the device keeps its own")
+
+    # --- add client with names: they are saved once the device is added
+    click(one("clientAdd"))
+    QTest.qWait(250)
+    check(field("addClientRestaurant").property("text") == "", "names start empty")
+    field("addClientCode").setProperty("text", "123456")
+    field("addClientRestaurant").setProperty("text", " Golden Wok ")
+    field("addClientStation").setProperty("text", "Server")
+    QTest.qWait(50)
+    if shots:
+        window.grabWindow().save(str(Path(shots) / "add-client-names.png"))
+    typed = {"restaurant_name": "Golden Wok", "station_name": "Server"}
+    QTest.keyClick(window, Qt.Key_Return)
+    check(cloud.renames == [], "names wait for the device")
+    cloud.addDeviceFinished.emit("100000001", "")
+    check(cloud.renames == [("100000001", typed)], f"both names are sent: {cloud.renames}")
+    check(not field("addClientSubmit").property("enabled"), "still busy while the names are saved")
+    cloud.clientSaved.emit("100000001", "NETWORK")
+    check("was added, but" in field("addClientError").property("text"), "unsaved names are explained")
+    field("addClientRestaurant").setProperty("text", "")
+    QTest.keyClick(window, Qt.Key_Return)
+    cloud.addDeviceFinished.emit("100000001", "")
+    check(cloud.renames[-1] == ("100000001", {"station_name": "Server"}), "an empty name is not sent")
+    cloud.clientSaved.emit("100000001", "")
+    QTest.qWait(300)
+    check(window.property("toasts").toVariant().count("Device 100000001 added") == 2, "adding with names is confirmed")
 
     # --- restaurant and station of this PC
     save = one("saveStationNames")

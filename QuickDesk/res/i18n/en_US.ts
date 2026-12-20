@@ -47,52 +47,72 @@
 <context>
     <name>AddClientDialog</name>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="57"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="76"/>
         <source>The access code is not correct</source>
         <translation>The access code is not correct</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="59"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="78"/>
         <source>No device has this Device ID</source>
         <translation>No device has this Device ID</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="61"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="80"/>
         <source>Too many attempts. Wait a while and try again.</source>
         <translation>Too many attempts. Wait a while and try again.</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="63"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="83"/>
         <source>The device could not be added. Check the connection and try again.</source>
         <translation>The device could not be added. Check the connection and try again.</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="72"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="93"/>
+        <source>The device was added, but its names could not be saved. Check the connection and try again.</source>
+        <translation>The device was added, but its names could not be saved. Check the connection and try again.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="101"/>
         <source>Add client</source>
         <translation>Add client</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="79"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="108"/>
         <source>Enter the Device ID and access code shown in DialPOS Support on the device. It stays in your list after this, also while offline.</source>
         <translation>Enter the Device ID and access code shown in DialPOS Support on the device. It stays in your list after this, also while offline.</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="88"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="117"/>
         <source>Enter 9-digit device ID</source>
         <translation>Enter 9-digit device ID</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="96"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="125"/>
         <source>Enter access code</source>
         <translation>Enter access code</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="113"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="133"/>
+        <source>Business Name (optional)</source>
+        <translation>Business Name (optional)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="142"/>
+        <source>Station Name (optional)</source>
+        <translation>Station Name (optional)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="149"/>
+        <source>Leave a name empty to use the one the device reports.</source>
+        <translation>Leave a name empty to use the one the device reports.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="167"/>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="120"/>
+        <location filename="../../qml/quickdeskcomponent/AddClientDialog.qml" line="174"/>
         <source>Add</source>
         <translation>Add</translation>
     </message>

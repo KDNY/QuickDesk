@@ -99,6 +99,9 @@ class ClientActions {
       context: context,
       builder: (_) => AddClientDialog(
         onAdd: (id, code) => run(() => devices.bind(id, accessCode: code)),
+        onName: (id, {restaurant, station}) => run(
+          () => devices.rename(id, restaurant: restaurant, station: station),
+        ),
       ),
     );
     if (added == true && context.mounted) {

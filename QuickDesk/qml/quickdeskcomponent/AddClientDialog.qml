@@ -29,6 +29,8 @@ Popup {
     function openFor(deviceId) {
         idField.text = deviceId
         codeField.text = ""
+        restaurantField.text = ""
+        stationField.text = ""
         errorMessage = ""
         busy = false
         open()
@@ -43,17 +45,34 @@ Popup {
         mainController.cloudDeviceManager.addDevice(idField.text, codeField.text.trim())
     }
 
+    // Only typed names are sent: without one the device's own name is shown.
+    function typedNames() {
+        var names = {}
+        if (restaurantField.text.trim() !== "") names.restaurant_name = restaurantField.text.trim()
+        if (stationField.text.trim() !== "") names.station_name = stationField.text.trim()
+        return names
+    }
+
+    function finish(deviceId) {
+        busy = false
+        close()
+        added(deviceId)
+    }
+
     onClosed: codeField.text = ""
 
     Connections {
         target: root.mainController ? root.mainController.cloudDeviceManager : null
         function onAddDeviceFinished(deviceId, errorCode) {
             if (!root.visible || deviceId !== idField.text) return
-            root.busy = false
             if (errorCode === "") {
-                root.close()
-                root.added(deviceId)
-            } else if (errorCode === "INVALID_CODE") {
+                var names = root.typedNames()
+                if (Object.keys(names).length === 0) root.finish(deviceId)
+                else root.mainController.cloudDeviceManager.renameClient(deviceId, names)
+                return
+            }
+            root.busy = false
+            if (errorCode === "INVALID_CODE") {
                 root.errorMessage = qsTr("The access code is not correct")
             } else if (errorCode === "DEVICE_NOT_FOUND") {
                 root.errorMessage = qsTr("No device has this Device ID")
@@ -63,6 +82,15 @@ Popup {
                 root.errorMessage = root.mainController.authManager.refusalText(errorCode)
                     || qsTr("The device could not be added. Check the connection and try again.")
             }
+        }
+        function onClientSaved(deviceId, errorCode) {
+            if (!root.visible || !root.busy || deviceId !== idField.text) return
+            if (errorCode === "") {
+                root.finish(deviceId)
+                return
+            }
+            root.busy = false
+            root.errorMessage = qsTr("The device was added, but its names could not be saved. Check the connection and try again.")
         }
     }
 
@@ -97,6 +125,31 @@ Popup {
             placeholderText: qsTr("Enter access code")
             echoMode: TextInput.Password
             Keys.onReturnPressed: root.submit()
+        }
+        QDTextField {
+            id: restaurantField
+            objectName: "addClientRestaurant"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Business Name (optional)")
+            maximumLength: 128
+            Accessible.name: placeholderText
+            Keys.onReturnPressed: root.submit()
+        }
+        QDTextField {
+            id: stationField
+            objectName: "addClientStation"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Station Name (optional)")
+            maximumLength: 128
+            Accessible.name: placeholderText
+            Keys.onReturnPressed: root.submit()
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Leave a name empty to use the one the device reports.")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
         }
         Text {
             objectName: "addClientError"
