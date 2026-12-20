@@ -349,7 +349,15 @@ func (s *DeviceService) Rename(ctx context.Context, deviceID string, userID uint
 			if favorites == 0 {
 				return ErrDeviceNotOwned
 			}
-			d = models.Device{} // never show someone else's device names
+			var supported int64
+			if err := supportedDevices(tx.Model(&models.Device{})).
+				Where("device_id = ? AND ? IN (SELECT id FROM users WHERE business_id = ?)", deviceID, userID, models.HomeBusinessID).
+				Count(&supported).Error; err != nil {
+				return err
+			}
+			if supported == 0 {
+				d = models.Device{} // never show someone else's device names
+			}
 		}
 
 		own := registrations(tx, userID, []string{deviceID})[deviceID]
@@ -549,19 +557,22 @@ func (s *DeviceService) UnbindFromUser(ctx context.Context, deviceID string, use
 		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
 			return err
 		}
-		if d.UserID == nil || *d.UserID != userID {
-			return ErrDeviceNotOwned
-		}
-		d.UserID = nil
-		d.LoggedIn = false
-		if err := tx.Save(&d).Error; err != nil {
-			return err
+		owned := d.UserID != nil && *d.UserID == userID
+		if owned {
+			d.UserID = nil
+			d.LoggedIn = false
+			if err := tx.Save(&d).Error; err != nil {
+				return err
+			}
 		}
 		fav := tx.Where("user_id = ? AND device_id = ?", userID, deviceID).Delete(&models.UserFavorite{})
 		if fav.Error != nil {
 			return fav.Error
 		}
 		favoriteRemoved = fav.RowsAffected > 0
+		if !owned && !favoriteRemoved {
+			return ErrDeviceNotOwned
+		}
 		return tx.Model(&models.UserDevice{}).
 			Where("user_id = ? AND device_id = ?", userID, deviceID).
 			Updates(map[string]interface{}{"status": false, "restaurant_name": "", "station_name": ""}).Error

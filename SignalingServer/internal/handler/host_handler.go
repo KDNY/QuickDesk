@@ -195,17 +195,8 @@ func (h *HostHandler) Heartbeat(c *gin.Context) {
 	}
 	if state.Online && rememberedNow {
 		log.Printf("[presence] device online via heartbeat device=%s presence={%s}", deviceID, state.String())
-		if d, err := h.devices.GetByDeviceID(c.Request.Context(), deviceID); err == nil && d.UserID != nil {
-			h.bus.Publish(c.Request.Context(), service.Event{
-				Type:     service.EventDeviceOnlineChanged,
-				UserID:   *d.UserID,
-				DeviceID: deviceID,
-				Data: map[string]interface{}{
-					"device_id": deviceID,
-					"online":    true,
-					"logged_in": d.LoggedIn,
-				},
-			})
+		if d, err := h.devices.GetByDeviceID(c.Request.Context(), deviceID); err == nil {
+			service.PublishOnlineChanged(c.Request.Context(), h.bus, h.favorites, d, true)
 		}
 	} else if state.Online {
 		log.Printf("[presence] heartbeat online_event_skipped device=%s presence={%s} remembered_now=%t",
@@ -270,14 +261,10 @@ func (h *HostHandler) SetAccessCode(c *gin.Context) {
 		ProblemInternal(c, err.Error())
 		return
 	}
-	// Owner gets notified so their UI refreshes. Only publish to the
-	// device's current owner (if any); unbound devices produce no user
-	// event (webhook/audit subscribers see it anyway).
-	d, err := h.devices.GetByDeviceID(c.Request.Context(), deviceID)
-	if err == nil && d.UserID != nil {
+	codeChanged := func(userID uint) {
 		h.bus.Publish(c.Request.Context(), service.Event{
 			Type:     service.EventDeviceAccessCodeChanged,
-			UserID:   *d.UserID,
+			UserID:   userID,
 			DeviceID: deviceID,
 			Data: map[string]interface{}{
 				"device_id":           deviceID,
@@ -285,7 +272,14 @@ func (h *HostHandler) SetAccessCode(c *gin.Context) {
 			},
 		})
 	}
-	// Support that saved the device reads its favorites again for the new code.
+	// Owner gets notified so their UI refreshes. Only publish to the
+	// device's current owner (if any); unbound devices produce no user
+	// event (webhook/audit subscribers see it anyway).
+	d, err := h.devices.GetByDeviceID(c.Request.Context(), deviceID)
+	if err == nil && d.UserID != nil {
+		codeChanged(*d.UserID)
+	}
+	// Support that saved the device has it in both lists.
 	supporters, err := h.favorites.SupportAccounts(c.Request.Context(), deviceID)
 	if err != nil {
 		log.Printf("[Device] support accounts lookup failed device=%s: %v", deviceID, err)
@@ -297,6 +291,7 @@ func (h *HostHandler) SetAccessCode(c *gin.Context) {
 			DeviceID: deviceID,
 			Data:     map[string]interface{}{"device_id": deviceID},
 		})
+		codeChanged(uid)
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

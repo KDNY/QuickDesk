@@ -187,7 +187,7 @@ func main() {
 	// Watch Redis keyspace notifications so heartbeat-TTL expiries
 	// surface as device.online.changed events (§2.17). Requires Redis
 	// server to be configured with `notify-keyspace-events Ex`.
-	service.NewPresenceWatcher(redisClient, bus, presenceService, deviceRepo).
+	service.NewPresenceWatcher(redisClient, bus, presenceService, deviceRepo, favoriteService).
 		Start(context.Background())
 
 	// Bootstrap the initial admin user if needed.

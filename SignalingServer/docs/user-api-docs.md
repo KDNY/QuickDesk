@@ -467,6 +467,11 @@ current code, and `favorite.updated` is published when the code changes. With `a
 given out and connecting is refused. For all other devices outside the account's business the answer is
 `404 DEVICE_NOT_FOUND`.
 
+The device is also in the account's `GET /v1/me/devices` and snapshot, with its live status and current code (`logged_in`
+is true while it is online), and gets `device.bound`, `device.online.changed`, `device.access_code.changed` and
+`device.unbound` like an owned one. `PATCH` changes the names for this account only. `DELETE /v1/me/devices/:device_id`
+or removing the favorite takes it off both lists; the customer keeps the device.
+
 ---
 
 ## 6. Devices

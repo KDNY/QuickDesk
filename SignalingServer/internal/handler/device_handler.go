@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	"quickdesk/signaling/internal/middleware"
@@ -113,6 +114,12 @@ func (h *DeviceHandler) ListMine(c *gin.Context) {
 		ProblemInternal(c, "Failed to list devices")
 		return
 	}
+	supported, err := h.favorites.SupportedDevices(c.Request.Context(), uid)
+	if err != nil {
+		ProblemInternal(c, "Failed to list devices")
+		return
+	}
+	devs = append(devs, supported...)
 
 	// The account's own records and the presence, one query each.
 	ids := make([]string, 0, len(devs))
@@ -145,13 +152,29 @@ func (h *DeviceHandler) GetOne(c *gin.Context) {
 		return
 	}
 	if d.UserID == nil || *d.UserID != uid {
-		ProblemForbidden(c, ProblemCodeForbidden, "Device is not owned by this user")
-		return
+		if d = h.supportedDevice(c, uid, deviceID); d == nil {
+			ProblemForbidden(c, ProblemCodeForbidden, "Device is not owned by this user")
+			return
+		}
 	}
 
 	own := h.devices.Registrations(c.Request.Context(), uid, deviceID)[deviceID]
 	online := h.presence.IsOnline(c.Request.Context(), deviceID)
 	c.JSON(http.StatusOK, h.toDeviceItem(d, own, online))
+}
+
+// supportedDevice is a customer's device uid saved for support, or nil.
+func (h *DeviceHandler) supportedDevice(c *gin.Context, uid uint, deviceID string) *models.Device {
+	supported, err := h.favorites.SupportedDevices(c.Request.Context(), uid)
+	if err != nil {
+		log.Printf("[Device] supported devices lookup failed user=%d: %v", uid, err)
+	}
+	for i := range supported {
+		if supported[i].DeviceID == deviceID {
+			return &supported[i]
+		}
+	}
+	return nil
 }
 
 // -----------------------------------------------------------------------
@@ -212,7 +235,37 @@ func (h *DeviceHandler) saveForSupport(c *gin.Context, uid uint, deviceID, acces
 		DeviceID: deviceID,
 		Data:     map[string]interface{}{"device_id": deviceID},
 	})
+	// It is a row of the client list too. Events never carry the code, so the
+	// second one makes the apps read it.
+	if d := h.supportedDevice(c, uid, deviceID); d != nil {
+		own := h.devices.Registrations(c.Request.Context(), uid, deviceID)[deviceID]
+		item := h.toDeviceItem(d, own, h.presence.IsOnline(c.Request.Context(), deviceID))
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type: service.EventDeviceBound, UserID: uid, DeviceID: deviceID, Data: deviceEventData(item),
+		})
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type: service.EventDeviceAccessCodeChanged, UserID: uid, DeviceID: deviceID,
+			Data: map[string]interface{}{"device_id": deviceID, "access_code_changed": true},
+		})
+	}
 	c.JSON(http.StatusOK, saved)
+}
+
+// deviceEventData is what device.bound / device.added carry: no access code.
+func deviceEventData(item deviceItem) map[string]interface{} {
+	return map[string]interface{}{
+		"device_id":       item.DeviceID,
+		"device_name":     item.DeviceName,
+		"restaurant_name": item.RestaurantName,
+		"station_name":    item.StationName,
+		"remark":          item.Remark,
+		"online":          item.Online,
+		"logged_in":       item.LoggedIn,
+		"os":              item.OS,
+		"os_version":      item.OSVersion,
+		"app_version":     item.AppVersion,
+		"last_seen_at":    item.LastSeenAt,
+	}
 }
 
 // Bind handles POST /v1/me/devices.
@@ -239,19 +292,7 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 	online := h.presence.IsOnline(c.Request.Context(), req.DeviceID)
 	own := h.devices.Registrations(c.Request.Context(), uid, req.DeviceID)[req.DeviceID]
 	item := h.toDeviceItem(result.Device, own, online)
-	deviceEventData := map[string]interface{}{
-		"device_id":       item.DeviceID,
-		"device_name":     item.DeviceName,
-		"restaurant_name": item.RestaurantName,
-		"station_name":    item.StationName,
-		"remark":          item.Remark,
-		"online":          item.Online,
-		"logged_in":       item.LoggedIn,
-		"os":              item.OS,
-		"os_version":      item.OSVersion,
-		"app_version":     item.AppVersion,
-		"last_seen_at":    item.LastSeenAt,
-	}
+	eventData := deviceEventData(item)
 
 	// Event fan-out. Takeover → (ownership.lost to old owner) + (added to new).
 	// Plain bind → device.bound to new owner. The new-owner event carries
@@ -278,7 +319,7 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 				Type:     service.EventDeviceAdded,
 				UserID:   uid,
 				DeviceID: req.DeviceID,
-				Data:     deviceEventData,
+				Data:     eventData,
 			})
 		}
 	} else if result.AlreadyOwned {
@@ -302,7 +343,7 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 			Type:     service.EventDeviceBound,
 			UserID:   uid,
 			DeviceID: req.DeviceID,
-			Data:     deviceEventData,
+			Data:     eventData,
 		})
 	}
 
@@ -629,6 +670,7 @@ func (h *DeviceHandler) UpdateFavorite(c *gin.Context) {
 func (h *DeviceHandler) DeleteFavorite(c *gin.Context) {
 	uid := middleware.MustUserID(c)
 	deviceID := c.Param("device_id")
+	supported := h.supportedDevice(c, uid, deviceID) != nil
 	if err := h.favorites.Delete(c.Request.Context(), uid, deviceID); err != nil {
 		if errors.Is(err, service.ErrFavoriteNotFound) {
 			ProblemNotFound(c, ProblemCodeNotFound, err.Error())
@@ -643,5 +685,13 @@ func (h *DeviceHandler) DeleteFavorite(c *gin.Context) {
 		DeviceID: deviceID,
 		Data:     map[string]interface{}{"device_id": deviceID},
 	})
+	if supported { // it was in the client list only because of the favorite
+		h.bus.Publish(c.Request.Context(), service.Event{
+			Type:     service.EventDeviceUnbound,
+			UserID:   uid,
+			DeviceID: deviceID,
+			Data:     map[string]interface{}{"device_id": deviceID},
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
