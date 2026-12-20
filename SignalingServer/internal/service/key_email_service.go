@@ -158,10 +158,10 @@ var keyEmailHTML = template.Must(template.New("html").Parse(`<!DOCTYPE html>
 </ol>
 <p style="margin:0 0 6px"><b>On an Android tablet or phone</b></p>
 <ol style="margin:0 0 16px;padding-left:22px">
-<li>Open this email on another screen and scan the code with the device's camera, then copy the text it shows. If the email is open on the device itself, just copy the key above.</li>
 <li>In {{.App}}, tap Account, then Server settings.</li>
-<li>Paste it under API Key and tap Save server settings.</li>
+<li>Tap Scan and point the camera at the code above. The key is saved by itself.</li>
 </ol>
+<p style="margin:0 0 16px">Reading this email on the same tablet or phone? Copy the key instead, paste it under API Key and tap Save server settings.</p>
 <p style="margin:0 0 16px"><b>Keep this email private.</b> Anyone who has the key or the code can connect a device to {{.Business}}. If someone else has seen it, tell us and we will replace the key.</p>
 {{if .Phone}}<p style="margin:0">Questions? Call us at {{.Phone}}.</p>{{end}}
 </div></body></html>
@@ -183,7 +183,8 @@ On a Windows computer
 
 On an Android tablet or phone
 1. In {{.App}}, tap Account, then Server settings.
-2. Paste the key under API Key and tap Save server settings.
+2. Paste the key under API Key and tap Save server settings. If you have the code on
+   another screen, tap Scan instead.
 
 Keep this email private. Anyone who has the key can connect a device to {{.Business}}.
 If someone else has seen it, tell us and we will replace the key.
