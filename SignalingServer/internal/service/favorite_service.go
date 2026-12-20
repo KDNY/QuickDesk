@@ -8,7 +8,6 @@ import (
 	"quickdesk/signaling/internal/models"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // FavoriteService implements the user-scoped /v1/me/favorites surface.
@@ -51,10 +50,8 @@ func (s *FavoriteService) List(ctx context.Context, userID uint) ([]FavoriteItem
 
 	// A device saved for support comes with its current code, like the devices
 	// the account owns (see SaveForSupport).
-	var supported []models.Device
-	if err := supportedDevices(s.db.WithContext(ctx)).
-		Where("device_id IN ? AND ? IN (SELECT id FROM users WHERE business_id = ?)", ids, userID, models.HomeBusinessID).
-		Find(&supported).Error; err != nil {
+	supported, err := s.SupportedDevices(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
 	codes := make(map[string]string, len(supported))
@@ -83,6 +80,22 @@ func supportedDevices(db *gorm.DB) *gorm.DB {
 	return db.Where("business_id IN (SELECT id FROM businesses WHERE id <> ? AND status AND allow_support)", models.HomeBusinessID)
 }
 
+// SupportedDevices are the customers' devices userID saved for support. They
+// belong in its client list next to the devices it owns. LoggedIn is about the
+// customer's account, and apps ask for the code when it is false; support has
+// the current code already, so it is always set here.
+func (s *FavoriteService) SupportedDevices(ctx context.Context, userID uint) ([]models.Device, error) {
+	var devices []models.Device
+	err := supportedDevices(s.db.WithContext(ctx)).
+		Where("device_id IN (SELECT device_id FROM user_favorites WHERE user_id = ?)", userID).
+		Where("? IN (SELECT id FROM users WHERE business_id = ?)", userID, models.HomeBusinessID).
+		Order("id").Find(&devices).Error
+	for i := range devices {
+		devices[i].LoggedIn = true
+	}
+	return devices, err
+}
+
 // SaveForSupport puts a customer's device in the favorites of an account of the
 // home business; the customer stays the owner. It takes the device's current
 // access code as proof, once: it is the only way such a device gets into the
@@ -103,7 +116,9 @@ func (s *FavoriteService) SaveForSupport(ctx context.Context, businessID, userID
 		}
 		now := time.Now().UTC()
 		fav := models.UserFavorite{UserID: userID, DeviceID: deviceID, DeviceName: d.DeviceName, CreatedAt: now, UpdatedAt: now}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&fav).Error; err != nil {
+		// The device row is locked, so nobody else saves it meanwhile. No ON
+		// CONFLICT: databases made by AutoMigrate never got the unique index.
+		if err := tx.Where("user_id = ? AND device_id = ?", userID, deviceID).FirstOrCreate(&fav).Error; err != nil {
 			return err
 		}
 

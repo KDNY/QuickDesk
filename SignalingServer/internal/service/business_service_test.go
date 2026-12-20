@@ -218,6 +218,9 @@ func TestBusinessesAreKeptApart(t *testing.T) {
 	}
 	wantErr(t, "save without a code", save(models.HomeBusinessID, 1, first.DeviceID, ""), ErrBindProofRequired)
 	wantErr(t, "save with a wrong code", save(models.HomeBusinessID, 1, first.DeviceID, "000000"), ErrBindProofInvalid)
+	// Databases made by AutoMigrate have no unique index: saving again must not
+	// depend on it.
+	must(t, db.Exec("ALTER TABLE user_favorites DROP CONSTRAINT uq_user_favorite").Error)
 	must(t, save(models.HomeBusinessID, 1, first.DeviceID, "123456"))
 	mine := "Till"
 	_, _, _, err = devices.Rename(ctx, first.DeviceID, 1, RenameInput{StationName: &mine})
@@ -227,6 +230,16 @@ func TestBusinessesAreKeptApart(t *testing.T) {
 		t.Helper()
 		saved, err := favorites.List(ctx, 1)
 		must(t, err)
+		// The client list has it too, with a code it can connect with.
+		devs, err := favorites.SupportedDevices(ctx, 1)
+		must(t, err)
+		if code == "" {
+			if len(devs) != 0 {
+				t.Fatalf("support's client list with support off: %+v", devs)
+			}
+		} else if len(devs) != 1 || devs[0].DeviceID != first.DeviceID || devs[0].AccessCode != code || !devs[0].LoggedIn {
+			t.Fatalf("support's client list, want code %q: %+v", code, devs)
+		}
 		if len(saved) != 1 || saved[0].AccessPassword != code || saved[0].RestaurantName != "Other" || saved[0].StationName != "Till" {
 			t.Fatalf("support's list, want code %q: %+v", code, saved)
 		}
@@ -241,6 +254,9 @@ func TestBusinessesAreKeptApart(t *testing.T) {
 	must(t, err)
 	if list, err := favorites.List(ctx, u.ID); err != nil || len(list) != 1 || list[0].AccessPassword != "" {
 		t.Fatalf("a favorite without proof shows a code: %+v %v", list, err)
+	}
+	if devs, err := favorites.SupportedDevices(ctx, u.ID); err != nil || len(devs) != 0 {
+		t.Fatalf("a favorite without proof is in the client list: %+v %v", devs, err)
 	}
 	must(t, favorites.Delete(ctx, u.ID, first.DeviceID))
 	if d, err := repo.GetByDeviceID(ctx, first.DeviceID); err != nil || d.UserID == nil || *d.UserID != u.ID || d.BusinessID != other.ID {

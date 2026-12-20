@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/repository"
 
 	"github.com/redis/go-redis/v9"
@@ -32,6 +33,7 @@ type PresenceWatcher struct {
 	bus        *EventBus
 	presence   *PresenceService
 	deviceRepo *repository.DeviceRepository
+	favorites  *FavoriteService
 }
 
 func NewPresenceWatcher(
@@ -39,8 +41,9 @@ func NewPresenceWatcher(
 	bus *EventBus,
 	presence *PresenceService,
 	deviceRepo *repository.DeviceRepository,
+	favorites *FavoriteService,
 ) *PresenceWatcher {
-	return &PresenceWatcher{rdb: rdb, bus: bus, presence: presence, deviceRepo: deviceRepo}
+	return &PresenceWatcher{rdb: rdb, bus: bus, presence: presence, deviceRepo: deviceRepo, favorites: favorites}
 }
 
 // Start launches the subscription goroutine. Cancel ctx to stop.
@@ -181,18 +184,31 @@ func (w *PresenceWatcher) publishOfflineIfRemembered(ctx context.Context, device
 		}
 		return
 	}
-	if d.UserID == nil {
-		return
+	PublishOnlineChanged(ctx, w.bus, w.favorites, d, false)
+}
+
+// PublishOnlineChanged tells the owner of d, and the support accounts that
+// saved it, that it came online or went offline.
+func PublishOnlineChanged(ctx context.Context, bus *EventBus, favorites *FavoriteService, d *models.Device, online bool) {
+	publish := func(userID uint, loggedIn bool) {
+		data := map[string]interface{}{
+			"device_id": d.DeviceID,
+			"online":    online,
+			"logged_in": online && loggedIn,
+		}
+		if !online {
+			data["last_seen_at"] = FormatLastSeen(d.LastSeenAt)
+		}
+		bus.Publish(ctx, Event{Type: EventDeviceOnlineChanged, UserID: userID, DeviceID: d.DeviceID, Data: data})
 	}
-	w.bus.Publish(ctx, Event{
-		Type:     EventDeviceOnlineChanged,
-		UserID:   *d.UserID,
-		DeviceID: deviceID,
-		Data: map[string]interface{}{
-			"device_id":    deviceID,
-			"online":       false,
-			"logged_in":    false, // derived: intent AND online → false since online=false
-			"last_seen_at": FormatLastSeen(d.LastSeenAt),
-		},
-	})
+	if d.UserID != nil {
+		publish(*d.UserID, d.LoggedIn)
+	}
+	supporters, err := favorites.SupportAccounts(ctx, d.DeviceID)
+	if err != nil {
+		log.Printf("[presence] support accounts lookup failed device=%s: %v", d.DeviceID, err)
+	}
+	for _, userID := range supporters {
+		publish(userID, true) // see SupportedDevices
+	}
 }
