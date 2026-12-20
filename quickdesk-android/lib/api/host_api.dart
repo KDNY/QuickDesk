@@ -11,6 +11,7 @@
 /// 时返回一次，需本地持久化（见 HostCredentialStore）。
 library;
 
+import 'business.dart';
 import 'signaling_http.dart';
 
 class HostProvisionResult {
@@ -70,10 +71,16 @@ class HostApi extends SignalingHttpBase {
         'app_version': appVersion,
         if (restaurantName.isNotEmpty) 'restaurant_name': restaurantName,
         if (stationName.isNotEmpty) 'station_name': stationName,
+        'follows_features': true,
       },
     );
     return (json['turn_config_version'] as num?)?.toInt() ?? 0;
   }
+
+  /// The switches of this device's own business.
+  Future<DeviceFeatures> features() async => DeviceFeatures.fromJson(
+        (await requestJson('GET', '/v1/features'))['features'],
+      );
 
   /// 申请一次性 host signal_token（用于 WS 首帧 auth，role=host）
   Future<String> issueSignalToken({

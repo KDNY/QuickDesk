@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../api/business.dart';
 import '../../l10n/app_strings.dart';
 import '../../protocol/proto/protobuf_messages.dart';
 
@@ -14,6 +15,9 @@ class RemoteToolbar extends StatelessWidget {
   final bool keyboardVisible;
   final bool statsVisible;
   final bool supportsFileTransfer;
+
+  /// The switches of the device's business.
+  final DeviceFeatures features;
   final ValueChanged<int> onSelectDisplay;
   final VoidCallback onToggleOrientation;
   final VoidCallback onResetZoom;
@@ -43,6 +47,7 @@ class RemoteToolbar extends StatelessWidget {
     required this.keyboardVisible,
     required this.statsVisible,
     required this.supportsFileTransfer,
+    this.features = const DeviceFeatures(),
     required this.onSelectDisplay,
     required this.onToggleOrientation,
     required this.onResetZoom,
@@ -73,6 +78,15 @@ class RemoteToolbar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (!features.remoteControl)
+              Padding(
+                padding: const EdgeInsets.only(left: 16, right: 8),
+                child: Text(
+                  L10n.t('remote.viewOnly'),
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            if (features.remoteControl) ...[
             IconButton(
               icon: Icon(
                 Icons.keyboard,
@@ -101,6 +115,7 @@ class RemoteToolbar extends StatelessWidget {
               ),
               onPressed: onToggleDrag,
             ),
+            ],
             IconButton(
               icon: const Icon(Icons.zoom_out_map, color: Colors.white),
               tooltip: L10n.t('remote.resetZoom'),
@@ -142,12 +157,13 @@ class RemoteToolbar extends StatelessWidget {
               itemBuilder: (context) => [
                 PopupMenuItem(
                     value: 'help', child: Text(L10n.t('remote.gestureHelp'))),
-                if (onToggleTouchMode != null)
+                if (features.remoteControl && onToggleTouchMode != null)
                   CheckedPopupMenuItem(
                     value: 'touch',
                     checked: directTouch,
                     child: Text(L10n.t('remote.directTouch')),
                   ),
+                if (features.remoteControl)
                 for (final entry in const <int, String>{
                   0x29: 'Esc',
                   0x2b: 'Tab',
@@ -178,6 +194,7 @@ class RemoteToolbar extends StatelessWidget {
                   value: 'rotate',
                   child: Text(L10n.t('remote.rotate')),
                 ),
+                if (features.clipboard)
                 PopupMenuItem(
                   value: 'clipboard',
                   child: Text(L10n.t('remote.sendClipboard')),
@@ -197,7 +214,7 @@ class RemoteToolbar extends StatelessWidget {
                     child: Text(L10n.t('file.download')),
                   ),
                 ],
-                if (onTransfers != null)
+                if (features.fileTransfer && onTransfers != null)
                   PopupMenuItem(
                     value: 'transfers',
                     child: Text(L10n.t('file.transfers')),

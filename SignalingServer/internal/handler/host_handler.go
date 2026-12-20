@@ -130,6 +130,8 @@ type heartbeatReq struct {
 	// Optional: omitted or empty keeps the stored name.
 	RestaurantName string `json:"restaurant_name"`
 	StationName    string `json:"station_name"`
+	// The app obeys the feature switches of its business (§3.4).
+	FollowsFeatures bool `json:"follows_features"`
 }
 
 type heartbeatResp struct {
@@ -170,6 +172,12 @@ func (h *HostHandler) Heartbeat(c *gin.Context) {
 				"station_name":    station,
 			},
 		})
+	}
+
+	if req.FollowsFeatures {
+		if err := h.devices.SetFollowsFeatures(c.Request.Context(), deviceID); err != nil {
+			log.Printf("[Device] follows_features update failed device=%s: %v", deviceID, err)
+		}
 	}
 
 	// Refresh presence heartbeat TTL.

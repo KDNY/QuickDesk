@@ -40,7 +40,12 @@
         <el-descriptions-item :label="t('devices.station')">{{ device.station_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="UUID">{{ device.device_uuid }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.os')">{{ device.os }}{{ device.os_version ? ' ' + device.os_version : '' }}</el-descriptions-item>
-        <el-descriptions-item :label="t('devices.appVersion')">{{ device.app_version || '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('devices.appVersion')">
+          {{ device.app_version || '-' }}
+          <el-tooltip v-if="!device.follows_features" :content="t('devices.needsUpdateTip')">
+            <el-tag type="warning" size="small">{{ t('devices.needsUpdate') }}</el-tag>
+          </el-tooltip>
+        </el-descriptions-item>
         <el-descriptions-item :label="t('devices.lastSeen')">{{ formatDate(device.last_seen_at || device.last_seen) }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.createdAt')">{{ formatDate(device.created_at) }}</el-descriptions-item>
         <el-descriptions-item :label="t('devices.heartbeat')">

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import '../api/business.dart';
+
 /// Safe to display: never includes response bodies, credentials or request URLs.
 class AccountException implements Exception {
   final int statusCode;
@@ -56,6 +58,9 @@ class AccountService extends ChangeNotifier {
   bool smsEnabled = false;
   bool registerEnabled = false;
   bool featuresLoaded = false;
+
+  /// The switches of the key's own business.
+  DeviceFeatures features = const DeviceFeatures();
 
   AccountService({
     required this.signalingUrl,
@@ -183,6 +188,7 @@ class AccountService extends ChangeNotifier {
     _check(generation);
     smsEnabled = data['sms_enabled'] == true;
     registerEnabled = data['register_enabled'] != false;
+    features = DeviceFeatures.fromJson(data['features']);
     featuresLoaded = true;
     _notify();
   }
@@ -594,9 +600,8 @@ class AccountService extends ChangeNotifier {
         /* No raw body in errors. */
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final rawCode = data['code'];
-        final code =
-            rawCode is String && RegExp(r'^[A-Z0-9_]{1,64}$').hasMatch(rawCode)
+        final rawCode = problemCode(data, '');
+        final code = RegExp(r'^[A-Z0-9_]{1,64}$').hasMatch(rawCode)
             ? rawCode
             : 'REQUEST_FAILED';
         throw AccountException(

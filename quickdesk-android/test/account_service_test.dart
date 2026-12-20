@@ -89,7 +89,11 @@ void main() {
         requests.add(r);
         return ok(
           r.url.path == '/v1/features'
-              ? {'sms_enabled': true, 'register_enabled': false}
+              ? {
+                  'sms_enabled': true,
+                  'register_enabled': false,
+                  'features': {'devices_view': false},
+                }
               : tokens(),
         );
       }),
@@ -97,6 +101,8 @@ void main() {
     await service.fetchFeatures();
     expect(service.smsEnabled, true);
     expect(service.registerEnabled, false);
+    expect(service.features.devicesView, false);
+    expect(service.features.clipboard, true);
     await service.sendSmsCode('13800138000', 'login');
     expect(requests.last.url.path, '/v1/verification-codes');
     expect(jsonDecode(requests.last.body)['scene'], 'login');

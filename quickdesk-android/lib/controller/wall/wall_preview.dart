@@ -85,7 +85,11 @@ class LiveWallPreview extends WallPreview {
         settings.signalingUrl,
         apiKey: settings.apiKeyOrNull,
       );
-      final token = await api.verifyAccessCode(deviceId, accessCode);
+      final access = await api.verifyAccessCode(deviceId, accessCode);
+      if (!access.features.devicesView) {
+        _set(WallPreviewState.failed, 'FEATURE_OFF');
+        return;
+      }
       final ice = await api.getIceServers();
       if (_disposed || state == WallPreviewState.failed) return;
       _set(WallPreviewState.connecting);
@@ -117,7 +121,7 @@ class LiveWallPreview extends WallPreview {
         }),
       ]);
       session.setAudioMuted(true);
-      await session.connect(deviceId, accessCode, token);
+      await session.connect(deviceId, accessCode, access.token);
     } catch (error) {
       _set(WallPreviewState.failed, connectFailureCode(error));
     }

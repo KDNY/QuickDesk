@@ -4,6 +4,7 @@
 #include "ClientManager.h"
 #include "ClipboardFiles.h"
 #include "NativeMessaging.h"
+#include "common/BusinessFeatures.h"
 #include "core/localconfigcenter.h"
 #include "infra/log/log.h"
 #include <QUuid>
@@ -285,7 +286,7 @@ QVariantMap ClientManager::groupInputTarget(const QString& deviceId) const
     const auto it = m_connections.constFind(deviceId);
     if (it == m_connections.cend() || !m_messaging || !m_messaging->isReady()
             || it->rtcState != RtcStatus::Connected || it->connectionId.isEmpty()
-            || it->inputDisplay.isEmpty()) return {};
+            || it->inputDisplay.isEmpty() || !featureOn(deviceId, "remote_control")) return {};
     auto target = it->inputDisplay;
     target.insert("token", it->connectionId);
     return target;
@@ -327,6 +328,36 @@ void ClientManager::sendKeyRelease(const QString& deviceId, int nativeScanCode, 
     sendKeyboardEvent(deviceId, "release", nativeScanCode, lockStates);
 }
 
+void ClientManager::setFeatures(const QString& deviceId, const QJsonObject& features)
+{
+    {
+        QMutexLocker locker(&m_featuresMutex);
+        if (m_features.value(deviceId) == features) return;
+        m_features.insert(deviceId, features);
+    }
+    if (m_connections.contains(deviceId)) {
+        if (!featureOn(deviceId, "remote_control")) {
+            releaseAllInput(deviceId);  // nothing may stay pressed over there
+            setKeyboardCapture(deviceId, nullptr, false);
+        }
+        if (!featureOn(deviceId, "file_transfer")) {
+            for (const auto& value : m_fileTransfers.tasks()) {
+                const auto task = value.toMap();
+                if (task["deviceId"].toString() == deviceId)
+                    m_fileTransfers.cancel(task["taskId"].toString());
+            }
+        }
+        emitHostCapabilities(deviceId);
+    }
+    emit featuresChanged(deviceId);
+}
+
+bool ClientManager::featureOn(const QString& deviceId, const QString& name) const
+{
+    QMutexLocker locker(&m_featuresMutex);
+    return quickdesk::featureOn(m_features.value(deviceId), name);
+}
+
 void ClientManager::releaseAllInput(const QString& deviceId)
 {
     sendAction(deviceId, "releaseAllInputAction");
@@ -334,6 +365,7 @@ void ClientManager::releaseAllInput(const QString& deviceId)
 
 void ClientManager::syncClipboard(const QString& deviceId, const QString& text)
 {
+    if (!featureOn(deviceId, "clipboard")) return;
     if (!m_messaging || !m_messaging->isReady()) {
         return;
     }
@@ -350,6 +382,7 @@ void ClientManager::syncClipboard(const QString& deviceId, const QString& text)
 void ClientManager::sendSkillCommand(const QString& deviceId,
                                      const QString& jsonData)
 {
+    if (!featureOn(deviceId, "ai_tools")) return;
     if (!m_messaging || !m_messaging->isReady()) {
         return;
     }
@@ -512,6 +545,8 @@ void ClientManager::selectDisplay(const QString& deviceId, int displayIndex)
 
 void ClientManager::sendAction(const QString& deviceId, const QString& action)
 {
+    // Letting go of the keys is always allowed.
+    if (action != QLatin1String("releaseAllInputAction") && !featureOn(deviceId, "remote_control")) return;
     if (!m_messaging || !m_messaging->isReady()) {
         LOG_WARN("Cannot send action: messaging not ready");
         return;
@@ -533,7 +568,7 @@ bool ClientManager::supportsSendAttentionSequence(const QString& deviceId) const
     auto it = m_connections.find(deviceId);
     if (it == m_connections.end())
         return false;
-    return it.value().supportsSendAttentionSequence;
+    return it.value().supportsSendAttentionSequence && featureOn(deviceId, "remote_control");
 }
 
 bool ClientManager::supportsLockWorkstation(const QString& deviceId) const
@@ -541,7 +576,7 @@ bool ClientManager::supportsLockWorkstation(const QString& deviceId) const
     auto it = m_connections.find(deviceId);
     if (it == m_connections.end())
         return false;
-    return it.value().supportsLockWorkstation;
+    return it.value().supportsLockWorkstation && featureOn(deviceId, "remote_control");
 }
 
 void ClientManager::togglePrivacyScreen(const QString& deviceId, bool enabled)
@@ -554,7 +589,7 @@ bool ClientManager::supportsPrivacyScreen(const QString& deviceId) const
     auto it = m_connections.find(deviceId);
     if (it == m_connections.end())
         return false;
-    return it.value().supportsPrivacyScreen;
+    return it.value().supportsPrivacyScreen && featureOn(deviceId, "remote_control");
 }
 
 void ClientManager::createVirtualDisplay(const QString& deviceId,
@@ -564,6 +599,7 @@ void ClientManager::createVirtualDisplay(const QString& deviceId,
         LOG_WARN("Cannot create virtual display: messaging not ready");
         return;
     }
+    if (!featureOn(deviceId, "remote_control")) return;
     QString connId = connectionIdFor(deviceId);
     if (connId.isEmpty()) return;
 
@@ -582,6 +618,7 @@ void ClientManager::createVirtualDisplay(const QString& deviceId,
 
 void ClientManager::removeVirtualDisplay(const QString& deviceId, int index)
 {
+    if (!featureOn(deviceId, "remote_control")) return;
     if (!m_messaging || !m_messaging->isReady()) return;
     QString connId = connectionIdFor(deviceId);
     if (connId.isEmpty()) return;
@@ -599,6 +636,7 @@ void ClientManager::removeVirtualDisplay(const QString& deviceId, int index)
 
 void ClientManager::removeAllVirtualDisplays(const QString& deviceId)
 {
+    if (!featureOn(deviceId, "remote_control")) return;
     if (!m_messaging || !m_messaging->isReady()) return;
     QString connId = connectionIdFor(deviceId);
     if (connId.isEmpty()) return;
@@ -634,7 +672,7 @@ bool ClientManager::supportsVirtualDisplay(const QString& deviceId) const
     auto it = m_connections.find(deviceId);
     if (it == m_connections.end())
         return false;
-    return it.value().supportsVirtualDisplay;
+    return it.value().supportsVirtualDisplay && featureOn(deviceId, "remote_control");
 }
 
 bool ClientManager::fileTransferReady(const QString& deviceId) const
@@ -971,7 +1009,7 @@ bool ClientManager::supportsFileTransfer(const QString& deviceId) const
     auto it = m_connections.find(deviceId);
     if (it == m_connections.end())
         return false;
-    return it.value().supportsFileTransfer;
+    return it.value().supportsFileTransfer && featureOn(deviceId, "file_transfer");
 }
 
 int ClientManager::connectionCount() const
@@ -1363,7 +1401,7 @@ void ClientManager::handleClipboardReceived(const QJsonObject& message)
 {
     QString connId = message["connectionId"].toString();
     QString deviceId = findDeviceId(connId);
-    if (deviceId.isEmpty()) return;
+    if (deviceId.isEmpty() || !featureOn(deviceId, "clipboard")) return;
 
     QString text = message["text"].toString();
     emit clipboardReceived(deviceId, text);
@@ -1643,6 +1681,7 @@ void ClientManager::sendMouseEvent(const QString& deviceId, const QString& event
                                    int x, int y, int button,
                                    int wheelDeltaX, int wheelDeltaY)
 {
+    if (!featureOn(deviceId, "remote_control")) return;
     if (!m_messaging || !m_messaging->isReady()) {
         return;
     }
@@ -1666,7 +1705,7 @@ void ClientManager::sendKeyboardEvent(const QString& deviceId, const QString& ev
 {
     // Pending and active capture both own the physical keyboard. Captured
     // events use the sequence/ack path below, never the QML event path.
-    if (deviceId == m_captureDevice) return;
+    if (deviceId == m_captureDevice || !featureOn(deviceId, "remote_control")) return;
     if (!m_messaging || !m_messaging->isReady()) {
         return;
     }
@@ -1759,9 +1798,17 @@ void ClientManager::handleHostCapabilities(const QJsonObject& message)
     LOG_INFO("Host capabilities for {}: SAS={} Lock={} FileTransfer={} PrivacyScreen={} VirtualDisplay={}",
              deviceId.toStdString(), supportsSAS, supportsLock, supportsFile, supportsPrivacy, supportsVD);
 
-    if (!m_connections.value(deviceId).supportsFileBrowser)
-        disableRemoteFileBrowser(connId);
-    emit hostCapabilitiesChanged(deviceId, supportsSAS, supportsLock, supportsFile, supportsPrivacy, supportsVD);
+    emitHostCapabilities(deviceId);
+}
+
+void ClientManager::emitHostCapabilities(const QString& deviceId)
+{
+    const auto connection = m_connections.value(deviceId);
+    if (!connection.supportsFileBrowser || !supportsFileTransfer(deviceId))
+        disableRemoteFileBrowser(connection.connectionId);
+    emit hostCapabilitiesChanged(deviceId, supportsSendAttentionSequence(deviceId),
+                                 supportsLockWorkstation(deviceId), supportsFileTransfer(deviceId),
+                                 supportsPrivacyScreen(deviceId), supportsVirtualDisplay(deviceId));
     emit fileBrowserAvailabilityChanged();
 }
 
@@ -1906,6 +1953,7 @@ void ClientManager::setKeyboardCapture(const QString& deviceId, QObject* object,
     if (!enabled && deviceId != m_captureDevice) return;
     auto* window = qobject_cast<QWindow*>(object);
     if (enabled && (!m_keyboardCaptureSupported || !window ||
+                    !featureOn(deviceId, "remote_control") ||
                     !window->isActive() || window->visibility() != QWindow::FullScreen ||
                     getConnectionRtcState(deviceId) != RtcStatus::Connected)) return;
     if (enabled && m_captureDevice != deviceId) {

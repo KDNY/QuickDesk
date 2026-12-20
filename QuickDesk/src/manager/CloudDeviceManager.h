@@ -4,6 +4,7 @@
 
 #include <functional>
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QHash>
@@ -85,7 +86,8 @@ public:
 
     // §2.6: verify access_code and mint a one-shot signaling token for
     // the client process. POST /v1/devices/:id/access-code:verify;
-    // on HTTP 200 invokes |onSuccess(signalToken)|, on any failure
+    // on HTTP 200 invokes |onSuccess(signalToken, features)| with the switches of the
+    // business that owns the device, on any failure
     // invokes |onError(httpStatus, code, detail)|. Both callbacks are
     // posted back to this object's thread so callers may update Qt UI
     // state without extra marshalling.
@@ -96,7 +98,7 @@ public:
     void verifyAccessCode(
         const QString& deviceId,
         const QString& accessCode,
-        std::function<void(const QString& signalToken)> onSuccess,
+        std::function<void(const QString& signalToken, const QJsonObject& features)> onSuccess,
         std::function<void(int httpStatus,
                             const QString& code,
                             const QString& detail)> onError);

@@ -51,6 +51,9 @@ class DataChannelHandler {
   bool get controlReady => _controlReady;
   bool get eventReady => _eventReady;
 
+  /// The device's business has remote control turned off: no input is sent.
+  bool viewOnly = false;
+
   final _controlReadyCtrl = StreamController<void>.broadcast();
   final _clipboardCtrl = StreamController<ClipboardEventMsg>.broadcast();
   final _capabilitiesCtrl = StreamController<String>.broadcast();
@@ -156,7 +159,8 @@ class DataChannelHandler {
   // ==================== 发送 ====================
 
   void _sendEvent(Uint8List data) {
-    if (_disposed || !_eventReady || _eventChannel == null) return;
+    // Only mouse, keys and text travel on this channel.
+    if (viewOnly || _disposed || !_eventReady || _eventChannel == null) return;
     _eventChannel!.send(RTCDataChannelMessage.fromBinary(data));
   }
 

@@ -147,6 +147,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("Load businesses: %v (migrations/001_init.sql not applied?)", err)
 	}
+	// The newest column: without it no device could register.
+	if err := db.Exec("SELECT follows_features FROM devices LIMIT 1").Error; err != nil {
+		log.Fatalf("Check devices: %v (migrations/001_init.sql not applied?)", err)
+	}
 	recordingLifecycle := service.NewRecordingLifecycle(
 		sessionRecordingService,
 		cfg.Recording.Dir,

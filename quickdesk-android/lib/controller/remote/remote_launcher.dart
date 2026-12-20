@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../account/account_scope.dart';
 import '../../account/connection_log.dart';
+import '../../api/business.dart';
 import '../../api/signaling_api.dart';
 import '../../core/app_settings.dart';
 import '../../l10n/app_strings.dart';
@@ -46,7 +47,7 @@ Future<void> openRemoteSession(
       settings.signalingUrl,
       apiKey: settings.apiKeyOrNull,
     );
-    final token = await api.verifyAccessCode(deviceId, accessCode);
+    final access = await api.verifyAccessCode(deviceId, accessCode);
     final ice = await api.getIceServers();
     if (!context.mounted || authorized?.call() == false) return;
     await Navigator.of(context).push(
@@ -57,7 +58,8 @@ Future<void> openRemoteSession(
           deviceId: deviceId,
           title: title,
           accessCode: accessCode,
-          signalToken: token,
+          signalToken: access.token,
+          features: access.features,
           iceServers: ice,
           connectionLog: attempt,
           newConnectionLog: newLog,
@@ -93,5 +95,5 @@ String connectFailureText(String code) => switch (code) {
       'DECLINED' => L10n.t('connect.errDeclined'),
       'AUTH_REJECTED' => L10n.t('connect.errInvalidCode'),
       'SESSION_FAILED' => L10n.t('connect.errSession'),
-      _ => L10n.t('connect.errGeneric', {'code': code}),
+      _ => refusalText(code) ?? L10n.t('connect.errGeneric', {'code': code}),
     };

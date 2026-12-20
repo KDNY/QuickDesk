@@ -10,6 +10,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'business.dart';
+
 class SignalingApiException implements Exception {
   final int statusCode;
   final String code;
@@ -90,7 +92,7 @@ abstract class SignalingHttpBase {
     if (resp.statusCode != 200) {
       throw SignalingApiException(
         resp.statusCode,
-        (json['code'] ?? 'UNKNOWN').toString(),
+        problemCode(json, 'UNKNOWN'),
         (json['message'] ?? resp.body).toString(),
       );
     }

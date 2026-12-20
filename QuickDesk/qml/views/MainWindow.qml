@@ -205,7 +205,11 @@ ApplicationWindow {
             
             if (state === "connected") root.setWallEntry("wallFailures", deviceId, "")
             if (root.wallAttempts[deviceId]) {
-                if (state === "connected") {
+                if (state === "connected" && !root.devicesViewAllowed(deviceId)) {
+                    root.setWallEntry("wallAttempts", deviceId, "")
+                    root.setWallEntry("wallFailures", deviceId, "FEATURE_OFF")
+                    mainController.clientManager.disconnectFromHost(deviceId)
+                } else if (state === "connected") {
                     root.setWallEntry("wallAttempts", deviceId, "")
                     root.retainWallSession(deviceId, {audioEnabled: true, previewOnly: true})
                 } else if (state === "failed" || state === "disconnected") {
@@ -252,11 +256,17 @@ ApplicationWindow {
             }
         }
 
+        function onFeaturesChanged(deviceId) {
+            if (!root.wallOnlySessions[deviceId] || root.devicesViewAllowed(deviceId)) return
+            root.setWallEntry("wallFailures", deviceId, "FEATURE_OFF")
+            mainController.clientManager.disconnectFromHost(deviceId)
+        }
+
         function onErrorOccurred(deviceId, code, message) {
             if (root.wallAttempts[deviceId] || root.wallFailures[deviceId]) {
                 root.setWallEntry("wallAttempts", deviceId, "")
                 root.setWallEntry("wallFailures", deviceId,
-                    code === "INVALID_CODE" ? "credentials" : "failed")
+                    code === "INVALID_CODE" ? "credentials" : root.refusalText(code) ? code : "failed")
             }
             if (deviceId && root.abortedConnections[deviceId]) {
                 var cleaned = Object.assign({}, root.abortedConnections)
@@ -272,6 +282,14 @@ ApplicationWindow {
         }
     }
     
+    Connections {
+        target: mainController ? mainController.authManager : null
+        ignoreUnknownSignals: true
+        function onBusinessChanged() {
+            if (root.screenWall && mainController.authManager.devicesView === false) root.screenWall.close()
+        }
+    }
+
     Connections {
         target: SystemTrayManager
         function onShowWindowRequested() {
@@ -382,8 +400,20 @@ ApplicationWindow {
         return {active: active, groups: groups, gridSize: [4, 6, 9].includes(stored.gridSize) ? stored.gridSize : 4}
     }
 
+    // Why the server refused, or "" when the code is another kind of error.
+    function refusalText(code) {
+        var account = mainController.authManager
+        return account && account.refusalText ? account.refusalText(code) : ""
+    }
+
+    // The "Devices view" switch of the business that owns the device.
+    function devicesViewAllowed(deviceId) {
+        var manager = mainController.clientManager
+        return !manager.featureOn || manager.featureOn(deviceId, "devices_view")
+    }
+
     function keepWallPreview(deviceId) {
-        return screenWall && screenWall.visible && screenWall.containsDevice(deviceId)
+        return screenWall && devicesViewAllowed(deviceId) && screenWall.visible && screenWall.containsDevice(deviceId)
             && !wallUnavailableSessions.includes(deviceId)
             && mainController.clientManager.getConnectionRtcState(deviceId) === RtcStatus.Connected
     }
@@ -447,6 +477,11 @@ ApplicationWindow {
     }
 
     function openScreenWall() {
+        var account = mainController.authManager
+        if (account && account.devicesView === false) {
+            toast.show(refusalText("FEATURE_OFF"), QDToast.Type.Warning)
+            return null
+        }
         if (!screenWall) {
             var scope = workspaceScope
             var workspace = wallWorkspace(scope)
@@ -455,6 +490,7 @@ ApplicationWindow {
                 fileBatch: wallFileBatch,
                 inputGroup: wallInputGroup,
                 localDeviceId: mainController.deviceId,
+                refusalText: root.refusalText,
                 prepareGroupControl: root.prepareWallGroupControl,
                 nameFor: root.displayDeviceName,
                 deviceCatalog: Qt.binding(root.wallDeviceCatalog),
@@ -1150,8 +1186,11 @@ ApplicationWindow {
                             else if (serverStatus === ServerStatus.Failed) statusText = qsTr("Connection Failed")
                             else if (serverStatus === ServerStatus.Reconnecting) statusText = qsTr("Reconnecting")
                             else statusText = qsTr("Unknown")
+                            var account = root.mainController.authManager
                             if (serverStatus !== ServerStatus.Connected && configViewModel.apiKey === "")
                                 statusText += " (" + qsTr("no API key, see Settings") + ")"
+                            else if (account && account.refusal)
+                                statusText += " (" + root.refusalText(account.refusal) + ")"
                         } else if (processStatus === ProcessStatus.NotStarted) {
                             statusText = qsTr("Not Started")
                         } else if (processStatus === ProcessStatus.Starting) {

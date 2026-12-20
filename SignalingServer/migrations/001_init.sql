@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS devices (
     device_name          VARCHAR(128),
     restaurant_name      VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
     station_name         VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
+    follows_features     BOOLEAN      NOT NULL DEFAULT FALSE,  -- its app obeys the business's switches (heartbeat)
     access_code          TEXT,  -- encrypted by the server (ACCESS_CODE_KEY)
     logged_in            BOOLEAN      NOT NULL DEFAULT FALSE,  -- user intent; NEVER touched by WS churn
     last_seen_at         TIMESTAMPTZ,
@@ -105,6 +106,7 @@ CREATE TABLE IF NOT EXISTS devices (
 -- CREATE TABLE above without a separate migration file.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS follows_features BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
 CREATE INDEX IF NOT EXISTS idx_devices_business_id ON devices(business_id);

@@ -3,6 +3,7 @@
 
 #include "SkillHostManager.h"
 #include "HostManager.h"
+#include "common/BusinessFeatures.h"
 #include "infra/log/log.h"
 
 #include <QJsonDocument>
@@ -40,15 +41,12 @@ void SkillHostManager::setHostManager(HostManager* hostManager)
     // When a new client connects, push cached skill-host capabilities
     connect(m_hostManager, &HostManager::clientConnected,
             this, [this](const QString& /*connectionId*/, const QJsonObject& /*info*/) {
-        if (m_cachedTools.isEmpty()) return;
+        if (m_cachedTools.isEmpty() || !m_allowed) return;
 
         QJsonObject msg;
         msg["type"] = QStringLiteral("capabilitiesReady");
         msg["tools"] = m_cachedTools;
-
-        QByteArray bytes = QJsonDocument(msg).toJson(QJsonDocument::Compact);
-        QString jsonData = QString::fromUtf8(bytes);
-        m_hostManager->sendSkillBridgeSend(jsonData);
+        sendToClient(msg);
 
         LOG_INFO("SkillHostManager: pushed cached capabilities ({} tools) to new client",
                  m_cachedTools.size());
@@ -141,6 +139,18 @@ bool SkillHostManager::isRunning() const
     return m_skillHostProcess && m_skillHostProcess->state() == QProcess::Running;
 }
 
+void SkillHostManager::setAllowed(bool allowed)
+{
+    if (m_allowed == allowed) return;
+    m_allowed = allowed;
+    LOG_INFO("SkillHostManager: AI tools {} for this business", allowed ? "allowed" : "turned off");
+
+    QJsonObject msg;
+    msg["type"] = QStringLiteral("capabilitiesChanged");
+    msg["tools"] = allowed ? m_cachedTools : QJsonArray();
+    sendToClient(msg);
+}
+
 // ---- Private slots ----
 
 void SkillHostManager::onSkillHostStdout()
@@ -187,10 +197,31 @@ void SkillHostManager::onMessageFromClient(const QString& jsonData)
         return;
     }
 
-    sendToSkillHost(doc.object());
+    const QJsonObject message = doc.object();
+    if (!m_allowed) {
+        QJsonObject reply;
+        reply["id"] = message["id"];
+        if (message["type"].toString() == QLatin1String("listTools")) {
+            reply["type"] = QStringLiteral("toolResult");
+            reply["tools"] = QJsonArray();
+        } else {
+            reply["type"] = QStringLiteral("toolError");
+            reply["error"] = refusalText(QStringLiteral("FEATURE_OFF"));
+        }
+        sendToClient(reply);
+        return;
+    }
+    sendToSkillHost(message);
 }
 
 // ---- Private helpers ----
+
+void SkillHostManager::sendToClient(const QJsonObject& message)
+{
+    if (!m_hostManager) return;
+    m_hostManager->sendSkillBridgeSend(
+        QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
 
 void SkillHostManager::sendToSkillHost(const QJsonObject& message)
 {
@@ -217,14 +248,13 @@ void SkillHostManager::handleSkillHostMessage(const QJsonObject& message)
         // Fall through to forward to connected clients
     }
 
+    if (!m_allowed) return;
+
     // Forward all messages (toolResult, capabilitiesReady, error, etc.) to the client.
     if (!m_hostManager) return;
 
-    QByteArray bytes = QJsonDocument(message).toJson(QJsonDocument::Compact);
-    QString jsonData = QString::fromUtf8(bytes);
-
     emit skillHostResponseReady(message);
-    m_hostManager->sendSkillBridgeSend(jsonData);
+    sendToClient(message);
 }
 
 } // namespace quickdesk

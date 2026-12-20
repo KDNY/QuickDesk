@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QList>
 #include <QMap>
+#include <QMutex>
 #include <QSet>
 #include <QStringList>
 #include <QUrl>
@@ -105,6 +106,11 @@ public:
     Q_INVOKABLE void disconnectAll();
     Q_INVOKABLE void sendHello(const QString& deviceId = QString(),
                                const QString& preferredVideoCodec = QString());
+
+    // The switches of the business that owns the device, from its last
+    // access-code check. Safe from the API worker threads.
+    void setFeatures(const QString& deviceId, const QJsonObject& features);
+    Q_INVOKABLE bool featureOn(const QString& deviceId, const QString& name) const;
 
     // Input events
     Q_INVOKABLE void sendMouseMove(const QString& deviceId, int x, int y);
@@ -227,6 +233,7 @@ signals:
     void localFileBrowserDirectory(const QString& target, int request,
                                    const QVariantMap& listing);
     void fileTransferNotice(const QString& deviceId, const QString& message);
+    void featuresChanged(const QString& deviceId);
     void connectionCountChanged();
     void activeConnectionChanged();
     
@@ -315,6 +322,9 @@ private slots:
     void onMessagingError(const QString& error);
 
 private:
+    mutable QMutex m_featuresMutex;
+    QHash<QString, QJsonObject> m_features;  // key = deviceId
+    void emitHostCapabilities(const QString& deviceId);
     bool m_keyboardCaptureSupported = false;
     bool m_captureActive = false;
     bool m_capturePasteHeld = false;

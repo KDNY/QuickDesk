@@ -3,6 +3,7 @@
 #include "ServerManager.h"
 #include "AuthManager.h"
 #include "HostManager.h"
+#include "common/BusinessFeatures.h"
 #include "infra/http/httprequest.h"
 #include "infra/log/log.h"
 #include "core/localconfigcenter.h"
@@ -212,7 +213,7 @@ void CloudDeviceManager::addDevice(const QString& deviceId, const QString& acces
         [this, deviceId](int statusCode, const std::string& errorMsg, const std::string& data) {
             QString code;
             if (statusCode != 200) {
-                code = QJsonDocument::fromJson(QByteArray::fromStdString(data)).object()["code"].toString();
+                code = problemCode(QJsonDocument::fromJson(QByteArray::fromStdString(data)).object());
                 if (code.isEmpty()) code = "NETWORK";
                 LOG_WARN("[CloudDeviceManager] addDevice({}) failed: status={} code={} err={}",
                          deviceId.toStdString(), statusCode, code.toStdString(), errorMsg);
@@ -484,18 +485,19 @@ void CloudDeviceManager::saveStationNames(const QString& restaurant, const QStri
 }
 
 // The host process sends the regular heartbeats and knows nothing of these
-// names, so they go in one of our own: after each host start and after a save.
+// names, nor that this app follows its business's switches, so both go in a
+// heartbeat of our own: after each host start and after a save.
 // The server keeps a name that is left out.
 void CloudDeviceManager::sendStationNames()
 {
     const QString restaurant = restaurantName();
     const QString station = stationName();
-    if (restaurant.isEmpty() && station.isEmpty()) return;
     // Not registered yet: deviceSecretReady brings us back.
     if (!m_hostManager || m_hostManager->deviceId().isEmpty()
         || m_hostManager->deviceSecret().isEmpty()) return;
 
     QJsonObject body;
+    body["follows_features"] = true;
     if (!restaurant.isEmpty()) body["restaurant_name"] = restaurant;
     if (!station.isEmpty()) body["station_name"] = station;
 
@@ -530,7 +532,7 @@ void CloudDeviceManager::sendStationNames()
 void CloudDeviceManager::verifyAccessCode(
     const QString& deviceId,
     const QString& accessCode,
-    std::function<void(const QString& signalToken)> onSuccess,
+    std::function<void(const QString& signalToken, const QJsonObject& features)> onSuccess,
     std::function<void(int, const QString&, const QString&)> onError) {
     if (deviceId.isEmpty() || accessCode.isEmpty()) {
         if (onError) onError(0, QStringLiteral("INVALID_ARGUMENT"),
@@ -582,12 +584,13 @@ void CloudDeviceManager::verifyAccessCode(
                             }
                             return;
                         }
-                        if (onSuccess) onSuccess(token);
+                        if (onSuccess) onSuccess(token, obj.value("features").toObject());
                         return;
                     }
                     // RFC 7807 problem+json: {code, title, detail, status}.
-                    QString code = obj.value("code").toString();
-                    QString detail = obj.value("detail").toString();
+                    QString code = problemCode(obj);
+                    QString detail = refusalText(code);
+                    if (detail.isEmpty()) detail = obj.value("detail").toString();
                     if (detail.isEmpty()) detail = QString::fromStdString(errorMsg);
                     LOG_WARN("[CloudDeviceManager] verifyAccessCode failed: "
                              "status={} code={} detail={}",

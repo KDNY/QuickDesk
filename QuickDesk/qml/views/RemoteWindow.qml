@@ -246,6 +246,17 @@ Window {
     property var performanceStatsMap: ({})
     property int statsVersion: 0  // Increment to notify changes
 
+    // The switches of the business that owns a device; everything is on until
+    // the server has named them.
+    property int featuresVersion: 0
+    function featureOn(deviceId, name) {
+        var version = featuresVersion
+        return !deviceId || !clientManager || !clientManager.featureOn || clientManager.featureOn(deviceId, name)
+    }
+    // A running recording can always be stopped.
+    readonly property bool recordingAvailable: !!recorder && !!activeDeviceId
+        && (isRecording || featureOn(activeDeviceId, "session_recording"))
+
     // Toggle control-side session recording for the active connection.
     function toggleSessionRecording() {
         var devId = currentTabIndex >= 0 && currentTabIndex < connectionModel.count
@@ -683,6 +694,7 @@ Window {
                     clientManager: remoteWindow.clientManager
                     active: delegateItem.index === remoteWindow.currentTabIndex
                     inputEnabled: !delegateItem.isSelfConnection  // Disable input for self-connection
+                        && remoteWindow.featureOn(delegateItem.deviceId, "remote_control")
                     localControlActive: sessionTools.menuOpen || tabBar.contextMenuOpen
                         || interruptTransferDialog.visible || fileTransferDrawer.visible
                     groupArmed: remoteWindow.isGroupSource && remoteWindow.inputGroup.running
@@ -832,7 +844,7 @@ Window {
         
         Shortcut {
             sequence: "Ctrl+Shift+R"
-            enabled: !!remoteWindow.recorder && !!remoteWindow.activeDeviceId
+            enabled: remoteWindow.recordingAvailable
             onActivated: remoteWindow.toggleSessionRecording()
         }
 
@@ -844,6 +856,27 @@ Window {
             visible: !!remoteWindow.detachedDeviceId
             text: qsTr("Move Back to Tabs")
             onClicked: remoteWindow.dockRequested(remoteWindow.detachedDeviceId)
+        }
+
+        Rectangle {
+            objectName: "quickdeskViewOnly"
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottomMargin: Theme.spacingMedium
+            z: 1002
+            visible: remoteWindow.tabCount > 0
+                && !remoteWindow.featureOn(remoteWindow.activeDeviceId, "remote_control")
+            color: Theme.surface
+            radius: Theme.radiusMedium
+            border.color: Theme.border
+            width: viewOnlyText.implicitWidth + 24
+            height: viewOnlyText.implicitHeight + 12
+            QDText {
+                id: viewOnlyText
+                anchors.centerIn: parent
+                text: qsTr("View only: remote control is turned off for this business")
+                color: Theme.text
+            }
         }
 
         Rectangle {
@@ -899,7 +932,7 @@ Window {
         FloatingToolButton {
             id: sessionTools
             objectName: "quickdeskSessionTools"
-            recordingAvailable: !!remoteWindow.recorder && !!remoteWindow.activeDeviceId
+            recordingAvailable: remoteWindow.recordingAvailable
             recording: remoteWindow.isRecording
             onRecordingToggleRequested: remoteWindow.toggleSessionRecording()
             workspaceActionVisible: !!remoteWindow.activeDeviceId
@@ -1166,6 +1199,8 @@ Window {
     // Monitor host capabilities negotiation
     Connections {
         target: remoteWindow.clientManager
+
+        function onFeaturesChanged(deviceId) { remoteWindow.featuresVersion++ }
 
         function onHostCapabilitiesChanged(deviceId, supportsSendAttentionSequence, supportsLockWorkstation, supportsFileTransfer, supportsPrivacyScreen, supportsVirtualDisplay) {
             var current = remoteWindow.performanceStatsMap[deviceId] || {}

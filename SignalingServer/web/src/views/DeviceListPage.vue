@@ -77,7 +77,14 @@
             {{ row.os }}{{ row.os_version ? ' ' + row.os_version : '' }}
           </template>
         </el-table-column>
-        <el-table-column prop="app_version" :label="t('devices.appVersion')" width="110" sortable="custom" />
+        <el-table-column prop="app_version" :label="t('devices.appVersion')" width="160" sortable="custom">
+          <template #default="{ row }">
+            <div>{{ row.app_version || '-' }}</div>
+            <el-tooltip v-if="!row.follows_features" :content="t('devices.needsUpdateTip')">
+              <el-tag type="warning" size="small">{{ t('devices.needsUpdate') }}</el-tag>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column :label="t('devices.status')" width="100" sortable="custom" prop="online">
           <template #default="{ row }">
             <el-tag :type="isOnline(row) ? 'success' : 'info'" size="small">
@@ -267,6 +274,7 @@ function handleExport() {
     { key: 'device_uuid', label: 'UUID' },
     { key: 'os', label: 'OS' },
     { key: 'app_version', label: 'Version' },
+    { key: 'follows_features', label: 'Follows Switches' },
     { key: 'online', label: 'Online' },
     { key: 'last_seen_at', label: 'Last Seen' },
     { key: 'created_at', label: 'Created At' }

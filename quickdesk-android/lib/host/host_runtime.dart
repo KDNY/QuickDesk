@@ -15,7 +15,6 @@ import 'package:flutter/services.dart';
 import '../core/app_settings.dart';
 import '../l10n/app_strings.dart';
 import 'host_controller.dart';
-import 'host_credential_store.dart';
 
 class HostRuntime {
   HostRuntime._();
@@ -88,10 +87,7 @@ class HostRuntime {
   Future<void> _configure() => _serial(() async {
         try {
           final settings = await AppSettings.load();
-          final scope = HostCredentialStore.scopeFor(
-            settings.signalingUrl,
-            settings.apiKeyOrNull,
-          );
+          final scope = '${settings.signalingUrl}\n${settings.apiKey}';
           if (scope == _scope && controller.value != null) return;
           _retry?.cancel();
           final old = controller.value;

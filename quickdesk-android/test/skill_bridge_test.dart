@@ -94,5 +94,15 @@ void main() {
       await Future.wait([a, b]);
       expect(device.calls.map((c) => c[1]), ['t1', 't2']);
     });
+
+    test('AI tools turned off: no tools, and no call reaches the device', () async {
+      Future<Map<String, dynamic>> off(Object msg) async => jsonDecode(
+            (await bridge.handle('c', jsonEncode(msg), allowed: false))!,
+          ) as Map<String, dynamic>;
+      expect((await off({'id': '1', 'type': 'listTools'}))['tools'], isEmpty);
+      final r = await off({'id': '2', 'type': 'toolCall', 'tool': 'get_ui_tree'});
+      expect(r['type'], 'toolError');
+      expect(device.calls, isEmpty);
+    });
   });
 }

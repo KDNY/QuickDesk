@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../api/business.dart';
 import '../../api/signaling_api.dart';
 import '../../account/connection_log.dart';
 import '../../core/geometry.dart';
@@ -49,6 +50,7 @@ class RemotePage extends StatefulWidget {
   final String accessCode;
   final String signalToken;
   final List<IceServerEntry> iceServers;
+  final DeviceFeatures features;
   final ConnectionLogAttempt? connectionLog;
 
   /// A new log entry for a retry by hand: the first one is written by then.
@@ -67,6 +69,7 @@ class RemotePage extends StatefulWidget {
     required this.accessCode,
     required this.signalToken,
     required this.iceServers,
+    this.features = const DeviceFeatures(),
     this.connectionLog,
     this.newConnectionLog,
     this.authority,
@@ -95,6 +98,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   DateTime? _connectedAt;
   Timer? _retryTimer;
   Timer? _graceTimer;
+  late DeviceFeatures _features = widget.features;
+  late final Timer _featuresTimer;
 
   DateTime _lastActivity = DateTime.now();
   late final Timer _idleTimer;
@@ -151,6 +156,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _idleTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _checkIdle(),
+    );
+    _featuresTimer = Timer.periodic(
+      featuresRefresh,
+      (_) => _refreshFeatures(),
     );
     widget.authority?.addListener(_checkAuthorized);
     _textRelay = RemoteTextInputRelay(_textInputCtrl, (text) {
@@ -257,7 +266,55 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   // ==================== Session, reconnection and end ====================
 
   ClientSession _newSession(List<IceServerEntry> iceServers) =>
-      ClientSession(signalingUrl: widget.signalingUrl, iceServers: iceServers);
+      ClientSession(signalingUrl: widget.signalingUrl, iceServers: iceServers)
+        ..dcHandler.viewOnly = !_features.remoteControl;
+
+  /// The switches may change during a long session, and the key may be turned off.
+  Future<void> _refreshFeatures() async {
+    if (_state != SessionState.connected) return;
+    try {
+      final access =
+          await SignalingApi(widget.signalingUrl, apiKey: widget.apiKey)
+              .verifyAccessCode(widget.deviceId, widget.accessCode);
+      if (mounted && !_leaving) _applyFeatures(access.features);
+    } on SignalingApiException catch (error) {
+      // A device whose business was turned off looks like one that isn't there.
+      final reason = error.code == 'DEVICE_NOT_FOUND'
+          ? 'remote.accessRemoved'
+          : refusalKey(error.code);
+      if (mounted && reason != null) unawaited(_leave(message: reason));
+      // The code changed during the session: asking again counts as a wrong try.
+      if (error.code == 'INVALID_CODE') _featuresTimer.cancel();
+    } catch (_) {
+      // No network: the session and its switches stay as they are.
+    }
+  }
+
+  void _applyFeatures(DeviceFeatures features) {
+    if (!features.remoteControl) {
+      if (_keyboardVisible) _toggleKeyboard();
+      _cancelAllInput();
+    }
+    setState(() => _features = features);
+    _session.dcHandler.viewOnly = !features.remoteControl;
+    if (_state == SessionState.connected) _startSharing();
+  }
+
+  /// Clipboard and files, as far as the device's business allows them.
+  void _startSharing() {
+    if (_features.clipboard) {
+      _clipboard ??= ClipboardSync(_session.dcHandler)..enable();
+    } else {
+      _clipboard?.dispose();
+      _clipboard = null;
+    }
+    if (_features.fileTransfer) {
+      _fileTransfer ??= FileTransferManager(() => _session.peerConnection!);
+    } else {
+      _fileTransfer?.dispose();
+      _fileTransfer = null;
+    }
+  }
 
   String get _statusText => _failure != null
       ? connectFailureText(_failure!)
@@ -364,17 +421,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
     try {
       final api = SignalingApi(widget.signalingUrl, apiKey: widget.apiKey);
-      final token = await api.verifyAccessCode(
+      final access = await api.verifyAccessCode(
         widget.deviceId,
         widget.accessCode,
       );
       final ice = await api.getIceServers();
       if (!current()) return;
+      _features = access.features;
       final idle = _session;
       _session = _newSession(ice);
       _touch.dcHandler = _session.dcHandler;
       idle.dispose();
-      await _openSession(token);
+      await _openSession(access.token);
     } catch (error) {
       if (current()) _lostSession(connectFailureCode(error));
     }
@@ -546,15 +604,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         name: widget.title == widget.deviceId ? '' : widget.title,
       );
     }
-    // 启用剪贴板同步
-    _clipboard ??= ClipboardSync(_session.dcHandler)..enable();
-    // 文件传输管理器
-    _fileTransfer ??= FileTransferManager(() => _session.peerConnection!);
+    _startSharing();
     _lost = 0;
     _stats.start();
   }
 
-  bool get _supportsFileTransfer => _hostCaps.contains('fileTransfer');
+  bool get _supportsFileTransfer =>
+      _features.fileTransfer && _hostCaps.contains('fileTransfer');
 
   bool _transferSheetOpen = false;
 
@@ -950,7 +1006,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         ),
 
                       // 虚拟光标（随画布缩放平移）
-                      if (connected && _firstFrame && _touch.remoteWidth > 0)
+                      if (connected &&
+                          _features.remoteControl &&
+                          _firstFrame &&
+                          _touch.remoteWidth > 0)
                         _buildVirtualCursor(context),
 
                       // 左键按住提示
@@ -1086,6 +1145,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       keyboardVisible: _keyboardVisible,
                       statsVisible: _statsVisible,
                       supportsFileTransfer: _supportsFileTransfer,
+                      features: _features,
                       onSelectDisplay: _selectDisplay,
                       onToggleOrientation: _toggleOrientation,
                       onResetZoom: () {
@@ -1218,6 +1278,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _retryTimer?.cancel();
     _graceTimer?.cancel();
     _idleTimer.cancel();
+    _featuresTimer.cancel();
     _session.interrupted.removeListener(_onInterrupted);
     WidgetsBinding.instance.removeObserver(this);
     _touch.onCursorMoved = null;

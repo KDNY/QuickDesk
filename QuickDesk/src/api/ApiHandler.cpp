@@ -7,11 +7,13 @@
 #include "manager/ServerManager.h"
 #include "manager/ProcessManager.h"
 #include "manager/SharedMemoryManager.h"
+#include "common/BusinessFeatures.h"
 #include "common/ProcessStatus.h"
 #include "infra/log/log.h"
 #include <QBuffer>
 #include <QImage>
 #include <QJsonArray>
+#include <QSet>
 #include <QVideoFrame>
 
 namespace quickdesk {
@@ -37,6 +39,16 @@ QString rtcStatusToString(RtcStatus::Status s) {
     case RtcStatus::Failed:       return "failed";
     }
     return "unknown";
+}
+
+// The switch, besides "ai_tools", that a method on a remote device needs.
+QString featureOfMethod(const QString& method) {
+    static const QSet<QString> control{
+        "mouseClick", "mouseDoubleClick", "mouseMove", "mouseScroll", "mouseDrag",
+        "keyboardType", "keyboardHotkey", "keyPress", "keyRelease", "clickText"};
+    if (control.contains(method)) return "remote_control";
+    if (method == "getClipboard" || method == "setClipboard") return "clipboard";
+    return {};
 }
 
 } // namespace
@@ -214,6 +226,22 @@ QJsonObject ApiHandler::handleRequest(const QJsonObject& request) {
     }
 
     auto params = request["params"].toObject();
+
+    // This API serves AI tools: a business that turned them off, or one of the
+    // features they use, is out of their reach. Connecting (which is how the
+    // switches become known) and disconnecting stay possible.
+    static const QSet<QString> always{"connectToHost", "disconnectFromHost", "getConnectionInfo"};
+    const auto deviceId = params["deviceId"].toString();
+    if (!deviceId.isEmpty() && !always.contains(method)) {
+        auto* client = m_controller->clientManager();
+        const QString feature = featureOfMethod(method);
+        if (!client->featureOn(deviceId, "ai_tools") ||
+            (!feature.isEmpty() && !client->featureOn(deviceId, feature)) ||
+            // Text is typed by pasting it.
+            (method == "keyboardType" && !client->featureOn(deviceId, "clipboard"))) {
+            return makeError(403, refusalText("FEATURE_OFF"));
+        }
+    }
     return it.value()(params);
 }
 

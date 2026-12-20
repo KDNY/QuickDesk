@@ -262,6 +262,12 @@ func (s *DeviceService) UpdateStationInfo(ctx context.Context, deviceID, restaur
 	return s.repo.GetByDeviceID(ctx, deviceID)
 }
 
+// SetFollowsFeatures remembers that the device's app obeys the feature
+// switches of its business.
+func (s *DeviceService) SetFollowsFeatures(ctx context.Context, deviceID string) error {
+	return s.repo.SetFollowsFeatures(ctx, deviceID)
+}
+
 // Registrations returns the account's own records (remark, edited names) for
 // the given devices, keyed by device_id. Missing devices are simply absent.
 func (s *DeviceService) Registrations(ctx context.Context, userID uint, deviceIDs ...string) map[string]models.UserDevice {

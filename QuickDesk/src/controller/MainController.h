@@ -312,6 +312,11 @@ private:
                                       bool allowRefreshRetry, quint64 attempt);
     void cancelPendingRemoteConnection(const QString& deviceId);
     QHash<QString, quint64> m_pendingRemoteAttempts;
+    // Running sessions are checked again now and then, so one ends soon after
+    // its business is turned off. The code each was opened with, key = deviceId.
+    void recheckSessions();
+    QHash<QString, QString> m_sessionCodes;
+    QTimer m_sessionRecheckTimer;
     quint64 m_remoteAttemptSerial = 0;
     void reportVerifyAccessCodeFailure(const QString& deviceId,
                                        int httpStatus,

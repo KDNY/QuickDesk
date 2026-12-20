@@ -40,7 +40,7 @@ Window {
             if (state === RtcStatus.Connected) result.connected++
             else if (attempts[id] || (state !== RtcStatus.Disconnected && state !== RtcStatus.Failed)) result.pending++
             else if (failures[id] === "credentials") result.credentials++
-            else if (failures[id] === "failed" || state === RtcStatus.Failed) result.failed++
+            else if (failures[id] || state === RtcStatus.Failed) result.failed++
             else if (isKnownOffline(id)) result.offline++
         }
         return result
@@ -51,6 +51,13 @@ Window {
             return canBatchConnect(id) && !isKnownOffline(id)
                 && (failures[id] === "failed" || rtcState(id) === RtcStatus.Failed)
         })
+    }
+    // "" when the failure is not a refusal of the server.
+    property var refusalText: function(code) { return "" }
+    // The "Devices view" switch of the business that owns the device.
+    function viewAllowed(deviceId) {
+        var revision = connectionRevision
+        return !clientManager || !clientManager.featureOn || clientManager.featureOn(deviceId, "devices_view")
     }
     property var checkedDevices: []
     required property var fileBatch
@@ -277,6 +284,7 @@ Window {
         function onConnectionRemoved(deviceId) { wall.connectionRevision++ }
         function onConnectionListChanged() { wall.connectionRevision++ }
         function onHostCapabilitiesChanged() { wall.connectionRevision++ }
+        function onFeaturesChanged(deviceId) { wall.connectionRevision++ }
         function onFileTransferTasksChanged() { wall.connectionRevision++ }
     }
 
@@ -822,12 +830,15 @@ Window {
                         id: passivePreview
                         WallPreview {
                             deviceId: previewLoader.boundDevice
-                            clientManager: wall.excludedSessions.includes(deviceId) ? null : wall.clientManager
+                            clientManager: wall.excludedSessions.includes(deviceId) || !wall.viewAllowed(deviceId)
+                                ? null : wall.clientManager
                             knownOffline: wall.isKnownOffline(deviceId)
                             displaySource: wall.excludedSessions.includes(deviceId)
                                 ? null : (wall.displaySources[deviceId] || null)
                             statusOverride: wall.excludedSessions.includes(deviceId) ? "other-workspace"
-                                : wall.attempts[deviceId] || wall.failures[deviceId] || ""
+                                : wall.attempts[deviceId] || wall.failures[deviceId]
+                                || (wall.viewAllowed(deviceId) ? "" : "FEATURE_OFF")
+                            refusal: wall.refusalText(statusOverride)
                             previewActive: tile.visible && wall.visible && wall.visibility !== Window.Minimized
                             onSelected: wall.selectedSlot = tile.slotIndex
                             onOpenRequested: wall.enlargedSlot = tile.slotIndex
