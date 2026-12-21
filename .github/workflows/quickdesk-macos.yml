@@ -110,7 +110,9 @@ jobs:
       - name: Start the app
         run: |
           open "publish/Release/DialPOS Support.app"
-          sleep 25
+          # The Intel app is translated on its first start here, which takes a while.
+          for _ in $(seq 1 30); do pgrep -qx quickdesk_host && break; sleep 5; done
+          sleep 10
           screencapture -x "$RUNNER_TEMP/app.png" || true
           pgrep -lx QuickDesk
           pgrep -lx quickdesk_host
