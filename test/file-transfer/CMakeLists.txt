@@ -95,7 +95,6 @@ add_executable(own_device_test
     ${QD_APP}/src/core/db/appconfigdatabase.cpp
     ${QD_APP}/src/core/localconfigcenter.cpp
     ${QD_APP}/src/core/localconfigcenter.h
-    ${QD_APP}/src/core/secretstore.cpp
     ${QD_APP}/src/manager/AuthManager.cpp
     ${QD_APP}/src/manager/AuthManager.h
     ${QD_APP}/src/manager/CloudDeviceManager.cpp
@@ -109,11 +108,6 @@ add_executable(own_device_test
 )
 target_include_directories(own_device_test PRIVATE ${QD_APP} ${QD_APP}/src)
 target_link_libraries(own_device_test PRIVATE Qt6::Core Qt6::Network Qt6::Sql Qt6::WebSockets spdlog::spdlog)
-if(WIN32)
-    target_link_libraries(own_device_test PRIVATE crypt32)
-elseif(APPLE)
-    target_link_libraries(own_device_test PRIVATE "-framework Security" "-framework CoreFoundation")
-endif()
 if(MSVC)
     target_compile_options(own_device_test PRIVATE /utf-8)
 endif()

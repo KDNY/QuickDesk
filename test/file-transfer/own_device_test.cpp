@@ -2,6 +2,7 @@
 // This PC puts itself in the list of the account signed in on it. The server
 // is a stand-in with the rules of POST /v1/me/devices.
 #include "core/localconfigcenter.h"
+#include "core/secretstore.h"
 #include "infra/env/applicationcontext.h"
 #include "manager/AuthManager.h"
 #include "manager/CloudDeviceManager.h"
@@ -25,6 +26,14 @@
 } while (false)
 
 using namespace quickdesk;
+
+// Not the real store: macOS asks the user before a second program may read the
+// key that access_code_storage_test left in the Keychain.
+namespace core {
+bool isProtectedSecret(const QString&) { return false; }
+QString protectSecret(const QString& plain) { return plain; }
+QString revealSecret(const QString& stored) { return stored; }
+}
 
 static const QString kThisPc = "100000001";
 
