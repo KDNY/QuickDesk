@@ -212,3 +212,27 @@ func TestWebPasswordGuessesAreLimited(t *testing.T) {
 		t.Fatal("30 names from one address were not limited")
 	}
 }
+
+func TestAppSaysWhenTheKeyIsOfAnotherBusiness(t *testing.T) {
+	s := newWebServer(t)
+	signIn := func(name, password string) *httptest.ResponseRecorder {
+		return s.call("POST", "/v1/auth/sessions", fmt.Sprintf(`{"identifier":%q,"password":%q}`, name, password), "X-API-Key", s.otherKey)
+	}
+	s.want("own account", signIn("cook", "right-1"), 200, "access_token")
+	for i := 0; i < 8; i++ {
+		s.want("other business", signIn("owner", "right-1"), 403, "ACCOUNT_OTHER_BUSINESS")
+	}
+	s.want("unknown name", signIn("nobody", "right-1"), 401, "INVALID_CREDENTIALS")
+	s.want("no name", signIn(" ", "right-1"), 401, "INVALID_CREDENTIALS")
+	// Only the right password tells, and guessing doesn't find it.
+	for i := 0; i < 5; i++ {
+		s.want("guess", signIn("owner", "wrong"), 401, "INVALID_CREDENTIALS")
+	}
+	s.want("right password after guesses", signIn("owner", "right-1"), 401, "INVALID_CREDENTIALS")
+	s.want("own account after guesses", signIn("cook", "right-1"), 200, "access_token")
+
+	if err := s.db.Exec("UPDATE users SET status = false WHERE username = 'owner'").Error; err != nil {
+		t.Fatal(err)
+	}
+	s.want("disabled account", signIn("owner", "right-1"), 401, "INVALID_CREDENTIALS")
+}
