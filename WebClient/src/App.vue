@@ -135,6 +135,7 @@ onMounted(restoreSession)
 
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
+button, input, select { font-family: inherit; }
 
 /* The colors of the download page: navy ink and teal. */
 :root {

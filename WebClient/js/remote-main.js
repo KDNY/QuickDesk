@@ -1311,6 +1311,7 @@ export class RemoteDesktopApp {
             this.dcHandler?.closeFileTransfers();
             const waiting = document.querySelector('#noVideo p');
             if (waiting) waiting.textContent = text;
+            document.getElementById('noVideo')?.style.removeProperty('display');
         }
         const dot = document.getElementById('connDot');
         const statusEl = document.getElementById('connStatus');

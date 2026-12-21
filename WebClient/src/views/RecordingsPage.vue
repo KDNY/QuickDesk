@@ -349,7 +349,7 @@ async function removeRecording(row) {
 }
 
 onMounted(() => {
-  if (authState.isLoggedIn) refresh()
+  refresh()
 })
 </script>
 

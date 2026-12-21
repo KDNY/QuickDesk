@@ -604,9 +604,8 @@ endpoints do not return it.
 The **client-side** verify entrypoint. Used by the WebClient (browser) and Qt
 to validate an access code and obtain a one-shot `signal_token`.
 
-Auth: `X-API-Key` **or** `Origin` in the admin-configured `allowed_origins`
-whitelist (whichever the request can satisfy). Browsers depend on the second
-form.
+Auth: `X-API-Key`, **or** on the web page (`Origin` in `allowed_origins`) the
+Bearer access token of an account whose business allows web sign-in (§2).
 
 Request:
 
@@ -645,7 +644,7 @@ Rate limits (Redis `INCR`-based, 60-second windows):
 
 ### 6.6 `GET /v1/ice-config`
 
-Returns the global ICE configuration. Auth: `X-API-Key` (or hosts may
+Returns the global ICE configuration. Auth: as §6.5 (hosts may
 additionally present `Authorization: Bearer <device_secret>`).
 
 ```json
