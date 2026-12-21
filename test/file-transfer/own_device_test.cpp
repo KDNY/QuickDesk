@@ -10,11 +10,13 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <functional>
 #include <memory>
 
@@ -87,13 +89,21 @@ struct Server {
     }
 };
 
+// Never blocks on the next event: on a Mac there may be none.
+static void runFor(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
 static void waitFor(const std::function<bool()>& done)
 {
     QElapsedTimer timer;
     timer.start();
     while (!done()) {
         VERIFY(timer.elapsed() < 10000);
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
+        runFor(10);
     }
 }
 
@@ -127,10 +137,7 @@ struct App {
         const int before = server.answered;
         cloud.autoBindDevice(kThisPc);
         waitFor([&] { return server.answered > before; });
-        // The app has read the answer.
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < 200) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        runFor(200); // the app has read the answer
     }
 };
 
