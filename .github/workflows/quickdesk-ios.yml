@@ -7,6 +7,9 @@ on:
       - 'quickdesk-android/ios/**'
       - 'quickdesk-android/pubspec.*'
       - '.github/workflows/quickdesk-ios.yml'
+  # A tag like ios-4.4.0-1 (or a start by hand) also signs the app and sends it to TestFlight.
+  push:
+    tags: ['ios-*']
   workflow_dispatch:
 
 concurrency:
@@ -74,4 +77,72 @@ jobs:
           if-no-files-found: ignore
 
       - name: Build for a real device (unsigned)
+        if: github.event_name == 'pull_request'
         run: flutter build ios --release --no-codesign --build-name="$(cut -d. -f1-3 ../version)" --build-number="${{ github.run_number }}"
+
+      - name: Load signing files
+        if: github.event_name != 'pull_request'
+        env:
+          CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+          API_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          API_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db" "$keychain"
+
+          printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          read_profile() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/profile.plist"; }
+          name="$(read_profile Name)"; uuid="$(read_profile UUID)"; team="$(read_profile TeamIdentifier:0)"
+          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                        "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$RUNNER_TEMP/app.mobileprovision" "$folder/$uuid.mobileprovision"
+          done
+
+          {
+            echo
+            echo "CODE_SIGN_STYLE=Manual"
+            echo "DEVELOPMENT_TEAM=$team"
+            echo "CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution"
+            echo "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]=$name"
+          } >> ios/Flutter/Release.xcconfig
+
+          options="$RUNNER_TEMP/export.plist"
+          add() { /usr/libexec/PlistBuddy -c "Add :$1 $2" "$options"; }
+          add method 'string app-store-connect'
+          add signingStyle 'string manual'
+          add teamID "string $team"
+          add manageAppVersionAndBuildNumber 'bool false'
+          add provisioningProfiles dict
+          add provisioningProfiles:com.dialpos.support "string $name"
+
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$API_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY_ID.p8"
+
+      - name: Build and sign for the App Store
+        if: github.event_name != 'pull_request'
+        run: >-
+          flutter build ipa --release --export-options-plist="$RUNNER_TEMP/export.plist"
+          --build-name="$(cut -d. -f1-3 ../version)" --build-number="${{ github.run_number }}"
+
+      - name: Send to TestFlight
+        if: github.event_name != 'pull_request'
+        env:
+          API_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          API_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+        run: |
+          ipa="$(ls build/ios/ipa/*.ipa)"
+          xcrun altool --validate-app --type ios -f "$ipa" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"
+          xcrun altool --upload-app --type ios -f "$ipa" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"
