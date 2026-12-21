@@ -444,7 +444,7 @@ export class RemoteDesktopApp {
     async _saveDevice() {
         const saved = this._readSession(this._deviceId);
         if (!saved?.save) return;
-        const r = await userApi.saveDevice(this._deviceId, this.session.accessCode);
+        const r = await userApi.saveDevice(this._deviceId, this.session.accessCode, saved.save);
         if (!r.ok) {
             this._log(t('log.deviceNotSaved', { error: r.error || r.code || r.status }), 'error');
             return;

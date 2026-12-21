@@ -393,7 +393,14 @@ class UserApi {
 
   // Puts a device in this account's list with the code that just worked. A
   // device of another account stays there and is only saved.
-  async saveDevice(deviceId, accessCode) {
+  async saveDevice(deviceId, accessCode, { business, station } = {}) {
+    const r = await this._keepDevice(deviceId, accessCode)
+    // Only typed names: without one the device's own name is shown.
+    return r.ok && (business || station)
+      ? this.setDeviceNames(deviceId, business || undefined, station || undefined) : r
+  }
+
+  async _keepDevice(deviceId, accessCode) {
     const bound = await this._req('POST', '/v1/me/devices',
       { device_id: deviceId, access_code: accessCode, keep_owner: true })
     if (bound.status !== 409) return bound
