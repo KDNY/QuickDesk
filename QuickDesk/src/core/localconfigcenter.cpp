@@ -189,5 +189,6 @@ LCC_FUNCTION_IMP_STRING(refreshTokenExpiresAt, RefreshTokenExpiresAt);
 LCC_FUNCTION_IMP_STRING(userId, UserId);
 LCC_FUNCTION_IMP_STRING(username, Username);
 LCC_FUNCTION_IMP_STRING(lastDeviceId, LastDeviceId);
+LCC_FUNCTION_IMP_STRING(listedDeviceId, ListedDeviceId);
 
 }

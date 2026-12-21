@@ -64,6 +64,7 @@ public:
     LCC_FUNCTION_DEC_STRING(userId, UserId, "")          // Persisted user ID
     LCC_FUNCTION_DEC_STRING(username, Username, "")      // Persisted username
     LCC_FUNCTION_DEC_STRING(lastDeviceId, LastDeviceId, "") // Last known device_id of local host (§2.11 two-step logout bootstrap fallback)
+    LCC_FUNCTION_DEC_STRING(listedDeviceId, ListedDeviceId, "") // This PC, once it is in the list of the account signed in here
 
 private:
     AppConfigDataBase* m_configDatabase = nullptr;

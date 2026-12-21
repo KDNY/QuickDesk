@@ -742,6 +742,7 @@ void AuthManager::clearSession()
     lcc.setRefreshTokenExpiresAt("");
     lcc.setUserId("");
     lcc.setUsername("");
+    lcc.setListedDeviceId("");
 
     if (wasLoggedIn) {
         LOG_INFO("[AuthManager] Session cleared");
