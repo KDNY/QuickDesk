@@ -180,7 +180,8 @@ if [ -f "$rapidocr_dylib" ]; then
     bad_dep=$(otool -L "$rapidocr_dylib" | grep "/usr/local/opt/llvm" | awk '{print $1}')
     if [ -n "$bad_dep" ]; then
         echo "[*] fixing libRapidOcrOnnx.dylib: removing build-machine dep ($bad_dep)"
-        install_name_tool -change "$bad_dep" "/usr/lib/libSystem.B.dylib" "$rapidocr_dylib"
+        # Not libSystem: the library links it already, and macOS 15 refuses a library that links the same one twice.
+        install_name_tool -change "$bad_dep" "/usr/lib/system/libunwind.dylib" "$rapidocr_dylib"
     fi
 fi
 
