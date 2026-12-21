@@ -77,3 +77,14 @@ test('saving a device never takes it from another account', async () => {
   assert.equal((await userApi.saveDevice('123456789', 'code')).ok, false);
   assert.equal(calls.length, 1);
 });
+
+test('a saved device gets the names that were typed, and only those', async () => {
+  signIn();
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([init.method, JSON.parse(init.body)]); return json(200, {}); };
+  await userApi.saveDevice('123456789', 'code', { business: 'Sample Cafe', station: '' });
+  assert.deepEqual(calls[1], ['PATCH', { restaurant_name: 'Sample Cafe' }]);
+  calls.length = 0;
+  await userApi.saveDevice('123456789', 'code', { business: '', station: '' });
+  assert.equal(calls.length, 1);
+});

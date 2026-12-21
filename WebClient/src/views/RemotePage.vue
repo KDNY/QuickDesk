@@ -13,7 +13,20 @@
           <label for="access-code">{{ $t('connect.accessCode') }}</label>
           <input id="access-code" ref="accessCodeInput" v-model="accessCode" class="form-input" type="password" autocomplete="off" @keyup.enter="connect" />
         </div>
-        <label class="save-row"><input v-model="saveDevice" type="checkbox" /> {{ $t('connect.save') }}</label>
+        <template v-if="!inList">
+          <label class="save-row"><input v-model="saveDevice" type="checkbox" /> {{ $t('connect.save') }}</label>
+          <template v-if="saveDevice">
+            <div class="form-group">
+              <label for="business">{{ $t('connect.business') }}</label>
+              <input id="business" v-model="business" class="form-input" type="text" maxlength="64" autocomplete="off" @keyup.enter="connect" />
+            </div>
+            <div class="form-group">
+              <label for="station">{{ $t('connect.station') }}</label>
+              <input id="station" v-model="station" class="form-input" type="text" maxlength="64" autocomplete="off" @keyup.enter="connect" />
+              <p class="hint">{{ $t('connect.namesHint') }}</p>
+            </div>
+          </template>
+        </template>
         <button class="btn btn-primary btn-full" @click="connect">{{ $t('connect.button') }}</button>
       </div>
 
@@ -57,24 +70,27 @@ const deviceId = ref('')
 const accessCode = ref('')
 const accessCodeInput = ref(null)
 const saveDevice = ref(true)
+const business = ref('')
+const station = ref('')
 const history = ref(ConnectionHistory.getAll())
 const devices = ref(userSync.getDevices())
 const favorites = ref(userSync.getFavorites())
 const rows = computed(() => clientRows(devices.value, favorites.value))
 const known = id => rows.value.find(d => d.device_id === id)
+const typedId = computed(() => deviceId.value.replace(/\s/g, ''))
+const inList = computed(() => devices.value.some(d => d.device_id === typedId.value))
 
 function connect() {
-  const id = deviceId.value.replace(/\s/g, '')
+  const id = typedId.value
   const code = accessCode.value.trim()
   if (!id || !code) {
     showToast(t('connect.inputRequired'), 'error')
     return
   }
   const row = known(id)
-  openRemoteSession({
-    deviceId: id, accessCode: code, name: row && deviceTitle(row), remoteOs: row?.os,
-    save: saveDevice.value && !devices.value.includes(row),
-  })
+  const save = saveDevice.value && !inList.value && { business: business.value.trim(), station: station.value.trim() }
+  const typed = save && [save.business, save.station].filter(Boolean).join(' · ')
+  openRemoteSession({ deviceId: id, accessCode: code, name: typed || (row && deviceTitle(row)), remoteOs: row?.os, save })
 }
 
 function fillFromHistory(item) {

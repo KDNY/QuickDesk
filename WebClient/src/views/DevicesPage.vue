@@ -8,24 +8,35 @@
         <p><b>{{ $t('devices.noDevices') }}</b></p>
         <p>{{ $t('devices.noDevicesHint') }}</p>
       </div>
-      <div v-for="d in rows" :key="d.device_id" class="device-item">
-        <div v-if="!d.savedOnly" :class="['device-status', d.online ? (d.logged_in ? 'online' : 'idle') : 'offline']"></div>
-        <div class="device-info">
-          <div class="device-name">{{ deviceTitle(d) }}</div>
-          <div class="device-id">
-            {{ d.device_id }}
-            <span v-if="d.savedOnly"></span>
-            <span v-else-if="!d.online" class="badge">{{ $t('devices.offline') }}</span>
-            <span v-else-if="!d.logged_in" class="badge idle">{{ $t('devices.notLoggedIn') }}</span>
-            <span v-else class="badge online">{{ $t('devices.online') }}</span>
-          </div>
-        </div>
-        <div class="device-actions">
-          <button v-if="d.savedOnly || d.online" class="btn btn-primary btn-sm" @click="connect(d)">{{ $t('devices.connect') }}</button>
-          <button class="icon-btn" :title="$t('devices.edit')" :aria-label="$t('devices.edit')" @click="edit(d)">✏️</button>
-          <button class="icon-btn danger" :title="$t('devices.unbind')" :aria-label="$t('devices.unbind')" @click="remove(d)">🗑</button>
-        </div>
-      </div>
+      <table v-if="rows.length" class="devices">
+        <thead>
+          <tr>
+            <th>{{ $t('devices.business') }}</th>
+            <th>{{ $t('devices.station') }}</th>
+            <th>{{ $t('connect.deviceId') }}</th>
+            <th>{{ $t('devices.status') }}</th>
+            <th><span class="sr-only">{{ $t('devices.actions') }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="d in rows" :key="d.device_id" class="device-row">
+            <td class="name" :data-label="$t('devices.business')">{{ deviceNames(d).business || '—' }}</td>
+            <td class="name" :data-label="$t('devices.station')">{{ deviceNames(d).station || '—' }}</td>
+            <td :data-label="$t('connect.deviceId')">{{ d.device_id }}</td>
+            <td :data-label="$t('devices.status')">
+              <span v-if="d.savedOnly">—</span>
+              <span v-else-if="!d.online" class="badge">{{ $t('devices.offline') }}</span>
+              <span v-else-if="!d.logged_in" class="badge idle">{{ $t('devices.notLoggedIn') }}</span>
+              <span v-else class="badge online">{{ $t('devices.online') }}</span>
+            </td>
+            <td class="device-actions">
+              <button v-if="d.savedOnly || d.online" class="btn btn-primary btn-sm" @click="connect(d)">{{ $t('devices.connect') }}</button>
+              <button class="icon-btn" :title="$t('devices.edit')" :aria-label="$t('devices.edit')" @click="edit(d)">✏️</button>
+              <button class="icon-btn danger" :title="$t('devices.unbind')" :aria-label="$t('devices.unbind')" @click="remove(d)">🗑</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <div class="card">
@@ -149,15 +160,32 @@ onBeforeUnmount(() => {
 .device-item:hover { background: var(--hover); }
 .device-status { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .device-status.online { background: var(--success); }
-.device-status.idle   { background: var(--warning); }
 .device-status.offline { background: var(--text-disabled); }
 .device-info { flex: 1; min-width: 0; }
 .device-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .device-id { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-.badge { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 11px; background: var(--hover); }
+.badge { padding: 1px 6px; border-radius: 4px; font-size: 11px; background: var(--hover); }
 .badge.online { background: rgba(30,125,50,0.12); color: var(--success); }
 .badge.idle   { background: rgba(154,98,0,0.12); color: var(--warning); }
-.device-actions { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
+.device-actions { text-align: end; white-space: nowrap; }
+.device-actions > * { vertical-align: middle; margin-inline-start: 4px; }
+
+.devices { width: 100%; border-collapse: collapse; font-size: 14px; }
+.devices th { padding: 0 12px 10px; text-align: start; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.devices td { padding: 12px; border-top: 1px solid var(--border); }
+.device-row:hover { background: var(--hover); }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 800px) {
+  .devices, .devices tbody, .device-row { display: block; }
+  .devices thead { display: none; }
+  .device-row { padding: 12px 0; border-top: 1px solid var(--border); }
+  .device-row:first-child { border-top: 0; }
+  .devices td { display: flex; gap: 12px; padding: 4px 0; border: 0; }
+  .devices td[data-label]::before { content: attr(data-label); flex: 0 0 110px; font-size: 12px; font-weight: 400; color: var(--text-secondary); align-self: center; }
+  .device-actions { align-items: center; }
+  .device-actions > *:first-child { margin-inline-start: 0; }
+}
 .icon-btn { width: 32px; height: 32px; border: none; border-radius: 6px; background: transparent; cursor: pointer; font-size: 14px; }
 .icon-btn:hover { background: var(--hover); }
 .icon-btn.danger:hover { background: rgba(179,38,30,0.12); }
