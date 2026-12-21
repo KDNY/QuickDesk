@@ -285,8 +285,8 @@ func describe(b models.Business) string {
 	if b.DeviceLimit != nil {
 		limit = fmt.Sprint(*b.DeviceLimit)
 	}
-	return fmt.Sprintf("%s: on=%t limit=%s support=%t control=%t files=%t clipboard=%t ai=%t recording=%t devices_view=%t",
-		b.Name, b.Status, limit, b.AllowSupport, b.RemoteControl, b.FileTransfer, b.Clipboard, b.AITools, b.SessionRecording, b.DevicesView)
+	return fmt.Sprintf("%s: on=%t limit=%s support=%t web=%t control=%t files=%t clipboard=%t ai=%t recording=%t devices_view=%t",
+		b.Name, b.Status, limit, b.AllowSupport, b.WebAccess, b.RemoteControl, b.FileTransfer, b.Clipboard, b.AITools, b.SessionRecording, b.DevicesView)
 }
 
 func writeBusinessProblem(c *gin.Context, err error) {

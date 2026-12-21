@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -188,6 +189,51 @@ func (s *RateLimitService) ResetVerifyFailures(ctx context.Context, deviceID, ip
 		fmt.Sprintf("qd:ratelimit:verify:%s:%s", deviceID, ip),
 		fmt.Sprintf("qd:ratelimit:verify:%s", deviceID),
 	).Err()
+}
+
+// -----------------------------------------------------------------------
+// Sign-in on the web page. Anyone can reach it without a key, so sign-ins are
+// counted per address, per account and per account + address. They are counted
+// before the password is checked, so many at the same time don't get through.
+// -----------------------------------------------------------------------
+
+const webLoginWindow = 15 * time.Minute
+
+type webLoginLimit struct {
+	key string
+	max int64
+}
+
+func webLoginLimits(identifier, ip string) []webLoginLimit {
+	account := strings.ToLower(identifier)
+	return []webLoginLimit{
+		{fmt.Sprintf("qd:ratelimit:weblogin:both:%s:%s", ip, account), 5},
+		{fmt.Sprintf("qd:ratelimit:weblogin:ip:%s", ip), 20},
+		{fmt.Sprintf("qd:ratelimit:weblogin:account:%s", account), 50},
+	}
+}
+
+// WebLoginTry counts a sign-in and returns the seconds to wait after too many,
+// or 0 when the password may be checked. Without Redis nobody can sign in
+// anyway, because sessions are kept there.
+func (s *RateLimitService) WebLoginTry(ctx context.Context, identifier, ip string) (int, error) {
+	for _, l := range webLoginLimits(identifier, ip) {
+		n, ttl, err := s.incrWindow(ctx, l.key, webLoginWindow)
+		if err != nil {
+			return 0, err
+		}
+		if n > l.max {
+			return int(ttl.Seconds()) + 1, nil
+		}
+	}
+	return 0, nil
+}
+
+// WebLoginOK takes back what WebLoginTry counted: only wrong passwords count.
+func (s *RateLimitService) WebLoginOK(ctx context.Context, identifier, ip string) {
+	for _, l := range webLoginLimits(identifier, ip) {
+		s.rdb.Decr(ctx, l.key)
+	}
 }
 
 // -----------------------------------------------------------------------

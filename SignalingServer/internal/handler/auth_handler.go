@@ -25,14 +25,17 @@ import (
 //
 // None of these require an existing session.
 type AuthHandler struct {
-	users  *service.UserService
-	tokens *service.TokenService
-	sms    *service.SmsService
-	bus    *service.EventBus
+	users      *service.UserService
+	tokens     *service.TokenService
+	sms        *service.SmsService
+	bus        *service.EventBus
+	businesses *service.BusinessService
+	rateLimit  *service.RateLimitService
 }
 
-func NewAuthHandler(users *service.UserService, tokens *service.TokenService, sms *service.SmsService, bus *service.EventBus) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens, sms: sms, bus: bus}
+func NewAuthHandler(users *service.UserService, tokens *service.TokenService, sms *service.SmsService, bus *service.EventBus,
+	businesses *service.BusinessService, rateLimit *service.RateLimitService) *AuthHandler {
+	return &AuthHandler{users: users, tokens: tokens, sms: sms, bus: bus, businesses: businesses, rateLimit: rateLimit}
 }
 
 // -----------------------------------------------------------------------
@@ -129,12 +132,46 @@ func (h *AuthHandler) CreateSession(c *gin.Context) {
 		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
 		return
 	}
-	user, err := h.users.LoginByIdentifier(c.Request.Context(), middleware.CurrentBusiness(c).ID, strings.TrimSpace(req.Identifier), req.Password)
+	identifier := strings.TrimSpace(req.Identifier)
+	if middleware.IsWeb(c) {
+		h.createWebSession(c, identifier, req.Password)
+		return
+	}
+	user, err := h.users.LoginByIdentifier(c.Request.Context(), middleware.CurrentBusiness(c).ID, identifier, req.Password)
 	if err != nil {
 		writeUserErrorProblem(c, err)
 		return
 	}
 	h.issueSession(c, user, "password_login")
+}
+
+// createWebSession signs in on the web page. No key vouches for the visitor, so
+// guesses are limited and the business must allow it.
+func (h *AuthHandler) createWebSession(c *gin.Context, identifier, password string) {
+	ctx := c.Request.Context()
+	wait, err := h.rateLimit.WebLoginTry(ctx, identifier, c.ClientIP())
+	if err != nil {
+		ProblemInternal(c, "Failed to check the sign-in limit")
+		return
+	}
+	if wait > 0 {
+		ProblemTooManyRequests(c, ProblemCodeTooManyAttempts, "Too many wrong passwords", wait)
+		return
+	}
+	user, err := h.users.LoginOnWeb(ctx, identifier, password)
+	if err != nil {
+		observability.Event("auth", "web_login_failed", map[string]interface{}{
+			"client_ip": c.ClientIP(), "request_id": c.GetString("request_id"),
+		})
+		writeUserErrorProblem(c, err)
+		return
+	}
+	h.rateLimit.WebLoginOK(ctx, identifier, c.ClientIP())
+	if _, err := h.businesses.OnWeb(user.BusinessID); err != nil {
+		middleware.WebBusinessProblem(c, err)
+		return
+	}
+	h.issueSession(c, user, "web_login")
 }
 
 func (h *AuthHandler) CreateSessionSms(c *gin.Context) {
@@ -166,14 +203,19 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 	// Check before the token is used up: the account must belong to the API
-	// key's business.
+	// key's business, or on the web page to one with web access.
 	if uid, ok := h.tokens.RefreshSubject(c.Request.Context(), service.ScopeUser, req.RefreshToken); ok {
 		business, err := h.users.BusinessOf(c.Request.Context(), uid)
 		if err != nil && !errors.Is(err, service.ErrUserNotFound) {
 			ProblemInternal(c, "Failed to load the account")
 			return
 		}
-		if err != nil || business != middleware.CurrentBusiness(c).ID {
+		allowed := business == middleware.CurrentBusiness(c).ID
+		if middleware.IsWeb(c) {
+			_, webErr := h.businesses.OnWeb(business)
+			allowed = webErr == nil
+		}
+		if err != nil || !allowed {
 			ProblemUnauthorized(c, ProblemCodeRefreshInvalid, "Refresh token invalid or rotated")
 			return
 		}

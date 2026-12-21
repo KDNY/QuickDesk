@@ -157,7 +157,7 @@ func TestBusinessKeysAndSwitches(t *testing.T) {
 	got, err := s.ByKey(key)
 	must(t, err)
 	// Switches that are off must really be stored as off.
-	if got.ID != b.ID || got.FileTransfer || got.AITools || !got.Clipboard || !got.AllowSupport {
+	if got.ID != b.ID || got.FileTransfer || got.AITools || !got.Clipboard || !got.AllowSupport || got.WebAccess {
 		t.Fatalf("by key = %+v", got)
 	}
 	var stored string

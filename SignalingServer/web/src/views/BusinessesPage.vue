@@ -14,6 +14,7 @@
           <template #default="{ row }">
             {{ row.name }}
             <el-tag v-if="isHome(row)" size="small" style="margin-left: 6px">{{ t('businesses.yours') }}</el-tag>
+            <el-tag v-if="row.web_access" type="success" size="small" style="margin-left: 6px">{{ t('businesses.web') }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.status')" width="70">
@@ -68,6 +69,15 @@
                 <div>{{ t('businesses.feature.' + f) }}</div>
                 <div class="form-tip">{{ t('businesses.featureTip.' + f) }}</div>
               </div>
+            </div>
+          </div>
+        </el-form-item>
+        <el-form-item :label="t('businesses.web')">
+          <div class="switch-row">
+            <el-switch v-model="form.web_access" :aria-label="t('businesses.webAccess')" />
+            <div>
+              <div>{{ t('businesses.webAccess') }}</div>
+              <div class="form-tip">{{ t('businesses.webAccessTip') }}</div>
             </div>
           </div>
         </el-form-item>
@@ -193,13 +203,13 @@ const form = ref({ name: '' })
 function openForm(b) {
   form.value = b
     ? { ...b }
-    : { name: '', device_limit: null, allow_support: true, ...Object.fromEntries(FEATURES.map((f) => [f, true])) }
+    : { name: '', device_limit: null, allow_support: true, web_access: false, ...Object.fromEntries(FEATURES.map((f) => [f, true])) }
   formVisible.value = true
 }
 
 async function save() {
-  const { id, name, device_limit, allow_support } = form.value
-  const data = { name, device_limit, allow_support }
+  const { id, name, device_limit, allow_support, web_access } = form.value
+  const data = { name, device_limit, allow_support, web_access }
   for (const f of FEATURES) data[f] = form.value[f]
   await run(async () => {
     if (id) {

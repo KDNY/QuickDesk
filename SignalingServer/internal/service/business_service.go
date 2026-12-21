@@ -23,6 +23,7 @@ var (
 	ErrKeyIsOn           = errors.New("turn the key off before deleting it")
 	ErrLastKey           = errors.New("this is the only key of the business; make another one first")
 	ErrBusinessOff       = errors.New("business is turned off")
+	ErrWebAccessOff      = errors.New("web access is turned off for this business")
 	ErrBusinessNotFound  = errors.New("business not found")
 	ErrBusinessNameEmpty = errors.New("name is required")
 	ErrBusinessNameTaken = errors.New("another business has this name")
@@ -55,8 +56,8 @@ type BusinessService struct {
 func NewBusinessService(db *gorm.DB, recordings *SessionRecordingService, legacyKey string) (*BusinessService, error) {
 	s := &BusinessService{db: db, recordings: recordings, touched: map[uint]time.Time{}}
 	if err := db.Exec(`INSERT INTO businesses
-		(id, name, status, allow_support, remote_control, file_transfer, clipboard, ai_tools, session_recording, devices_view, created_at, updated_at)
-		VALUES (1, 'DialPOS', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NOW(), NOW()) ON CONFLICT DO NOTHING`).Error; err != nil {
+		(id, name, status, allow_support, web_access, remote_control, file_transfer, clipboard, ai_tools, session_recording, devices_view, created_at, updated_at)
+		VALUES (1, 'DialPOS', TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NOW(), NOW()) ON CONFLICT DO NOTHING`).Error; err != nil {
 		return nil, err
 	}
 	if err := db.Exec(`SELECT setval(pg_get_serial_sequence('businesses', 'id'),
@@ -172,6 +173,21 @@ func (s *BusinessService) IsOn(id uint) bool {
 	return ok && b.Status
 }
 
+// OnWeb returns the business of an account that uses the web page. The page
+// has no key, so the business must have web access turned on.
+func (s *BusinessService) OnWeb(id uint) (models.Business, error) {
+	b, ok := s.Get(id)
+	switch {
+	case !ok:
+		return models.Business{}, ErrBusinessNotFound
+	case !b.Status:
+		return models.Business{}, ErrBusinessOff
+	case !b.WebAccess:
+		return models.Business{}, ErrWebAccessOff
+	}
+	return b, nil
+}
+
 // CanConnect decides whether an app of business `from` may connect to a device
 // of business `deviceBusinessID`: its own devices, and for the home business
 // also those of businesses that allow its support. The device's business is
@@ -194,6 +210,7 @@ type BusinessForm struct {
 	Status       bool   `json:"status"`
 	DeviceLimit  *int   `json:"device_limit"` // null = no limit
 	AllowSupport bool   `json:"allow_support"`
+	WebAccess    bool   `json:"web_access"`
 	models.BusinessFeatures
 }
 
@@ -206,7 +223,7 @@ func NewBusinessForm() BusinessForm {
 // FormOf returns the current values, so a request that names only some fields
 // leaves the others as they are.
 func FormOf(b models.Business) BusinessForm {
-	f := BusinessForm{Name: b.Name, Status: b.Status, AllowSupport: b.AllowSupport, BusinessFeatures: b.BusinessFeatures}
+	f := BusinessForm{Name: b.Name, Status: b.Status, AllowSupport: b.AllowSupport, WebAccess: b.WebAccess, BusinessFeatures: b.BusinessFeatures}
 	if b.DeviceLimit != nil {
 		limit := *b.DeviceLimit
 		f.DeviceLimit = &limit
@@ -249,7 +266,7 @@ func (s *BusinessService) Create(ctx context.Context, f BusinessForm) (b models.
 		}
 		b = models.Business{
 			Name: f.Name, Status: f.Status, DeviceLimit: f.DeviceLimit,
-			AllowSupport: f.AllowSupport, BusinessFeatures: f.BusinessFeatures,
+			AllowSupport: f.AllowSupport, WebAccess: f.WebAccess, BusinessFeatures: f.BusinessFeatures,
 		}
 		if err := tx.Create(&b).Error; err != nil {
 			return err
@@ -274,7 +291,7 @@ func (s *BusinessService) Update(ctx context.Context, id uint, f BusinessForm) (
 			return err
 		}
 		b.Name, b.Status, b.DeviceLimit = f.Name, f.Status, f.DeviceLimit
-		b.AllowSupport, b.BusinessFeatures = f.AllowSupport, f.BusinessFeatures
+		b.AllowSupport, b.WebAccess, b.BusinessFeatures = f.AllowSupport, f.WebAccess, f.BusinessFeatures
 		return tx.Save(&b).Error
 	})
 	if err != nil {

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     status            BOOLEAN      NOT NULL DEFAULT TRUE,   -- FALSE = turned off, every request refused
     device_limit      INTEGER,                              -- NULL = no limit
     allow_support     BOOLEAN      NOT NULL DEFAULT TRUE,   -- business 1 may connect with the access code
+    web_access        BOOLEAN      NOT NULL DEFAULT FALSE,  -- accounts may sign in on the web page, without a key
     -- Feature switches for this business's devices
     remote_control    BOOLEAN      NOT NULL DEFAULT TRUE,   -- FALSE = view only
     file_transfer     BOOLEAN      NOT NULL DEFAULT TRUE,
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS web_access BOOLEAN NOT NULL DEFAULT FALSE;
 -- Business 1 is the server owner's own; accounts and devices from before
 -- businesses existed belong to it.
 INSERT INTO businesses (id, name) VALUES (1, 'DialPOS') ON CONFLICT DO NOTHING;

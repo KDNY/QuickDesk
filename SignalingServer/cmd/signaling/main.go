@@ -217,7 +217,7 @@ func main() {
 	// Handlers
 	// -------------------------------------------------------------------
 	publicHandler := handler.NewPublicHandler(db, redisClient, presetService, settingsService, smsService, Version)
-	authHandler := handler.NewAuthHandler(userService, tokenService, smsService, bus)
+	authHandler := handler.NewAuthHandler(userService, tokenService, smsService, bus, businessService, rateLimitService)
 	meHandler := handler.NewMeHandler(userService, tokenService, smsService, bus)
 	deviceHandler := handler.NewDeviceHandler(deviceService, favoriteService, connectionService, presenceService, bus, rateLimitService)
 	sessionRecordingHandler := handler.NewSessionRecordingHandler(sessionRecordingService, bus, handler.SessionRecordingStore{
@@ -256,7 +256,7 @@ func main() {
 	// -------------------------------------------------------------------
 	// Middleware
 	// -------------------------------------------------------------------
-	apiKeyAuth := middleware.NewAPIKeyAuth(businessService, settingsService)
+	apiKeyAuth := middleware.NewAPIKeyAuth(businessService, settingsService, tokenService, userService)
 	userAuth := middleware.NewUserAuth(tokenService, userService)
 	adminAuth := middleware.NewAdminAuth(tokenService, adminUserService)
 	deviceAuth := middleware.NewDeviceAuth(deviceService)
@@ -266,6 +266,14 @@ func main() {
 	// -------------------------------------------------------------------
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
+	// Gin believes X-Forwarded-For from anyone by default, so a visitor could
+	// invent a new address for every guess. Only believe proxies on this
+	// machine or its private network.
+	if err := router.SetTrustedProxies([]string{
+		"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+	}); err != nil {
+		log.Fatalf("Trusted proxies: %v", err)
+	}
 	router.Use(gin.Recovery())
 	router.Use(middleware.RequestID())
 	router.Use(middleware.LoggerMiddleware(metricsService))
@@ -365,13 +373,12 @@ func main() {
 			dev.PUT("/access-code", hostHandler.SetAccessCode)
 		}
 
-		// verify: X-API-Key OR Origin whitelist — apikey.Required()
-		// already implements the OR logic (§2.2 H1).
+		// verify: X-API-Key OR an account signed in on the web page
+		// (apikey.Required(), §2.2 H1).
 		v1.POST("/devices/:device_id/access-code:verify", hostHandler.VerifyAccessCode)
 
-		// ice-config: X-API-Key (hosts additionally present Bearer
-		// device_secret, but apikey.Required() already covers both paths
-		// via the Origin-whitelist fallback).
+		// ice-config: same (hosts additionally present Bearer
+		// device_secret).
 		v1.GET("/ice-config", hostHandler.GetICEConfig)
 
 	}
