@@ -26,7 +26,7 @@ after(async () => {
   await server?.close();
 });
 for (const width of [320, 390, 600, 601, 1280]) {
-  test(`account entry and navigation reachable at ${width}px`, async () => {
+  test(`sign-in, account and navigation reachable at ${width}px`, async () => {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
     const page = await context.newPage();
     const errors = [];
@@ -35,29 +35,29 @@ for (const width of [320, 390, 600, 601, 1280]) {
       localStorage.setItem('quickdesk_signaling_url', 'ws://account.invalid');
       localStorage.setItem('quickdesk_lang', 'en-US');
     });
-    await page.route('**/v1/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(
-      route.request().url().endsWith('/features') ? { sms_enabled: false, register_enabled: false } : { items: [] }
-    ) }));
+    let allowed = false;
+    await page.route('**/v1/**', route => {
+      const url = route.request().url();
+      const [status, body] = !url.endsWith('/v1/auth/sessions') ? [200, { items: [] }]
+        : allowed ? [200, { access_token: 'a', refresh_token: 'r', user: { username: 'Mobile User' } }]
+          : [403, { code: 'FORBIDDEN', reason: 'WEB_ACCESS_OFF' }];
+      return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
     try {
       await page.goto(base);
+      await page.fill('#username', 'someone');
+      await page.fill('#password', 'something1');
+      await page.keyboard.press('Enter');
+      await page.getByRole('alert').getByText('not turned on for this business').waitFor();
+      assert.equal(await page.locator('.nav-items').count(), 0);
+      allowed = true;
+      await page.getByRole('button', { name: 'Sign in' }).click();
       const entry = page.locator('button.nav-header');
       await entry.waitFor({ state: 'visible' });
       const box = await entry.boundingBox();
       assert.ok(box.width > 0 && box.x >= 0 && box.x + box.width <= width);
-      await entry.click();
-      await page.locator('.dialog').waitFor({ state: 'visible' });
-      await page.locator('.dialog-overlay').click({ position: { x: 2, y: 2 } });
-      await page.locator('.dialog').waitFor({ state: 'hidden' });
       await entry.focus();
       await page.keyboard.press('Enter');
-      await page.locator('.dialog').waitFor({ state: 'visible' });
-      await page.locator('.dialog-overlay').click({ position: { x: 2, y: 2 } });
-      await page.evaluate(async () => {
-        const { authState } = await import('/src/store/auth.js');
-        authState.userInfo = { username: 'Mobile User' };
-        authState.isLoggedIn = true;
-      });
-      await entry.click();
       const menu = page.locator('.user-menu');
       await menu.waitFor({ state: 'visible' });
       const menuBox = await menu.boundingBox();

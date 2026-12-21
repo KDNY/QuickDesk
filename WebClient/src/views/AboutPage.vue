@@ -4,10 +4,9 @@
 
     <div class="card">
       <div class="about-logo">
-        <div class="about-logo-icon"><img src="/images/logo.png" alt="QuickDesk" /></div>
+        <div class="about-logo-icon"><img src="/images/logo.png" alt="" /></div>
         <div>
-          <div class="about-app-name">QuickDesk</div>
-          <div class="about-version">{{ $t('version.label') }}</div>
+          <div class="about-app-name">DialPOS Support</div>
         </div>
       </div>
       <div class="separator"></div>
@@ -16,19 +15,18 @@
 
     <div class="card">
       <div class="card-title">{{ $t('about.links') }}</div>
-      <a class="link-item" href="https://github.com/barry-ran/QuickDesk" target="_blank" rel="noopener">
+      <a class="link-item" href="https://github.com/KDNY/QuickDesk" target="_blank" rel="noopener">
         <div class="link-icon">🌐</div>
         <div class="link-info">
           <div class="link-title">{{ $t('about.sourceCode') }}</div>
-          <div class="link-url">github.com/barry-ran/QuickDesk</div>
+          <div class="link-url">github.com/KDNY/QuickDesk</div>
         </div>
         <span class="link-arrow">→</span>
       </a>
-      <a class="link-item" href="https://github.com/barry-ran/quickdesk-remoting" target="_blank" rel="noopener">
-        <div class="link-icon">🔗</div>
+      <a class="link-item" href="THIRD_PARTY_NOTICES.md" target="_blank">
+        <div class="link-icon">📄</div>
         <div class="link-info">
-          <div class="link-title">{{ $t('about.basedOn') }}</div>
-          <div class="link-url">github.com/barry-ran/quickdesk-remoting</div>
+          <div class="link-title">THIRD_PARTY_NOTICES.md</div>
         </div>
         <span class="link-arrow">→</span>
       </a>
@@ -46,13 +44,12 @@
 .about-logo-icon { width: 56px; height: 56px; border-radius: 12px; overflow: hidden; }
 .about-logo-icon img { width: 100%; height: 100%; object-fit: cover; }
 .about-app-name { font-size: 22px; font-weight: 700; }
-.about-version { font-size: 14px; color: var(--text-secondary); margin-top: 2px; }
 .about-desc { font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 16px; }
 .separator { height: 1px; background: var(--border); margin: 16px 0; }
 
 .link-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius); cursor: pointer; transition: background 0.15s; text-decoration: none; color: var(--text-primary); }
-.link-item:hover { background: rgba(255,255,255,0.05); }
-.link-icon { width: 32px; height: 32px; border-radius: 8px; background: rgba(233,69,96,0.15); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.link-item:hover { background: var(--hover); }
+.link-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
 .link-info { flex: 1; }
 .link-title { font-size: 14px; font-weight: 500; }
 .link-url { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }

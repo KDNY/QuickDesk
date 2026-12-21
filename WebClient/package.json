@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/copy-legacy.js",
+    "build": "vite build && node scripts/copy-notices.js",
     "preview": "vite preview",
     "test": "node --test test/*.test.mjs",
     "test:e2e:file-manager": "node --test test/e2e/file-manager.e2e.mjs",

@@ -1,22 +1,14 @@
 <template>
-  <div class="app-layout">
+  <SignIn v-if="!authState.isLoggedIn" :notice="endedNotice" @success="onLoginSuccess" />
+  <div v-else class="app-layout">
     <!-- Sidebar -->
     <nav class="nav-sidebar">
-      <button type="button" class="nav-header" @click="onUserAreaClick" :aria-expanded="authState.isLoggedIn ? showUserMenu : showLogin">
-        <template v-if="authState.isLoggedIn">
-          <div class="user-avatar">{{ userInitial }}</div>
-          <div class="user-info">
-            <div class="user-name">{{ authState.userInfo?.username || 'User' }}</div>
-            <div class="user-sub">QuickDesk</div>
-          </div>
-        </template>
-        <template v-else>
-          <div class="user-avatar-empty">👤</div>
-          <div class="user-info">
-            <div class="user-name">{{ $t('user.login') }}</div>
-            <div class="user-sub">{{ $t('user.clickToLogin') }}</div>
-          </div>
-        </template>
+      <button type="button" class="nav-header" @click="onUserAreaClick" :aria-expanded="showUserMenu">
+        <img class="nav-logo" src="/images/logo.png" alt="" width="36" height="36" />
+        <div class="user-info">
+          <div class="user-name">DialPOS Support</div>
+          <div class="user-sub">{{ authState.userInfo?.username }}</div>
+        </div>
       </button>
 
       <div class="nav-items">
@@ -27,10 +19,7 @@
       </div>
 
       <div class="nav-footer">
-        <select class="lang-select" :value="locale" @change="onLangChange">
-          <option value="zh-CN">中文</option>
-          <option value="en-US">English</option>
-        </select>
+        <LangSelect />
       </div>
     </nav>
 
@@ -39,81 +28,60 @@
       <router-view />
     </main>
 
-    <!-- Login Dialog -->
-    <LoginDialog v-if="showLogin" @close="showLogin = false" @success="onLoginSuccess" />
-
     <!-- User Menu -->
     <div v-if="showUserMenu" class="user-menu-overlay" @click="showUserMenu = false">
       <div class="user-menu" :style="userMenuStyle" @click.stop>
         <router-link to="/account" class="menu-item" @click="showUserMenu = false">
           <span>⚙️</span> {{ $t('account.title') }}
         </router-link>
-        <div class="menu-item danger" @click="onLogout">
+        <button type="button" class="menu-item danger" @click="onLogout">
           <span>🚪</span> {{ $t('user.logout') }}
-        </div>
+        </button>
       </div>
     </div>
 
     <!-- Toast -->
-    <div v-if="toast.visible" :class="['toast', toast.type]">{{ toast.message }}</div>
+    <div v-if="toast.visible" :class="['toast', toast.type]" role="status">{{ toast.message }}</div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, provide, onMounted } from 'vue'
+import { ref, provide, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import LoginDialog from './components/LoginDialog.vue'
-import { userApi } from './api/userApi'
+import SignIn from './components/SignIn.vue'
+import LangSelect from './components/LangSelect.vue'
+import { userApi } from '../js/api/user-api.js'
 import { userSync } from './api/userSync'
 import { authState, updateAuthState } from './store/auth'
 
-const { locale, t } = useI18n()
+const { t, te } = useI18n()
 const router = useRouter()
 
-const showLogin = ref(false)
+const endedNotice = ref('') // why the last session ended
 const showUserMenu = ref(false)
 const userMenuStyle = ref({})
 const toast = ref({ visible: false, message: '', type: 'info' })
 let toastTimer = null
 
-const navItems = computed(() => {
-  const items = [
-    { path: '/remote', icon: '🖥️', label: 'nav.remote' },
-    { path: '/devices', icon: '📱', label: 'nav.devices' },
-    { path: '/recordings', icon: '🎬', label: 'nav.recordings' },
-  ]
-  if (authState.isLoggedIn) {
-    items.push({ path: '/account', icon: '👤', label: 'nav.account' })
-  }
-  items.push(
-    { path: '/settings', icon: '⚙️', label: 'nav.settings' },
-    { path: '/about', icon: 'ℹ️', label: 'nav.about' },
-  )
-  return items
-})
-
-const userInitial = computed(() => {
-  const name = authState.userInfo?.username || 'U'
-  return name.charAt(0).toUpperCase()
-})
+const navItems = [
+  { path: '/devices', icon: '🖥️', label: 'nav.devices' },
+  { path: '/remote', icon: '🔗', label: 'nav.remote' },
+  { path: '/recordings', icon: '🎬', label: 'nav.recordings' },
+  { path: '/account', icon: '👤', label: 'nav.account' },
+  { path: '/settings', icon: '⚙️', label: 'nav.settings' },
+  { path: '/about', icon: 'ℹ️', label: 'nav.about' },
+]
 
 function onUserAreaClick(e) {
-  if (authState.isLoggedIn) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    userMenuStyle.value = { '--user-menu-left': rect.right + 4 + 'px', '--user-menu-top': rect.top + 'px' }
-    showUserMenu.value = true
-  } else {
-    showLogin.value = true
-  }
+  const rect = e.currentTarget.getBoundingClientRect()
+  userMenuStyle.value = { '--user-menu-left': rect.right + 4 + 'px', '--user-menu-top': rect.top + 'px' }
+  showUserMenu.value = true
 }
 
 function onLoginSuccess() {
-  showLogin.value = false
+  endedNotice.value = ''
   updateAuthState()
-  showToast(t('user.loginSuccess'), 'success')
-  // Fetch features for SMS toggle
-  fetchFeatures()
   // Start real-time device/favorite sync
   userSync.start()
 }
@@ -123,46 +91,20 @@ async function onLogout() {
   // Stop sync first so we don't race the WebSocket against token clearing
   userSync.stop()
   await userApi.logout()
+  sessionStorage.clear() // access codes of the devices opened here
   updateAuthState()
-  router.push('/remote')
-  showToast(t('user.logoutSuccess'), 'info')
-}
-
-function onLangChange(e) {
-  locale.value = e.target.value
-  localStorage.setItem('quickdesk_lang', e.target.value)
-}
-
-async function fetchFeatures() {
-  userApi.setBaseUrl(userApi.getServerUrl())
-  const r = await userApi.fetchFeatures()
-  if (r.ok && r.data) authState.smsEnabled = !!r.data.sms_enabled
+  router.push('/')
 }
 
 async function restoreSession() {
-  userApi.setBaseUrl(userApi.getServerUrl())
-  fetchFeatures()
-
-  // Session-ended callback (§2.15 T10): second 401 after refresh or
-  // refresh token rejected → pop back to the login flow.
-  userApi.onSessionEnded(() => {
+  // Session-ended callback (§2.15 T10): second 401 after refresh, refresh
+  // token rejected, or web sign-in turned off → back to the sign-in page.
+  userApi.onSessionEnded((code) => {
     userSync.stop()
+    showUserMenu.value = false
+    endedNotice.value = te(`errors.${code}`) ? t(`errors.${code}`) : t('user.sessionExpired')
     updateAuthState()
-    try { router.push('/remote') } catch { /* noop on first load */ }
-    showLogin.value = true
-    showToast(t('user.sessionExpired', 'Session expired, please sign in again.'), 'info')
   })
-
-  // Handle ?access_token=&refresh_token= auto-login from Qt (new contract).
-  // The legacy ?token= param is ignored — old tokens wouldn't be accepted
-  // by the v1 server anyway.
-  const params = new URLSearchParams(window.location.search)
-  const accessTok  = params.get('access_token')
-  const refreshTok = params.get('refresh_token')
-  if (accessTok) {
-    userApi.adoptSession({ access_token: accessTok, refresh_token: refreshTok })
-    updateAuthState()
-  }
 
   if (!userApi.isLoggedIn()) return
   userApi.scheduleProactiveRefresh()
@@ -185,9 +127,7 @@ function showToast(message, type = 'info') {
   toastTimer = setTimeout(() => { toast.value.visible = false }, 3000)
 }
 
-// Provide showToast and showLogin to child components
 provide('showToast', showToast)
-provide('showLogin', () => { showLogin.value = true })
 provide('authState', authState)
 
 onMounted(restoreSession)
@@ -196,30 +136,34 @@ onMounted(restoreSession)
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+/* The colors of the download page: navy ink and teal. */
 :root {
-  --bg-primary: #1a1a2e;
-  --bg-secondary: #16213e;
-  --bg-card: #1e2a4a;
-  --bg-input: #1a1a3e;
-  --accent: #e94560;
-  --accent-hover: #ff6b81;
-  --text-primary: #eee;
-  --text-secondary: #a0a0b0;
-  --text-disabled: #555;
-  --success: #4caf50;
-  --warning: #ffc107;
-  --error: #f44336;
-  --border: rgba(255,255,255,0.1);
+  color-scheme: light;
+  --bg-primary: #f5f9fa;
+  --bg-card: #fff;
+  --bg-input: #fff;
+  --accent: #007d77;
+  --accent-soft: rgba(0,125,119,0.1);
+  --hover: rgba(7,30,50,0.06);
+  --text-primary: #071e32;
+  --text-secondary: #4a6072;
+  --text-disabled: #7b8e9c;
+  --success: #1e7d32;
+  --warning: #8a5800;
+  --error: #b3261e;
+  --border: #d3e0e4;
   --radius: 8px;
-  --nav-width: 200px;
-  --nav-bg: #0f1629;
+  --nav-width: 220px;
+  --nav-bg: #fff;
 }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg-primary);
   color: var(--text-primary);
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -227,7 +171,7 @@ a { text-decoration: none; color: inherit; }
 
 .app-layout {
   display: flex;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -251,22 +195,7 @@ a { text-decoration: none; color: inherit; }
   gap: 10px;
 }
 
-.user-avatar {
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  background: var(--accent);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 16px; font-weight: 700; color: white;
-  flex-shrink: 0;
-}
-
-.user-avatar-empty {
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.08);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px; flex-shrink: 0;
-}
+.nav-logo { flex-shrink: 0; border-radius: 8px; }
 
 .nav-header:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
@@ -285,8 +214,8 @@ a { text-decoration: none; color: inherit; }
   cursor: pointer;
 }
 
-.nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text-primary); }
-.nav-item.active { background: rgba(233,69,96,0.1); color: var(--accent); border-left-color: var(--accent); }
+.nav-item:hover { background: var(--hover); color: var(--text-primary); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent); border-left-color: var(--accent); }
 .nav-icon { font-size: 18px; width: 24px; text-align: center; flex-shrink: 0; }
 
 .nav-footer { padding: 12px 16px; border-top: 1px solid var(--border); }
@@ -308,17 +237,18 @@ a { text-decoration: none; color: inherit; }
   left: var(--user-menu-left); top: var(--user-menu-top);
   background: var(--bg-card); border: 1px solid var(--border);
   border-radius: 8px; padding: 4px; min-width: 160px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  box-shadow: 0 4px 12px rgba(7,30,50,0.18);
 }
 .menu-item {
   display: flex; align-items: center; gap: 8px;
   padding: 10px 16px; font-size: 13px; cursor: pointer;
   border-radius: 6px; transition: background 0.15s;
   color: var(--text-primary);
+  width: 100%; border: 0; background: none; font-family: inherit; text-align: start;
 }
-.menu-item:hover { background: rgba(255,255,255,0.06); }
+.menu-item:hover { background: var(--hover); }
 .menu-item.danger { color: var(--error); }
-.menu-item.danger:hover { background: rgba(244,67,54,0.1); }
+.menu-item.danger:hover { background: rgba(179,38,30,0.1); }
 
 /* Toast */
 .toast {
@@ -353,7 +283,7 @@ a { text-decoration: none; color: inherit; }
   width: 100%; padding: 10px 14px;
   background: var(--bg-input); border: 1px solid var(--border);
   border-radius: var(--radius); color: var(--text-primary);
-  font-size: 14px; outline: none; transition: border-color 0.2s;
+  font-size: 16px; outline: none; transition: border-color 0.2s;
 }
 .form-input:focus { border-color: var(--accent); }
 .form-input::placeholder { color: var(--text-disabled); }
@@ -369,7 +299,7 @@ a { text-decoration: none; color: inherit; }
 .btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--accent); color: white; }
-.btn-secondary { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+.btn-secondary { background: var(--hover); color: var(--text-primary); }
 .btn-sm { padding: 6px 14px; font-size: 13px; }
 .btn-full { width: 100%; }
 

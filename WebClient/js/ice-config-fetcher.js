@@ -19,11 +19,12 @@ export class IceConfigFetcher {
     /**
      * Fetch ICE server configuration from the signaling server.
      *
+     * @param {string} token - access token of the signed-in account
      * @returns {Promise<Array>} iceServers array for RTCPeerConnection
      */
-    async getIceServers() {
+    async getIceServers(token) {
         try {
-            const fetched = await this._fetchFromServer();
+            const fetched = await this._fetchFromServer(token);
             if (fetched && fetched.length > 0) {
                 console.log(`[IceConfigFetcher] Fetched ${fetched.length} server(s) from signaling`);
                 return [...fetched];
@@ -36,7 +37,7 @@ export class IceConfigFetcher {
     }
 
     /** @private */
-    async _fetchFromServer() {
+    async _fetchFromServer(token) {
         const url = this._httpBaseUrl + ICE_CONFIG_PATH;
         console.log(`[IceConfigFetcher] Fetching from ${url}`);
 
@@ -46,6 +47,7 @@ export class IceConfigFetcher {
         try {
             const resp = await fetch(url, {
                 method: 'GET',
+                headers: { Authorization: `Bearer ${token}` },
                 signal: controller.signal,
                 cache: 'no-store',
             });

@@ -2,17 +2,6 @@
   <div>
     <h2 class="page-title">{{ $t('recordings.title') }}</h2>
 
-    <div v-if="!authState.isLoggedIn" class="card">
-      <div class="empty-state">
-        <div class="empty-icon">🔒</div>
-        <p>{{ $t('recordings.loginRequired') }}</p>
-        <button class="btn btn-primary btn-sm" style="margin-top:12px;" @click="showLogin()">
-          {{ $t('user.login') }}
-        </button>
-      </div>
-    </div>
-
-    <template v-else>
       <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
         <button class="btn btn-secondary btn-sm" :disabled="loading" @click="refresh">
           🔄 {{ $t('recordings.refresh') }}
@@ -106,19 +95,16 @@
           </div>
         </div>
       </div>
-    </template>
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref, inject, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userApi } from '../api/userApi'
+import { userApi } from '../../js/api/user-api.js'
 
 const { t } = useI18n()
 const showToast = inject('showToast')
-const showLogin = inject('showLogin')
-const authState = inject('authState')
 
 const recordings = ref([])
 const nextCursor = ref('')
@@ -272,10 +258,13 @@ function loadMore() {
 // Fetch the freshest metadata before opening the artifact — the artifact_url
 // may have been finalized after the session ended (GET /v1/me/recordings/:id).
 async function playRecording(row) {
+  // Opened during the click: Safari blocks a window that opens after an await.
+  const player = window.open('', `quickdesk_recording_${row.id}`)
   const fresh = await loadDetail(row.id)
   const url = await playbackUrl(fresh || row)
-  if (!url) { showToast(t('recordings.noMediaHint'), 'info'); return }
-  window.open(url, `quickdesk_recording_${row.id}`)
+  if (!url) { player?.close(); showToast(t('recordings.noMediaHint'), 'info'); return }
+  if (player) player.location = url
+  else window.location.href = url
 }
 
 async function downloadRecording(row) {
@@ -370,11 +359,11 @@ onMounted(() => {
   padding: 12px; border-radius: var(--radius);
   transition: background 0.15s;
 }
-.recording-item:hover { background: rgba(255,255,255,0.05); }
+.recording-item:hover { background: var(--hover); }
 .recording-thumb {
   width: 96px; height: 54px; flex-shrink: 0;
   border-radius: 6px; overflow: hidden;
-  background: rgba(255,255,255,0.06);
+  background: var(--hover);
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; opacity: 0.9;
 }
@@ -390,13 +379,13 @@ onMounted(() => {
 .recording-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap; }
 .recording-detail { font-size: 12px; color: var(--text-secondary); margin-top: 6px; display: flex; flex-direction: column; gap: 2px; font-family: 'Consolas', monospace; }
 .badge { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 500; }
-.badge.completed { background: rgba(76,175,80,0.15); color: var(--success); }
-.badge.recording { background: rgba(233,69,96,0.15); color: var(--accent); }
-.badge.failed    { background: rgba(244,67,54,0.15); color: var(--error); }
-.badge.unknown   { background: rgba(255,255,255,0.1); color: var(--text-secondary); }
+.badge.completed { background: rgba(30,125,50,0.12); color: var(--success); }
+.badge.recording { background: var(--accent-soft); color: var(--accent); }
+.badge.failed    { background: rgba(179,38,30,0.1); color: var(--error); }
+.badge.unknown   { background: var(--hover); color: var(--text-secondary); }
 .recording-actions { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
 .icon-btn { width: 28px; height: 28px; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s; }
-.icon-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--text-primary); }
+.icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text-primary); }
 .icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.icon-btn.danger:hover:not(:disabled) { background: rgba(244,67,54,0.2); color: var(--error); }
+.icon-btn.danger:hover:not(:disabled) { background: rgba(179,38,30,0.1); color: var(--error); }
 </style>

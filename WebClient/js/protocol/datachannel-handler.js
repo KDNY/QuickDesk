@@ -32,6 +32,10 @@ export class DataChannelHandler extends EventTarget {
         this.supportsPrivacyScreen = false;
         this.supportsVirtualDisplay = false;
 
+        // What the device's business allows. The one gate for everything sent
+        // to the device; without control the session is view only.
+        this.allowed = { control: true, files: true, clipboard: true };
+
         this._fileTransfersClosed = false;
         this._uploadIdleMs = Math.max(1, Number(uploadIdleMs) || 30000);
         this._activeUploads = new Map();
@@ -148,7 +152,7 @@ export class DataChannelHandler extends EventTarget {
         if (message.cursorShape) {
             this.dispatchEvent(new CustomEvent('cursorShape', { detail: message.cursorShape }));
         }
-        if (message.clipboardEvent) {
+        if (message.clipboardEvent && this.allowed.clipboard) {
             this.dispatchEvent(new CustomEvent('clipboardEvent', { detail: message.clipboardEvent }));
         }
         if (message.capabilities) {
@@ -184,7 +188,7 @@ export class DataChannelHandler extends EventTarget {
      * @param {object} mouseEvent - { x, y, button, buttonDown, wheelDeltaX, wheelDeltaY, wheelTicksX, wheelTicksY }
      */
     sendMouseEvent(mouseEvent) {
-        if (!this._eventReady) return;
+        if (!this._eventReady || !this.allowed.control) return;
         const data = encodeEventMessage({
             timestamp: Date.now(),
             mouseEvent,
@@ -197,7 +201,7 @@ export class DataChannelHandler extends EventTarget {
      * @param {object} keyEvent - { pressed, usbKeycode }
      */
     sendKeyEvent(keyEvent) {
-        if (!this._eventReady) return;
+        if (!this._eventReady || !this.allowed.control) return;
         const data = encodeEventMessage({
             timestamp: Date.now(),
             keyEvent,
@@ -210,7 +214,7 @@ export class DataChannelHandler extends EventTarget {
      * @param {string} text - UTF-8 文本
      */
     sendTextEvent(text) {
-        if (!this._eventReady) return;
+        if (!this._eventReady || !this.allowed.control) return;
         const data = encodeEventMessage({
             timestamp: Date.now(),
             textEvent: { text },
@@ -223,7 +227,7 @@ export class DataChannelHandler extends EventTarget {
      * @param {object} clipboardEvent - { mimeType, data }
      */
     sendClipboardEvent(clipboardEvent) {
-        if (!this._controlReady) return false;
+        if (!this._controlReady || !this.allowed.clipboard) return false;
         const data = encodeControlMessage({ clipboardEvent });
         this.controlChannel.send(data.buffer);
         return true;
@@ -286,6 +290,8 @@ export class DataChannelHandler extends EventTarget {
      */
     sendExtensionMessage(type, msgData) {
         if (!this._controlReady) return;
+        if (type === 'qd-skill-bridge' && !this.allowed.files) return; // the file manager
+        if (type === 'qd-virtual-display' && !this.allowed.control) return;
         const data = encodeControlMessage({ 
             extensionMessage: { type, data: msgData } 
         });
@@ -306,6 +312,7 @@ export class DataChannelHandler extends EventTarget {
      * @param {'sendAttentionSequence'|'lockWorkstation'|'enablePrivacyScreen'|'disablePrivacyScreen'} action 
      */
     sendAction(action) {
+        if (!this.allowed.control) return;
         if (!this._actionsReady) {
             console.warn('[DataChannel] Actions channel not ready');
             return;
@@ -333,7 +340,7 @@ export class DataChannelHandler extends EventTarget {
      * @returns {string|null} transferId or null on failure
      */
     startFileUpload(file) {
-        if (this._fileTransfersClosed || !this._pc || !this.supportsFileTransfer || this._pc.connectionState === 'closed' ||
+        if (this._fileTransfersClosed || !this.allowed.files || !this._pc || !this.supportsFileTransfer || this._pc.connectionState === 'closed' ||
             this._pc.connectionState === 'failed') return null;
         if (!file || !file.name || file.webkitRelativePath || typeof file.slice !== 'function' ||
             !Number.isSafeInteger(file.size) || file.size < 0) return null;
@@ -461,7 +468,7 @@ export class DataChannelHandler extends EventTarget {
     }
 
     startFileDownload(fileHandle = null) {
-        if (this._fileTransfersClosed || !this._pc || !this.supportsFileTransfer || this._pc.connectionState === 'closed' ||
+        if (this._fileTransfersClosed || !this.allowed.files || !this._pc || !this.supportsFileTransfer || this._pc.connectionState === 'closed' ||
             this._pc.connectionState === 'failed') return null;
         const transferId = String(nextFileTransferId++);
         let channel;

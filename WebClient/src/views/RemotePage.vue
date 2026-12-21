@@ -4,23 +4,16 @@
     <div class="connect-grid">
       <!-- Connect Form -->
       <div class="card">
-        <div class="card-title">{{ $t('connect.title') }}</div>
+        <p class="card-subtitle">{{ $t('connect.hint') }}</p>
         <div class="form-group">
-          <label>{{ $t('connect.server') }}</label>
-          <input v-model="serverUrl" class="form-input" type="text" :placeholder="$t('settings.signalingServerPlaceholder')" @change="saveServerUrl" />
+          <label for="device-id">{{ $t('connect.deviceId') }}</label>
+          <input id="device-id" v-model="deviceId" class="form-input" type="text" inputmode="numeric" :placeholder="$t('connect.deviceIdPlaceholder')" autocomplete="off" @keyup.enter="accessCodeInput?.focus()" />
         </div>
         <div class="form-group">
-          <label>{{ $t('connect.deviceId') }}</label>
-          <input v-model="deviceId" class="form-input" type="text" :placeholder="$t('connect.deviceIdPlaceholder')" autocomplete="off" @keyup.enter="accessCodeInput?.focus()" />
+          <label for="access-code">{{ $t('connect.accessCode') }}</label>
+          <input id="access-code" ref="accessCodeInput" v-model="accessCode" class="form-input" type="password" autocomplete="off" @keyup.enter="connect" />
         </div>
-        <div class="form-group">
-          <label>{{ $t('connect.accessCode') }}</label>
-          <input ref="accessCodeInput" v-model="accessCode" class="form-input" type="password" :placeholder="$t('connect.accessCodePlaceholder')" autocomplete="off" @keyup.enter="connect" />
-        </div>
-        <div v-if="errorMsg" class="hint error" style="margin-bottom:8px;">{{ errorMsg }}</div>
-        <button class="btn btn-primary btn-full" :disabled="connecting" @click="connect">
-          {{ connecting ? '...' : $t('connect.button') }}
-        </button>
+        <button class="btn btn-primary btn-full" @click="connect">{{ $t('connect.button') }}</button>
       </div>
 
       <!-- Connection History -->
@@ -38,7 +31,7 @@
               <div class="history-meta">{{ formatTime(item.lastConnected) }} · {{ $t('history.connectCount', { count: item.connectCount || 1 }) }}</div>
             </div>
             <div class="history-actions">
-              <button v-if="authState.isLoggedIn" class="fav-star" :title="isFavorite(item.deviceId) ? $t('devices.removeFavorite') : $t('devices.addFavorite')" @click.stop="toggleFavorite(item.deviceId)">
+              <button class="fav-star" :title="isFavorite(item.deviceId) ? $t('devices.removeFavorite') : $t('devices.addFavorite')" @click.stop="toggleFavorite(item.deviceId)">
                 {{ isFavorite(item.deviceId) ? '⭐' : '☆' }}
               </button>
               <button class="icon-btn" :title="$t('history.fill')" @click.stop="fillFromHistory(item)">↗</button>
@@ -55,90 +48,33 @@
 import { ref, inject, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConnectionHistory } from '../../js/storage/connection-history.js'
-import { userApi } from '../api/userApi'
+import { userApi } from '../../js/api/user-api.js'
+import { clientRows, deviceTitle } from '../utils/deviceNames'
 import { userSync } from '../api/userSync'
 import { openRemoteSession } from '../utils/remoteLauncher'
 
 const { t } = useI18n()
 const showToast = inject('showToast')
-const authState = inject('authState')
 
-const serverUrl = ref(userApi.getServerUrl())
 const deviceId = ref('')
 const accessCode = ref('')
 const accessCodeInput = ref(null)
 const history = ref(ConnectionHistory.getAll())
 const favorites = ref([])
-const connecting = ref(false)
-const errorMsg = ref('')
 
-function saveServerUrl() {
-  const url = serverUrl.value.trim()
-  if (!userApi.isSecureServerUrl(url)) {
-    errorMsg.value = t('settings.signalingServerMustUseWss')
-    return false
-  }
-  localStorage.setItem('quickdesk_signaling_url', url)
-  userApi.setBaseUrl(url)
-  return true
-}
-
-// §2.18 / §2.6: verify first, then open remote.html with the one-shot
-// signal_token. The plaintext access_code is handed off via sessionStorage
-// (see utils/remoteLauncher.js).
-async function connect() {
-  errorMsg.value = ''
-  if (!deviceId.value || !accessCode.value) {
+function connect() {
+  const id = deviceId.value.replace(/\s/g, '')
+  const code = accessCode.value.trim()
+  if (!id || !code) {
     showToast(t('connect.inputRequired'), 'error')
     return
   }
-  if (!saveServerUrl()) {
-    return
-  }
-  connecting.value = true
-  try {
-    const v = await userApi.verifyAccessCode(deviceId.value, accessCode.value)
-    if (!v.ok) {
-      errorMsg.value = errorForCode(v.code, v.error, v.retryAfter)
-      showToast(errorMsg.value, 'error')
-      return
-    }
-    const signalToken = v.data?.signal_token
-    if (!signalToken) {
-      errorMsg.value = t('toast.networkError')
-      return
-    }
-    // OS metadata is optional; do not block a verified connection on an account lookup.
-    const device = userSync.getDevices().find(d => d.device_id === deviceId.value)
-    const remoteOs = device?.os || ''
-    openRemoteSession({
-      deviceId: deviceId.value,
-      signalToken,
-      accessCode: accessCode.value,
-      remoteOs,
-    })
-    showToast(t('connect.connecting', { deviceId: deviceId.value }), 'info')
-  } finally {
-    connecting.value = false
-  }
-}
-
-function errorForCode(code, fallback, retryAfter) {
-  // §2.10 / §2.15: TOO_MANY_ATTEMPTS carries Retry-After seconds.
-  if (code === 'TOO_MANY_ATTEMPTS' && retryAfter > 0) {
-    return t('errors.TOO_MANY_ATTEMPTS_RETRY', { seconds: retryAfter })
-  }
-  if (code) {
-    const key = `errors.${code}`
-    const str = t(key)
-    if (str !== key) return str
-  }
-  return fallback || t('toast.networkError')
+  const known = clientRows(userSync.getDevices(), favorites.value).find(d => d.device_id === id)
+  openRemoteSession({ deviceId: id, accessCode: code, name: known && deviceTitle(known), remoteOs: known?.os })
 }
 
 function fillFromHistory(item) {
   deviceId.value = item.deviceId
-  if (item.serverUrl) serverUrl.value = item.serverUrl
   accessCode.value = ''
   accessCodeInput.value?.focus()
 }
@@ -162,7 +98,6 @@ async function toggleFavorite(id) {
 }
 
 async function loadFavorites() {
-  if (!authState.isLoggedIn) return
   // Prefer realtime cache; fall back to HTTP if empty.
   const cached = userSync.getFavorites()
   if (cached.length) { favorites.value = cached; return }
@@ -182,24 +117,14 @@ function formatTime(ts) {
 }
 
 function onMessage(e) {
-  if (e.data?.type !== 'quickdesk-connected') return
-  const { deviceId: id, serverUrl: srv } = e.data
-  if (id) { ConnectionHistory.save(id, srv); history.value = ConnectionHistory.getAll() }
+  if (e.origin !== window.location.origin || e.data?.type !== 'quickdesk-connected') return
+  const { deviceId: id } = e.data
+  if (id) { ConnectionHistory.save(id); history.value = ConnectionHistory.getAll() }
 }
 
 function onFavoritesChanged(e) {
   favorites.value = e.detail.favorites.slice()
 }
-
-// Apply URL params (for direct links). We parse `server` and `device` as
-// before. Additionally, if a `code` query parameter is present we
-// pre-fill the access code input (simple behavior for testing).
-// Note: keeping `code` in the URL is discouraged for production.
-const params = new URLSearchParams(window.location.search)
-if (params.get('server')) serverUrl.value = params.get('server')
-if (params.get('device')) deviceId.value = params.get('device')
-const code = params.get('code')
-if (code) accessCode.value = code
 
 onMounted(() => {
   window.addEventListener('message', onMessage)
@@ -228,18 +153,17 @@ onUnmounted(() => {
   padding: 10px 12px; border-radius: var(--radius);
   cursor: pointer; transition: background 0.15s;
 }
-.history-item:hover { background: rgba(255,255,255,0.05); }
-.history-icon { width: 36px; height: 36px; border-radius: 8px; background: rgba(233,69,96,0.15); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.history-item:hover { background: var(--hover); }
+.history-icon { width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
 .history-info { flex: 1; min-width: 0; }
 .history-device { font-size: 15px; font-weight: 600; font-family: 'Consolas', monospace; }
 .history-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-.history-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
-.history-item:hover .history-actions { opacity: 1; }
+.history-actions { display: flex; gap: 4px; }
 
 .fav-star { background: none; border: none; font-size: 16px; cursor: pointer; padding: 4px; transition: transform 0.15s; }
 .fav-star:hover { transform: scale(1.2); }
 
 .icon-btn { width: 28px; height: 28px; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s; }
-.icon-btn:hover { background: rgba(255,255,255,0.1); color: var(--text-primary); }
-.icon-btn.danger:hover { background: rgba(244,67,54,0.2); color: var(--error); }
+.icon-btn:hover { background: var(--hover); color: var(--text-primary); }
+.icon-btn.danger:hover { background: rgba(179,38,30,0.1); color: var(--error); }
 </style>

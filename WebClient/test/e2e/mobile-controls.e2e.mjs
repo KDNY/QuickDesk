@@ -25,7 +25,7 @@ before(async () => {
         }
         if (req.url === '/remote.html') {
             // Use the real document, app, bindings, and installed crypto modules;
-            // only replace CDN locations to keep this regression test offline.
+            // which the build bundles.
             let html = await readFile(path.join(root, 'remote.html'), 'utf8');
             const imports = {
                 '@noble/curves/ed25519': '/node_modules/@noble/curves/esm/ed25519.js',
@@ -36,7 +36,7 @@ before(async () => {
                 '@noble/hashes/crypto': '/node_modules/@noble/hashes/esm/crypto.js',
                 '@noble/hashes/': '/node_modules/@noble/hashes/esm/',
             };
-            html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, `<script type="importmap">${JSON.stringify({ imports })}</script>`);
+            html = html.replace('<head>', `<head><script type="importmap">${JSON.stringify({ imports })}</script>`);
             res.setHeader('content-type', 'text/html');
             res.end(html);
             return;

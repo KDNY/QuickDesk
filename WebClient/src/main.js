@@ -8,6 +8,7 @@ import { en } from './i18n/en'
 const savedLang = localStorage.getItem('quickdesk_lang')
 const browserLang = navigator.language.startsWith('zh') ? 'zh-CN' : 'en-US'
 const locale = (savedLang === 'zh-CN' || savedLang === 'en-US') ? savedLang : browserLang
+document.documentElement.lang = locale
 
 const i18n = createI18n({
   legacy: false,
