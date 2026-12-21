@@ -7,12 +7,13 @@
 
 import { sessionKey } from '../../js/storage/session-key.js'
 
-export function openRemoteSession({ deviceId, accessCode, name = '', remoteOs = '' }) {
+export function openRemoteSession({ deviceId, accessCode, name = '', remoteOs = '', save = false }) {
   sessionStorage.setItem(sessionKey(deviceId), JSON.stringify({
     device_id: deviceId,
     access_code: accessCode,
     name,
     remote_os: remoteOs,
+    save, // to the account, once connected
   }))
   const url = `remote.html?${new URLSearchParams({ device: deviceId })}`
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)

@@ -452,7 +452,7 @@ type BindResult struct {
 // same device see strict ordering (搂2.14).
 //
 // A device of another business looks like one that doesn't exist.
-func (s *DeviceService) BindToUser(ctx context.Context, businessID uint, deviceID string, userID uint, accessCode string) (BindResult, error) {
+func (s *DeviceService) BindToUser(ctx context.Context, businessID uint, deviceID string, userID uint, accessCode string, keepOwner bool) (BindResult, error) {
 	var out BindResult
 	err := s.repo.DB(ctx).Transaction(func(tx *gorm.DB) error {
 		var d models.Device
@@ -473,6 +473,10 @@ func (s *DeviceService) BindToUser(ctx context.Context, businessID uint, deviceI
 			s.upsertUserDevice(tx, userID, deviceID)
 			out = BindResult{Device: &d, AlreadyOwned: true}
 			return nil
+		}
+
+		if keepOwner && d.UserID != nil {
+			return ErrBindHasOwner
 		}
 
 		// Takeover: remember the previous owner so the handler can notify.
@@ -505,6 +509,8 @@ func (s *DeviceService) BindToUser(ctx context.Context, businessID uint, deviceI
 var (
 	ErrBindProofRequired = errors.New("access_code is required to bind this device")
 	ErrBindProofInvalid  = errors.New("access_code does not match this device")
+	// ErrBindHasOwner: the caller asked not to take the device over.
+	ErrBindHasOwner = errors.New("this device belongs to another account")
 )
 
 // CheckBindProof decides whether userID may bind d. Owning a device exposes
