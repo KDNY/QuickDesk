@@ -1,0 +1,77 @@
+name: QuickDesk iOS
+
+on:
+  # The Dart code is checked by the Android workflow; this one proves the iPhone and iPad app builds and starts.
+  pull_request:
+    paths:
+      - 'quickdesk-android/ios/**'
+      - 'quickdesk-android/pubspec.*'
+      - '.github/workflows/quickdesk-ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    # App Store Connect only takes apps built with Xcode 26 or later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: quickdesk-android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: true
+
+      - name: Flutter pub get
+        run: |
+          xcodebuild -version
+          flutter pub get
+
+      - name: Build for the simulator
+        run: flutter build ios --simulator --debug
+
+      - name: Start it on an iPhone and an iPad
+        run: |
+          app="$(ls -d build/ios/iphonesimulator/*.app | head -1)"
+          id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          mkdir -p "$RUNNER_TEMP/pictures"
+          for kind in 'iPhone 17 Pro Max' 'iPad Pro 13-inch'; do
+            udid="$(xcrun simctl list devices available | grep -F "$kind" | head -1 | grep -oE '[0-9A-F-]{36}')"
+            test -n "$udid" || { echo "No simulator: $kind"; xcrun simctl list devices available; exit 1; }
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl launch "$udid" "$id"
+            sleep 45
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/pictures/${kind// /-}.png"
+            # An app that crashed is no longer in the list.
+            xcrun simctl spawn "$udid" launchctl list | grep -F "$id"
+            xcrun simctl shutdown "$udid"
+          done
+
+      - name: Why it did not start
+        if: failure()
+        run: cat "$HOME"/Library/Logs/DiagnosticReports/*.ips | head -c 30000 || true
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
+      - name: Build for a real device (unsigned)
+        run: flutter build ios --release --no-codesign --build-name="$(cut -d. -f1-3 ../version)" --build-number="${{ github.run_number }}"
