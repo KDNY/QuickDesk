@@ -60,6 +60,9 @@ public:
 
     // My Devices
     Q_INVOKABLE void fetchMyDevices();
+    // Puts this PC in the list of the signed-in account, once per sign-in: when
+    // someone deletes it there, it stays away. Waits for syncAccessCode, because
+    // the server wants the current access code as proof.
     Q_INVOKABLE void autoBindDevice(const QString& deviceId);
     // Adds a client device to the signed-in account. The server requires the
     // device's current access code as proof; result via addDeviceFinished.
@@ -208,6 +211,7 @@ private:
     // `device.access_code.changed` realtime event.
     QString m_lastSyncedDeviceId;
     QString m_lastSyncedAccessCode;
+    bool m_bindWhenSynced = false;
 
     QTimer m_stationNamesRetry;
 };

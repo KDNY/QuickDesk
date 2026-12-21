@@ -174,21 +174,35 @@ void CloudDeviceManager::autoBindDevice(const QString& deviceId)
 {
     if (!m_authManager->isLoggedIn() || deviceId.isEmpty()) return;
 
-    // §2.2: POST /v1/me/devices with body {device_id} — idempotent,
-    // performs takeover atomically server-side.
+    // §2.2: POST /v1/me/devices — idempotent. The owner needs no proof, anyone
+    // else the access code the server has now. A PC of another account is left
+    // there: taking it over is what Add client is for.
     QUrl url(httpBaseUrl() + "v1/me/devices");
     QJsonObject body;
     body["device_id"] = deviceId;
+    if (core::LocalConfigCenter::instance().listedDeviceId() != deviceId) {
+        m_bindWhenSynced = deviceId != m_lastSyncedDeviceId;
+        if (m_bindWhenSynced) {
+            LOG_INFO("[CloudDeviceManager] autoBindDevice({}) waits for the access code sync",
+                     deviceId.toStdString());
+            return;
+        }
+        body["access_code"] = m_lastSyncedAccessCode;
+        body["keep_owner"] = true;
+    }
     QString bodyData = QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact));
 
     m_authManager->request("POST", url, bodyData,
         [this, deviceId](int statusCode, const std::string& errorMsg, const std::string& data) {
             Q_UNUSED(data);
-            QMetaObject::invokeMethod(this, [statusCode, errorMsg, deviceId]() {
+            QMetaObject::invokeMethod(this, [this, statusCode, errorMsg, deviceId]() {
                 if (statusCode != 200 || !errorMsg.empty()) {
                     LOG_WARN("[CloudDeviceManager] autoBindDevice({}) failed: status={} err={}",
                              deviceId.toStdString(), statusCode, errorMsg);
                     return;
+                }
+                if (m_authManager->isLoggedIn()) {
+                    core::LocalConfigCenter::instance().setListedDeviceId(deviceId);
                 }
                 LOG_INFO("[CloudDeviceManager] Device bound: {}",
                          deviceId.toStdString());
@@ -449,6 +463,7 @@ void CloudDeviceManager::syncAccessCode(const QString& deviceId, const QString& 
                 // short-circuits in syncAccessCode().
                 m_lastSyncedDeviceId = deviceId;
                 m_lastSyncedAccessCode = accessCode;
+                if (m_bindWhenSynced) autoBindDevice(deviceId);
                 // Local cache patch (realtime will confirm via
                 // device.access_code.changed event — which does NOT
                 // include the plaintext code; that's why we patch locally).
