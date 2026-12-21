@@ -82,7 +82,12 @@ int main(int argc, char *argv[])
         if (waited.hasExpired(8000)) {
             QMessageBox::warning(nullptr, "DialPOS Support",
                 "DialPOS Support is already running but does not answer.\n"
-                "End it in Task Manager, then start it again.");
+#ifdef Q_OS_MACOS
+                "Press Option+Command+Esc, force it to quit, then start it again."
+#else
+                "End it in Task Manager, then start it again."
+#endif
+                );
             return 0;
         }
         QThread::msleep(200);

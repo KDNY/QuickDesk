@@ -82,12 +82,14 @@ fi
 echo "[*] creating publish dir: $publish_path"
 mkdir -p "$publish_path"
 
+# The name people see in Finder, the Dock and the permission questions.
+app_path="$publish_path/DialPOS Support.app"
 echo "[*] copying QuickDesk.app..."
-cp -R "$release_path/QuickDesk.app" "$publish_path/"
+cp -R "$release_path/QuickDesk.app" "$app_path"
 
-macos_dir="$publish_path/QuickDesk.app/Contents/MacOS"
-frameworks_dir="$publish_path/QuickDesk.app/Contents/Frameworks"
-resources_dir="$publish_path/QuickDesk.app/Contents/Resources"
+macos_dir="$app_path/Contents/MacOS"
+frameworks_dir="$app_path/Contents/Frameworks"
+resources_dir="$app_path/Contents/Resources"
 mkdir -p "$resources_dir"
 
 echo "[*] copying host and client..."
@@ -165,7 +167,7 @@ fi
 echo
 
 echo "[*] running macdeployqt..."
-macdeployqt "$publish_path/QuickDesk.app" -qmldir="$script_path/../QuickDesk/qml"
+macdeployqt "$app_path" -qmldir="$script_path/../QuickDesk/qml"
 if [ $? -ne 0 ]; then
     echo "[!] macdeployqt failed"
     cd "$old_cd"
@@ -173,20 +175,21 @@ if [ $? -ne 0 ]; then
 fi
 
 # Fix dylib dependencies that reference build-machine-only paths
-rapidocr_dylib="$publish_path/QuickDesk.app/Contents/Frameworks/libRapidOcrOnnx.dylib"
+rapidocr_dylib="$app_path/Contents/Frameworks/libRapidOcrOnnx.dylib"
 if [ -f "$rapidocr_dylib" ]; then
     bad_dep=$(otool -L "$rapidocr_dylib" | grep "/usr/local/opt/llvm" | awk '{print $1}')
     if [ -n "$bad_dep" ]; then
         echo "[*] fixing libRapidOcrOnnx.dylib: removing build-machine dep ($bad_dep)"
-        install_name_tool -change "$bad_dep" "/usr/lib/libSystem.B.dylib" "$rapidocr_dylib"
+        # Not libSystem: the library links it already, and macOS 15 refuses a library that links the same one twice.
+        install_name_tool -change "$bad_dep" "/usr/lib/system/libunwind.dylib" "$rapidocr_dylib"
     fi
 fi
 
 echo "[*] cleaning unnecessary Qt dependencies..."
 
-plugins_dir="$publish_path/QuickDesk.app/Contents/PlugIns"
-frameworks_dir="$publish_path/QuickDesk.app/Contents/Frameworks"
-resources_dir="$publish_path/QuickDesk.app/Contents/Resources"
+plugins_dir="$app_path/Contents/PlugIns"
+frameworks_dir="$app_path/Contents/Frameworks"
+resources_dir="$app_path/Contents/Resources"
 
 # PlugIns
 rm -rf "$plugins_dir/iconengines"
@@ -265,9 +268,9 @@ rm -f "$plugins_dir/quick/libqtvkbtcimeplugin.dylib"
 rm -f "$plugins_dir/quick/libqtvkbthaiplugin.dylib"
 
 echo "[*] cleaning unnecessary files..."
-rm -rf "$publish_path/QuickDesk.app/Contents/MacOS/logs"
-rm -rf "$publish_path/QuickDesk.app/Contents/MacOS/db"
-rm -rf "$publish_path/QuickDesk.app/Contents/translations"
+rm -rf "$app_path/Contents/MacOS/logs"
+rm -rf "$app_path/Contents/MacOS/db"
+rm -rf "$app_path/Contents/translations"
 
 # Clean stale files that would break code signing
 find "$frameworks_dir/quickdesk_host.app" -name "*.log" -delete 2>/dev/null
@@ -285,10 +288,43 @@ while IFS= read -r -d '' link; do
         rm -f "$link"
         removed_links=$((removed_links + 1))
     fi
-done < <(find "$publish_path/QuickDesk.app" -type l -print0 2>/dev/null)
+done < <(find "$app_path" -type l -print0 2>/dev/null)
 echo "[*] removed $removed_links dangling symlink(s)"
 
-echo "[*] ad-hoc code signing (inside-out)..."
+# The part that shares the screen has its own name and icon in macOS settings.
+host_app="$frameworks_dir/quickdesk_host.app"
+if [ -d "$host_app" ]; then
+    host_plist="$host_app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy \
+        -c "Set :CFBundleIdentifier com.dialpos.support.host" \
+        -c "Set :CFBundleName DialPOS Support" \
+        -c "Set :NSMicrophoneUsageDescription DialPOS Support needs microphone access to capture audio for remote sessions." \
+        "$host_plist" || { cd "$old_cd"; exit 1; }
+    cp "$script_path/../QuickDesk/res/QuickDesk.icns" "$host_app/Contents/Resources/quickdesk_host.icns"
+fi
+
+# QD_SIGN_IDENTITY = "Developer ID Application: ..." makes a build that Apple can notarize.
+# Without it the app is signed ad hoc, and only opens on another Mac after a warning.
+sign_identity="${QD_SIGN_IDENTITY:--}"
+if [ "$sign_identity" = "-" ]; then
+    sign_options=(--timestamp=none)
+else
+    sign_options=(--timestamp --options runtime)
+fi
+app_entitlements="$script_path/../QuickDesk/res/mac_app.entitlements"
+host_entitlements="$script_path/../QuickDesk/res/mac_host.entitlements"
+
+# sign <file or bundle> [codesign options]; stops the script when signing fails.
+sign() {
+    local target="$1"
+    shift
+    codesign --force --sign "$sign_identity" "${sign_options[@]}" "$@" "$target" || {
+        echo "[!] signing failed: $target"
+        exit 1
+    }
+}
+
+echo "[*] code signing (inside-out), identity: $sign_identity"
 # Strict inside-out order is required so that codesign can seal the outer
 # bundle. Any unsigned Mach-O found while sealing the parent will produce
 # "code object is not signed at all" and the bundle ends up with
@@ -307,7 +343,7 @@ sign_mach_o_tree() {
     while IFS= read -r -d '' bin; do
         case "$(file -b "$bin" 2>/dev/null)" in
             Mach-O*)
-                codesign --force --sign - --timestamp=none "$bin" || return 1
+                sign "$bin"
                 ;;
         esac
     done < <(find "$root" -type f -print0)
@@ -315,37 +351,32 @@ sign_mach_o_tree() {
 
 # 1) Mach-O binaries shipped as resources (built-in skills).
 #    New crates under Contents/Resources/skills/ are picked up automatically.
-sign_mach_o_tree "$resources_dir/skills" || { echo "[!] sign skills failed"; cd "$old_cd"; exit 1; }
+sign_mach_o_tree "$resources_dir/skills"
 
 # 2) Qt plugin dylibs.
-find "$plugins_dir" -name "*.dylib" -exec codesign --force --sign - --timestamp=none {} \;
+sign_mach_o_tree "$plugins_dir"
 
-# 3) Frameworks (.framework) and loose dylibs at the top level of Frameworks/.
-find "$frameworks_dir" -maxdepth 1 -name "*.dylib" -exec codesign --force --sign - --timestamp=none {} \;
-find "$frameworks_dir" -maxdepth 1 -name "*.framework" -exec codesign --force --sign - --timestamp=none {} \;
-
-# 4) Helper executables and nested app bundles in Frameworks/.
-if [ -d "$frameworks_dir/quickdesk_host.app" ]; then
-    codesign --force --sign - --timestamp=none --deep "$frameworks_dir/quickdesk_host.app"
-fi
-for helper in quickdesk_client quickdesk-mcp quickdesk-skill-host; do
-    if [ -f "$frameworks_dir/$helper" ]; then
-        codesign --force --sign - --timestamp=none "$frameworks_dir/$helper"
-    fi
+# 3) Loose dylibs and frameworks at the top level of Frameworks/.
+for library in "$frameworks_dir"/*.dylib "$frameworks_dir"/*.framework; do
+    [ -e "$library" ] && sign "$library"
 done
 
-# 5) Outer bundle. --deep here is a safety net only — every nested binary
-#    has already been signed individually above so codesign just seals
-#    Contents/_CodeSignature/CodeResources.
-codesign --force --sign - --timestamp=none --deep "$publish_path/QuickDesk.app"
+# 4) Helper executables and the nested host app.
+for helper in quickdesk_client quickdesk-mcp quickdesk-skill-host; do
+    [ -f "$frameworks_dir/$helper" ] && sign "$frameworks_dir/$helper"
+done
+[ -d "$host_app" ] && sign "$host_app" --entitlements "$host_entitlements"
+
+# 5) Outer bundle. No --deep: it would sign the parts above again, with this app's entitlements.
+sign "$app_path" --entitlements "$app_entitlements"
 
 echo "[*] verifying signature (this MUST succeed or the dmg will be 'damaged')..."
-if ! codesign --verify --deep --strict --verbose=2 "$publish_path/QuickDesk.app"; then
+if ! codesign --verify --deep --strict --verbose=2 "$app_path"; then
     echo "[!] code signature verification failed"
     cd "$old_cd"
     exit 1
 fi
-codesign -dv --verbose=2 "$publish_path/QuickDesk.app" 2>&1 | grep -E 'Sealed Resources|Identifier|TeamIdentifier|Signature' || true
+codesign -dv --verbose=2 "$app_path" 2>&1 | grep -E 'Sealed Resources|Identifier|Authority|Signature|flags' || true
 echo "[*] code signing done"
 
 echo

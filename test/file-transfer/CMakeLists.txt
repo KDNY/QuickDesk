@@ -67,6 +67,8 @@ target_include_directories(access_code_storage_test PRIVATE ${QD_APP} ${QD_APP}/
 target_link_libraries(access_code_storage_test PRIVATE Qt6::Core Qt6::Sql spdlog::spdlog)
 if(WIN32)
     target_link_libraries(access_code_storage_test PRIVATE crypt32)
+elseif(APPLE)
+    target_link_libraries(access_code_storage_test PRIVATE "-framework Security" "-framework CoreFoundation")
 endif()
 if(MSVC)
     target_compile_options(access_code_storage_test PRIVATE /utf-8)

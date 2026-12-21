@@ -318,6 +318,8 @@ target_link_libraries(QuickDesk
 )
 if(WIN32)
     target_link_libraries(QuickDesk PRIVATE crypt32) # DPAPI, see secretstore.cpp
+elseif(APPLE)
+    target_link_libraries(QuickDesk PRIVATE "-framework Security" "-framework CoreFoundation") # Keychain, same file
 endif()
 
 # -------------------------------------------------------------------------

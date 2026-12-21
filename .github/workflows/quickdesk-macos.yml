@@ -1,7 +1,7 @@
 name: QuickDesk macOS
 
 on:
-  # The Mac app is not used here, so it is built only for a release tag or when started by hand.
+  # Built only for a release tag or when started by hand.
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -16,6 +16,7 @@ jobs:
   build:
     name: Build (${{ matrix.arch }})
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: macos-15
@@ -25,6 +26,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       QT_VERSION: '6.8.3'
+      HAS_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -75,11 +77,72 @@ jobs:
       - name: Build WebClient
         run: bash scripts/build_webclient_mac.sh
 
+      # Without these secrets the app is signed ad hoc (see docs/macos-signing.md).
+      - name: Load signing certificate
+        if: env.HAS_CERTIFICATE == 'true'
+        env:
+          CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          (umask 077; printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12")
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db" "$keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ {print $2; exit}')"
+          test -n "$identity" || { echo "No valid Developer ID Application certificate in the secret"; exit 1; }
+          echo "QD_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_KEY" ]; then
+            (umask 077; printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8")
+            echo "QD_NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+          fi
+
       - name: Publish
         run: bash scripts/publish_qd_mac.sh Release ${{ matrix.arch }}
 
+      # A signed app can still fail to start (a blocked library, a missing entitlement).
+      - name: Start the app
+        run: |
+          open "publish/Release/DialPOS Support.app"
+          # The Intel app is translated on its first start here, which takes a while.
+          for _ in $(seq 1 30); do pgrep -qx quickdesk_host && break; sleep 5; done
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/app.png" || true
+          pgrep -lx QuickDesk
+          pgrep -lx quickdesk_host
+          pkill -x QuickDesk || true
+
+      - name: Why it did not start
+        if: failure()
+        run: |
+          sleep 10
+          cd "$HOME/Library/Logs/DiagnosticReports" && head -c 30000 QuickDesk* quickdesk* || true
+
+      - name: Upload picture of the app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-picture-${{ matrix.arch }}
+          path: ${{ runner.temp }}/app.png
+          if-no-files-found: ignore
+
       - name: Package DMG
+        env:
+          QD_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          QD_NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
         run: bash scripts/package_qd_mac.sh Release
+
+      - name: Check that a Mac accepts it
+        if: env.QD_NOTARY_KEY_FILE != ''
+        run: |
+          xcrun stapler validate publish/Release/DialPOS-Support.dmg
+          spctl --assess --type open --context context:primary-signature --verbose=2 publish/Release/DialPOS-Support.dmg
 
       - name: Get version
         id: version
@@ -90,15 +153,15 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: QuickDesk-mac-${{ matrix.arch }}-${{ steps.version.outputs.ref-name }}
-          path: publish/Release/QuickDesk.dmg
+          name: DialPOS-Support-mac-${{ matrix.arch }}-${{ steps.version.outputs.ref-name }}
+          path: publish/Release/DialPOS-Support.dmg
 
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: publish/Release/QuickDesk.dmg
-          asset_name: QuickDesk-mac-${{ matrix.arch }}-${{ steps.version.outputs.ref-name }}.dmg
+          file: publish/Release/DialPOS-Support.dmg
+          asset_name: DialPOS-Support-mac-${{ matrix.arch }}-${{ steps.version.outputs.ref-name }}.dmg
           tag: ${{ github.ref }}
           overwrite: true

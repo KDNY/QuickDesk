@@ -20,8 +20,8 @@ while [ $# -gt 0 ]; do
 done
 
 publish_path="$script_path/../publish/$build_mode"
-app_path="$publish_path/QuickDesk.app"
-dmg_path="$publish_path/QuickDesk.dmg"
+app_path="$publish_path/DialPOS Support.app"
+dmg_path="$publish_path/DialPOS-Support.dmg"
 
 echo
 echo
@@ -51,7 +51,7 @@ ln -s /Applications "$tmp_dir/Applications"
 
 echo "[*] creating DMG..."
 hdiutil create \
-    -volname "QuickDesk" \
+    -volname "DialPOS Support" \
     -srcfolder "$tmp_dir" \
     -ov \
     -format UDZO \
@@ -63,6 +63,25 @@ if [ ! -f "$dmg_path" ]; then
     echo "[!] failed to create DMG"
     cd "$old_cd"
     exit 1
+fi
+
+# Sign the DMG and have Apple check it, so it opens on any Mac without a warning.
+if [ -n "$QD_SIGN_IDENTITY" ] && [ "$QD_SIGN_IDENTITY" != "-" ]; then
+    codesign --force --sign "$QD_SIGN_IDENTITY" --timestamp "$dmg_path" || { cd "$old_cd"; exit 1; }
+fi
+if [ -n "$QD_NOTARY_KEY_FILE" ]; then
+    notary=(--key "$QD_NOTARY_KEY_FILE" --key-id "$QD_NOTARY_KEY_ID" --issuer "$QD_NOTARY_ISSUER")
+    echo "[*] notarizing (Apple usually answers in a few minutes)..."
+    xcrun notarytool submit "$dmg_path" "${notary[@]}" --wait --timeout 30m --output-format json > "$publish_path/notary.json"
+    cat "$publish_path/notary.json"
+    if ! grep -q '"status" *: *"Accepted"' "$publish_path/notary.json"; then
+        submission=$(plutil -extract id raw "$publish_path/notary.json")
+        [ -n "$submission" ] && xcrun notarytool log "$submission" "${notary[@]}"
+        echo "[!] Apple did not accept the app"
+        cd "$old_cd"
+        exit 1
+    fi
+    xcrun stapler staple "$dmg_path" || { cd "$old_cd"; exit 1; }
 fi
 
 echo

@@ -3,19 +3,21 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh-Hans</string>
+	<string>en</string>
 	<key>CFBundleExecutable</key>
 	<string>QuickDesk</string>
 	<key>CFBundleGetInfoString</key>
-	<string>Created by rankun</string>
+	<string>DialPOS Support ${BUNDLE_VERSION}</string>
 	<key>CFBundleIconFile</key>
 	<string>QuickDesk</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.quickcoder.quickdesk</string>
+	<string>com.dialpos.support</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleDisplayName</key>
+	<string>DialPOS Support</string>
 	<key>CFBundleName</key>
-	<string>QuickDesk</string>
+	<string>DialPOS Support</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,11 +29,11 @@
 	<key>CFBundleVersion</key>
 	<string>${BUNDLE_VERSION}</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>10.10</string>
+	<string>12.0</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string></string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2018-2038 rankun. All rights reserved.</string>
+	<string>Based on QuickDesk, Copyright © 2026 Barry (MIT License).</string>
 	<key>NSMainStoryboardFile</key>
 	<string>Main</string>
 	<key>NSPrincipalClass</key>
@@ -39,6 +41,6 @@
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>QuickDesk needs microphone access to capture audio for remote sessions.</string>
+	<string>DialPOS Support needs microphone access to capture audio for remote sessions.</string>
 </dict>
 </plist>
