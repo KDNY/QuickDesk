@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"quickdesk/signaling/internal/httpx"
 	"quickdesk/signaling/internal/middleware"
 	"quickdesk/signaling/internal/models"
 	"quickdesk/signaling/internal/observability"
@@ -137,12 +138,37 @@ func (h *AuthHandler) CreateSession(c *gin.Context) {
 		h.createWebSession(c, identifier, req.Password)
 		return
 	}
-	user, err := h.users.LoginByIdentifier(c.Request.Context(), middleware.CurrentBusiness(c).ID, identifier, req.Password)
+	business := middleware.CurrentBusiness(c).ID
+	user, err := h.users.LoginByIdentifier(c.Request.Context(), business, identifier, req.Password)
+	if errors.Is(err, service.ErrBadCredentials) && h.rightForOtherBusiness(c, business, identifier, req.Password) {
+		// FORBIDDEN, so that every app in use shows a text about the key.
+		httpx.WriteProblemJSON(c, http.StatusForbidden, httpx.CodeForbidden, "Forbidden",
+			"This account belongs to another business than the API key in Settings. Use the key of the account's business.",
+			gin.H{"reason": "ACCOUNT_OTHER_BUSINESS"})
+		return
+	}
 	if err != nil {
 		writeUserErrorProblem(c, err)
 		return
 	}
 	h.issueSession(c, user, "password_login")
+}
+
+// rightForOtherBusiness tells whether the name and password are right, but for
+// an account the key doesn't cover. Guesses count like those on the web page:
+// after too many the answer is no, so a key is no way to try passwords of
+// other businesses.
+func (h *AuthHandler) rightForOtherBusiness(c *gin.Context, business uint, identifier, password string) bool {
+	ctx := c.Request.Context()
+	if wait, err := h.rateLimit.WebLoginTry(ctx, identifier, c.ClientIP()); err != nil || wait > 0 {
+		return false
+	}
+	user, err := h.users.LoginOnWeb(ctx, identifier, password)
+	if err != nil || user.BusinessID == business {
+		return false
+	}
+	h.rateLimit.WebLoginOK(ctx, identifier, c.ClientIP())
+	return true
 }
 
 // createWebSession signs in on the web page. No key vouches for the visitor, so

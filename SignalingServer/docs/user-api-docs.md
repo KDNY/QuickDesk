@@ -266,6 +266,10 @@ Response (200):
 `identifier` may be username, phone, or email. Response is identical to
 `POST /v1/auth/register`.
 
+An account of another business than the key is `401 INVALID_CREDENTIALS`. With the right
+password it is `403 FORBIDDEN` with `reason` `ACCOUNT_OTHER_BUSINESS`, unless there were too many
+wrong ones before.
+
 ### 4.3 `POST /v1/auth/sessions:sms` — SMS login
 
 ```json
