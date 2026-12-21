@@ -23,7 +23,7 @@ bool RemoteDeviceManager::init()
         LOG_ERROR("[RemoteDeviceManager] Failed to load devices");
         return false;
     }
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     upgradeStoredPasswords();
 #endif
 
@@ -176,7 +176,7 @@ void RemoteDeviceManager::upgradeStoredPasswords()
 
 QString RemoteDeviceManager::encryptPassword(const QString& password) const
 {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     return core::protectSecret(password);
 #else
     // Simple XOR encryption with Base64 encoding

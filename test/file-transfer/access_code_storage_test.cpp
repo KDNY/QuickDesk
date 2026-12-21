@@ -69,7 +69,7 @@ static void testSecretStore()
     VERIFY(revealSecret("").isEmpty());
     VERIFY(revealSecret("123456") == "123456");
     VERIFY(revealSecret(protectSecret("123456")) == "123456");
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     const QString sealed = protectSecret("123456");
     VERIFY(isProtectedSecret(sealed));
     VERIFY(!sealed.contains("123456"));
@@ -127,7 +127,7 @@ int main(int argc, char** argv)
     for (const char* name : {"savedAccessCode", "apiKey", "userToken", "refreshToken"}) {
         VERIFY(storedSetting(settingsFile, name).isEmpty());
     }
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     for (const char* secret : {"135790", "975310", "old-api-key", "old-user-token", "old-refresh-token"}) {
         VERIFY(!contents(settingsFile).contains(secret));
     }
@@ -169,7 +169,7 @@ int main(int argc, char** argv)
     VERIFY(devices.getDevicePassword("100000001") == "753197");
     VERIFY(devices.saveDevice("100000003", "864213"));
     VERIFY(devices.getDevicePassword("100000003") == "864213");
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     for (const char* secret : {"864209", "new-api-key", "new-user-token", "new-refresh-token"}) {
         VERIFY(!contents(settingsFile).contains(secret));
     }
