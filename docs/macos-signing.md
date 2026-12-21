@@ -14,8 +14,9 @@ Run `scripts/mac-signing-setup.ps1` on a Windows PC with Git and a signed-in `gh
 says what to do at Apple. Run it again with Apple's two files in Downloads and it stores the secrets. Only the
 **Account Holder** of the Apple account can make this certificate.
 
-The private key stays in `%USERPROFILE%\.apple\dialpos-support`. Back it up; never commit it. The certificate lasts five
-years. Apps signed and notarized before it ends keep working.
+The private key stays in `%USERPROFILE%\.apple\dialpos-support`. Back it up; never commit it. The certificate
+shows its own end date (the first one: January 20, 2028); make a new one before then. Apps signed and notarized before
+it ends keep working.
 
 ## Build
 
