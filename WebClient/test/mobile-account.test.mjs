@@ -14,14 +14,13 @@ const styles = compileStyle({
 });
 const css = styles.rawResult.root;
 
-test('shared account trigger remains a native button wired to the existing login flow', () => {
+test('shared account trigger is a native button and the app needs a sign-in', () => {
   assert.deepEqual(errors, []);
   assert.deepEqual(styles.errors, []);
   const template = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: 'app' });
   assert.deepEqual(template.errors, []);
   assert.match(descriptor.template.content, /<button[^>]+class="nav-header"[^>]+@click="onUserAreaClick"/);
-  assert.match(descriptor.template.content, /<LoginDialog v-if="showLogin"/);
-  assert.match(descriptor.scriptSetup.content, /showLogin.value = true/);
+  assert.match(descriptor.template.content, /<SignIn v-if="!authState.isLoggedIn"/);
 });
 
 test('narrow layout preserves account header and navigation instead of hiding the sidebar', () => {

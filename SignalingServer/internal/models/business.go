@@ -16,6 +16,8 @@ type Business struct {
 	DeviceLimit *int `json:"device_limit"`
 	// Lets the home business connect to these devices with their access code.
 	AllowSupport bool `gorm:"not null" json:"allow_support"`
+	// Lets its accounts sign in on the web page, with their password and no key.
+	WebAccess bool `gorm:"not null" json:"web_access"`
 
 	BusinessFeatures
 

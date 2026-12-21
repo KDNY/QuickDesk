@@ -2,14 +2,6 @@
   <div>
     <h2 class="page-title">{{ $t('account.title') }}</h2>
 
-    <div v-if="!authState.isLoggedIn" class="card">
-      <div class="empty-state">
-        <div class="empty-icon">🔒</div>
-        <p>{{ $t('account.loginRequired') }}</p>
-      </div>
-    </div>
-
-    <template v-else>
       <!-- Change Username -->
       <div class="card">
         <div class="card-title">{{ $t('account.changeUsername') }}</div>
@@ -41,26 +33,6 @@
         <button class="btn btn-primary" :disabled="loading.password" @click="changePassword">{{ $t('account.save') }}</button>
       </div>
 
-      <!-- Change Phone (SMS required) -->
-      <div v-if="authState.smsEnabled" class="card">
-        <div class="card-title">{{ $t('account.changePhone') }}</div>
-        <div class="form-group">
-          <label>{{ $t('account.newPhone') }}</label>
-          <div class="input-row">
-            <input v-model="newPhone" class="form-input" type="text" />
-            <button class="btn btn-secondary" :disabled="smsCountdown > 0 || !newPhone" @click="sendPhoneSms">
-              {{ smsCountdown > 0 ? `${smsCountdown}s` : $t('user.sendCode') }}
-            </button>
-          </div>
-        </div>
-        <div class="form-group">
-          <label>{{ $t('user.smsCode') }}</label>
-          <input v-model="phoneSmsCode" class="form-input" type="text" />
-        </div>
-        <div v-if="msgs.phone" :class="['hint', msgs.phone.type]">{{ msgs.phone.text }}</div>
-        <button class="btn btn-primary" :disabled="loading.phone || !newPhone || !phoneSmsCode" @click="changePhone">{{ $t('account.save') }}</button>
-      </div>
-
       <!-- Change Email -->
       <div class="card">
         <div class="card-title">{{ $t('account.changeEmail') }}</div>
@@ -71,15 +43,15 @@
         <div v-if="msgs.email" :class="['hint', msgs.email.type]">{{ msgs.email.text }}</div>
         <button class="btn btn-primary" :disabled="loading.email || !newEmail" @click="changeEmail">{{ $t('account.save') }}</button>
       </div>
-    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, inject, onUnmounted } from 'vue'
+import { ref, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userApi } from '../api/userApi'
+import { userApi } from '../../js/api/user-api.js'
 import { updateAuthState } from '../store/auth'
+import { apiError } from '../utils/apiError'
 
 const { t } = useI18n()
 const showToast = inject('showToast')
@@ -89,19 +61,10 @@ const newUsername = ref('')
 const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
-const newPhone = ref('')
-const phoneSmsCode = ref('')
 const newEmail = ref('')
-const smsCountdown = ref(0)
-let smsTimer = null
 
-const loading = ref({ username: false, password: false, phone: false, email: false })
-const msgs = ref({ username: null, password: null, phone: null, email: null })
-
-function apiError(r) {
-  if (r.code && t(`errors.${r.code}`) !== `errors.${r.code}`) return t(`errors.${r.code}`)
-  return r.error || t('toast.networkError')
-}
+const loading = ref({ username: false, password: false, email: false })
+const msgs = ref({ username: null, password: null, email: null })
 
 function setMsg(field, text, type = 'error') { msgs.value[field] = { text, type } }
 function clearMsg(field) { msgs.value[field] = null }
@@ -113,15 +76,15 @@ async function changeUsername() {
     const r = await userApi.changeUsername(newUsername.value)
     if (r.ok) {
       setMsg('username', t('account.success'), 'success')
-      newUsername.value = ''
       // Update stored user info
       const info = authState.userInfo || {}
       info.username = newUsername.value
+      newUsername.value = ''
       localStorage.setItem('quickdesk_user_info', JSON.stringify(info))
       updateAuthState()
       showToast(t('account.success'), 'success')
     } else {
-      setMsg('username', apiError(r))
+      setMsg('username', apiError(t, r))
     }
   } finally { loading.value.username = false }
 }
@@ -139,39 +102,9 @@ async function changePassword() {
       oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''
       showToast(t('account.success'), 'success')
     } else {
-      setMsg('password', apiError(r))
+      setMsg('password', apiError(t, r))
     }
   } finally { loading.value.password = false }
-}
-
-async function sendPhoneSms() {
-  if (smsCountdown.value > 0) return
-  // §2.2: scene=bind_phone for phone change verification.
-  const r = await userApi.sendSmsCode(newPhone.value, 'bind_phone')
-  if (r.ok) {
-    smsCountdown.value = 60
-    smsTimer = setInterval(() => {
-      smsCountdown.value--
-      if (smsCountdown.value <= 0) { clearInterval(smsTimer); smsTimer = null }
-    }, 1000)
-  } else {
-    setMsg('phone', apiError(r))
-  }
-}
-
-async function changePhone() {
-  clearMsg('phone')
-  loading.value.phone = true
-  try {
-    const r = await userApi.changePhone(newPhone.value, phoneSmsCode.value)
-    if (r.ok) {
-      setMsg('phone', t('account.success'), 'success')
-      newPhone.value = ''; phoneSmsCode.value = ''
-      showToast(t('account.success'), 'success')
-    } else {
-      setMsg('phone', apiError(r))
-    }
-  } finally { loading.value.phone = false }
 }
 
 async function changeEmail() {
@@ -184,15 +117,8 @@ async function changeEmail() {
       newEmail.value = ''
       showToast(t('account.success'), 'success')
     } else {
-      setMsg('email', apiError(r))
+      setMsg('email', apiError(t, r))
     }
   } finally { loading.value.email = false }
 }
-
-onUnmounted(() => { if (smsTimer) clearInterval(smsTimer) })
 </script>
-
-<style scoped>
-.input-row { display: flex; gap: 8px; }
-.input-row .form-input { flex: 1; }
-</style>

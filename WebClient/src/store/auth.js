@@ -1,11 +1,10 @@
 import { reactive } from 'vue'
-import { userApi } from '../api/userApi'
+import { userApi } from '../../js/api/user-api.js'
 
 // Simple reactive auth state shared across components
 export const authState = reactive({
   isLoggedIn: userApi.isLoggedIn(),
   userInfo: userApi.getUserInfo(),
-  smsEnabled: false,
 })
 
 export function updateAuthState() {

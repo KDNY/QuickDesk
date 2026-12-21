@@ -166,6 +166,33 @@ func (s *UserService) LoginByIdentifier(ctx context.Context, businessID uint, id
 	return &u, nil
 }
 
+// LoginOnWeb checks a sign-in on the web page, which has no key to say which
+// business it belongs to: the account does. The caller checks that business.
+func (s *UserService) LoginOnWeb(ctx context.Context, identifier, password string) (*models.User, error) {
+	if identifier == "" {
+		return nil, ErrBadCredentials // phone and email may be empty
+	}
+	var found []models.User
+	// Only the username is unique in the database.
+	err := s.db.WithContext(ctx).
+		Where("username = ? OR phone = ? OR email = ?", identifier, identifier, identifier).
+		Order("id").Limit(5).Find(&found).Error
+	if err != nil {
+		return nil, err
+	}
+	for i := range found {
+		u := &found[i]
+		if bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(password)) != nil {
+			continue
+		}
+		if !u.Status {
+			return nil, ErrAccountDisabled
+		}
+		return u, nil
+	}
+	return nil, ErrBadCredentials
+}
+
 // LoginByPhone is used for SMS-code login: the caller has already verified
 // the code and now just needs the user row (if any).
 func (s *UserService) LoginByPhone(ctx context.Context, businessID uint, phone string) (*models.User, error) {

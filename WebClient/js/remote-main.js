@@ -23,6 +23,10 @@ import { userApi } from './api/user-api.js';
 import { SkillBridgeClient } from './protocol/skill-bridge-client.js';
 import { RemoteFileManager } from './files/remote-file-manager.js';
 import { FileManagerPanel } from './files/file-manager-panel.js';
+import { sessionKey } from './storage/session-key.js';
+
+// As often as the desktop apps ask whether a running session is still allowed.
+const RECHECK_MS = 5 * 60 * 1000;
 
 export class RemoteDesktopApp {
     constructor() {
@@ -43,6 +47,9 @@ export class RemoteDesktopApp {
         this.fileManager = null;
         this.fileManagerPanel = null;
         this._supportsFileManager = false;
+        this._hostSupport = {};
+        this._features = {}; // what the device's business allows
+        this._recheckTimer = null;
 
         this._receivedStreams = null;
         this._selectedStreamId = null;
@@ -94,46 +101,31 @@ export class RemoteDesktopApp {
         this._initRemoteLangSelector();
         applyI18n();
 
-        const params = new URLSearchParams(window.location.search);
-        const serverUrl = params.get('server') || 'wss://desk.dialpos.com';
-        const deviceId = params.get('device');
-        userApi.setBaseUrl(serverUrl);
-        userApi.scheduleProactiveRefresh();
-        // §2.18: URL carries a one-shot signal_token (key "st"), NOT the
-        // plaintext access_code. The access_code is handed off via
-        // sessionStorage (see src/utils/remoteLauncher.js) — same-origin,
-        // never on the wire / browser history. SPAKE2 still needs the
-        // access_code as the shared secret so the host can verify the
-        // peer end-to-end (§2.6).
-        const signalTokenFromUrl = params.get('st');
-        const handoff = this._readHandoff(signalTokenFromUrl);
-        let accessCode = handoff && handoff.access_code;
-        this._remoteOs = handoff && handoff.remote_os || '';
-        const preferredVideoCodec = params.get('codec') || '';
-        userApi.setBaseUrl(serverUrl);
-
-        let signalToken = signalTokenFromUrl;
-        if (handoff && accessCode) {
-            this._writeCurrentAccessCode(deviceId, accessCode, this._remoteOs);
-        } else {
-            const currentSession = this._readCurrentAccessCode(deviceId);
-            accessCode = currentSession?.access_code || '';
-            this._remoteOs = currentSession?.remote_os || '';
-            // On refresh, the URL's `st` is usually already consumed.
-            // Re-verify the saved access_code to get a fresh one-shot
-            // signal_token. As long as the access_code remains valid,
-            // refresh can reconnect without asking the user to re-enter it.
-            signalToken = await this._issueFreshSignalToken(deviceId, accessCode, params);
-        }
-
-        if (!deviceId || !signalToken || !accessCode) {
+        // The URL names the device only. The access code comes through
+        // sessionStorage (see src/utils/remoteLauncher.js), so it stays out of
+        // the browser history. It stays there: a reload connects again.
+        const deviceId = new URLSearchParams(window.location.search).get('device');
+        const saved = this._readSession(deviceId);
+        if (!saved?.access_code) {
             this._log(t('log.missingParams'), 'error');
             this._setConnectionState('failed', t('status.missingParams'));
             return;
         }
+        const accessCode = saved.access_code;
+        this._remoteOs = saved.remote_os || '';
+        const name = saved.name || deviceId;
+        document.title = `${name} - DialPOS Support`;
+        document.getElementById('connDevice').textContent = name;
 
-        document.title = `QuickDesk - ${deviceId}`;
-        document.getElementById('connDevice').textContent = deviceId;
+        userApi.scheduleProactiveRefresh();
+        const verified = await userApi.verifyAccessCode(deviceId, accessCode);
+        if (!verified.ok) {
+            const text = this._refusalText(verified);
+            this._log(text, 'error');
+            this._setConnectionState('failed', text);
+            return;
+        }
+        this._features = verified.data.features || {};
 
         const remoteContainer = document.getElementById('remoteContainer');
         if (remoteContainer) {
@@ -155,82 +147,97 @@ export class RemoteDesktopApp {
         }
 
         this._log(t('log.fetchingIce'));
-        const fetcher = new IceConfigFetcher(serverUrl);
-        const iceServers = await fetcher.getIceServers();
+        const serverUrl = userApi.getServerUrl();
+        const iceServers = await new IceConfigFetcher(serverUrl).getIceServers(userApi.getToken());
         this._log(t('log.iceServers', { count: iceServers.length }));
 
-        await this._connect(serverUrl, deviceId, accessCode, signalToken, iceServers, preferredVideoCodec);
+        await this._connect(serverUrl, deviceId, accessCode, verified.data.signal_token, iceServers,
+            localStorage.getItem('quickdesk_video_codec') || 'AV1');
     }
 
-    /**
-     * Read the one-shot handoff envelope written by the launcher. Clears
-     * it immediately so browser refresh won't accidentally reuse a
-     * consumed signal_token (they're single-use server-side anyway, but
-     * keep storage clean).
-     */
-    _readHandoff(signalToken) {
-        if (!signalToken) return null;
-        const key = `quickdesk_remote_handoff__${signalToken}`;
+    _readSession(deviceId) {
         try {
-            const raw = sessionStorage.getItem(key);
-            if (!raw) return null;
-            const obj = JSON.parse(raw);
-            try {
-                sessionStorage.removeItem(key);
-            } catch {}
-            return obj;
+            return JSON.parse(sessionStorage.getItem(sessionKey(deviceId)));
         } catch {
             return null;
         }
     }
 
-    _currentSessionKey(deviceId) {
-        return `quickdesk_remote_session__${deviceId}`;
+    // Why the server refused, in words the user can act on.
+    _refusalText({ code, error }) {
+        const key = `status.reason.${code}`;
+        if (t(key) !== key) return t(key);
+        return userApi.isLoggedIn() ? error || t('status.connectFailed') : t('status.reason.SIGNED_OUT');
     }
 
-    _readCurrentAccessCode(deviceId) {
-        if (!deviceId) return '';
-        try {
-            const raw = sessionStorage.getItem(this._currentSessionKey(deviceId));
-            if (!raw) return '';
-            const obj = JSON.parse(raw);
-            return obj && obj.device_id === deviceId ? obj : null;
-        } catch {
-            return '';
+    // Only a feature the server names as off is off.
+    _allows(feature) { return this._features[feature] !== false; }
+
+    _setFeatures(features = {}) {
+        if (JSON.stringify(features) === JSON.stringify(this._features)) return;
+        const hadInput = !!this.cursorRenderer;
+        // Releases held keys and buttons while that is still allowed.
+        if (hadInput) this._cleanupInputHandlers();
+        this._features = features;
+        this._applyFeatures();
+        if (hadInput) this._setupInputHandlers();
+        this._setConnectionState('connected', this._connectedText());
+    }
+
+    _applyFeatures() {
+        const control = this._allows('remote_control');
+        const files = this._allows('file_transfer');
+        this.dcHandler.allowed = { control, files, clipboard: this._allows('clipboard') };
+        if (!files) this.dcHandler.closeFileTransfers();
+        document.body.classList.toggle('view-only', !control);
+        document.getElementById('btnRecord').hidden = !this._allows('session_recording');
+        this._updateFileManagerSupport();
+        this._updateActionSupport();
+    }
+
+    _updateActionSupport() {
+        const has = this._hostSupport;
+        const control = this._allows('remote_control');
+        this.floatingToolbar?.setActionSupport(
+            control && !!has.supportsSendAttentionSequence,
+            control && !!has.supportsLockWorkstation,
+            this._allows('file_transfer') && !!has.supportsFileTransfer,
+            control && !!has.supportsPrivacyScreen,
+            control && !!has.supportsVirtualDisplay,
+            this._supportsFileManager);
+    }
+
+    _connectedText() {
+        return this._allows('remote_control') ? t('status.connected') : t('status.viewOnly');
+    }
+
+    // The business may change what it allows, or stop allowing it, during the
+    // session. Same rules as MainController::recheckSessions of the Windows app.
+    async _recheck(accessCode) {
+        const r = await userApi.verifyAccessCode(this._deviceId, accessCode);
+        if (!this._recheckTimer) return; // ended meanwhile
+        if (r.ok) {
+            this._setFeatures(r.data.features);
+        } else if (r.code === 'INVALID_CODE') {
+            // The code was changed: that only concerns the next session, and
+            // asking again counts as a failed attempt.
+            this._stopRecheck();
+        } else if (r.code === 'DEVICE_NOT_FOUND' || !userApi.isLoggedIn()) {
+            this._endSession(this._refusalText(r));
         }
     }
 
-    _writeCurrentAccessCode(deviceId, accessCode, remoteOs = '') {
-        if (!deviceId || !accessCode) return;
-        try {
-            sessionStorage.setItem(this._currentSessionKey(deviceId), JSON.stringify({
-                device_id: deviceId,
-                access_code: accessCode,
-                remote_os: remoteOs,
-                updated_at: Date.now(),
-            }));
-        } catch {}
+    _stopRecheck() {
+        clearInterval(this._recheckTimer);
+        this._recheckTimer = null;
     }
 
-    async _issueFreshSignalToken(deviceId, accessCode, params) {
-        if (!deviceId || !accessCode) return '';
-        try {
-            const v = await userApi.verifyAccessCode(deviceId, accessCode);
-            if (!v || !v.ok || !v.data || !v.data.signal_token) {
-                this._log('access-code verify did not return a signal_token', 'warning');
-                return '';
-            }
-            const signalToken = v.data.signal_token;
-            try {
-                params.set('st', signalToken);
-                const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
-                window.history.replaceState({}, document.title, newUrl);
-            } catch {}
-            return signalToken;
-        } catch (e) {
-            this._log(`verifyAccessCode error: ${e && e.message ? e.message : e}`, 'warning');
-            return '';
-        }
+    _endSession(text) {
+        this.skillBridge?.close();
+        // Release held input while the event data channel is still writable.
+        this._cleanupInputHandlers();
+        this.session?.disconnect();
+        this._setConnectionState('failed', text);
     }
 
     _initRemoteLangSelector() {
@@ -253,8 +260,6 @@ export class RemoteDesktopApp {
         this._connectStartTime = Date.now();
         this._connectionRecorded = false;
 
-        // Set up userApi base URL for connection recording
-        userApi.setBaseUrl(serverUrl);
         if (preferredVideoCodec) {
             this._log(t('log.preferredCodec', { codec: preferredVideoCodec }));
         }
@@ -269,6 +274,7 @@ export class RemoteDesktopApp {
             this.dcHandler?.destroy();
             this.dcHandler = new DataChannelHandler();
             this._setupSkillBridge();
+            this._applyFeatures();
 
             this.session.addEventListener('stateChange', (e) => {
                 this._onSessionStateChange(e.detail);
@@ -311,13 +317,11 @@ export class RemoteDesktopApp {
             });
 
             this.dcHandler.addEventListener('hostCapabilities', (e) => {
-                const { supportsSendAttentionSequence, supportsLockWorkstation, supportsFileTransfer, supportsPrivacyScreen, supportsVirtualDisplay } = e.detail;
+                const { supportsSendAttentionSequence, supportsLockWorkstation, supportsFileTransfer, supportsVirtualDisplay } = e.detail;
                 this._log(t('log.negotiatedCaps', { sas: supportsSendAttentionSequence, lock: supportsLockWorkstation, ft: supportsFileTransfer }));
                 this._supportsVirtualDisplay = supportsVirtualDisplay;
-                if (this.floatingToolbar) {
-                    this.floatingToolbar.setActionSupport(
-                        supportsSendAttentionSequence, supportsLockWorkstation, supportsFileTransfer, supportsPrivacyScreen, supportsVirtualDisplay);
-                }
+                this._hostSupport = e.detail;
+                this._updateActionSupport();
                 if (supportsVirtualDisplay) {
                     this._sendVirtualDisplayCommand({ action: 'query' });
                 }
@@ -396,7 +400,9 @@ export class RemoteDesktopApp {
 
         switch (newState) {
             case SessionState.CONNECTED:
-                this._setConnectionState('connected', t('status.connected'));
+                this._setConnectionState('connected', this._connectedText());
+                this._stopRecheck();
+                this._recheckTimer = setInterval(() => this._recheck(this.session.accessCode), RECHECK_MS);
                 this._recordConnectionResult('success');
                 if (this.floatingToolbar) this.floatingToolbar.setVisible(!this._isMobile);
                 if (this.videoStats) this.videoStats.setPeerConnection(this.session.pc);
@@ -406,8 +412,7 @@ export class RemoteDesktopApp {
                         window.opener.postMessage({
                             type: 'quickdesk-connected',
                             deviceId: this.session.deviceId,
-                            serverUrl: this.session.signalingUrl,
-                        }, '*');
+                        }, window.location.origin);
                     } catch (e) { /* cross-origin */ }
                 }
                 break;
@@ -821,19 +826,12 @@ export class RemoteDesktopApp {
             'write_file_chunk',
         ];
         const supported = Boolean(
-            this.skillBridge
+            this.skillBridge && this._allows('file_transfer')
             && requiredTools.every(tool => this.skillBridge.supportsTool(tool))
         );
         if (supported === this._supportsFileManager) return;
         this._supportsFileManager = supported;
-        this.floatingToolbar?.setActionSupport(
-            this.floatingToolbar._supportsSAS,
-            this.floatingToolbar._supportsLock,
-            this.floatingToolbar._supportsFileTransfer,
-            this.floatingToolbar._supportsPrivacyScreen,
-            this.floatingToolbar._supportsVirtualDisplay,
-            supported,
-        );
+        this._updateActionSupport();
         this._log(supported
             ? t('log.fileManagerReady')
             : t('log.fileManagerUnavailable'), supported ? 'info' : 'warning');
@@ -1291,13 +1289,7 @@ export class RemoteDesktopApp {
     }
 
     _disconnect() {
-        this.skillBridge?.close();
-        // Release held input while the event data channel is still writable.
-        this._cleanupInputHandlers();
-        if (this.session) {
-            this.session.disconnect();
-        }
-        this._setConnectionState('failed', t('status.disconnected'));
+        this._endSession(t('status.disconnected'));
         setTimeout(() => {
             if (this._isMobile) {
                 if (window.history.length > 1) {
@@ -1307,12 +1299,20 @@ export class RemoteDesktopApp {
                 }
             } else {
                 window.close();
+                // Still here: it was opened in the tab of the device list.
+                window.location.href = 'index.html';
             }
         }, 500);
     }
 
     _setConnectionState(state, text) {
-        if (state === 'failed') this.dcHandler?.closeFileTransfers();
+        if (state === 'failed') {
+            this._stopRecheck();
+            this.dcHandler?.closeFileTransfers();
+            const waiting = document.querySelector('#noVideo p');
+            if (waiting) waiting.textContent = text;
+            document.getElementById('noVideo')?.style.removeProperty('display');
+        }
         const dot = document.getElementById('connDot');
         const statusEl = document.getElementById('connStatus');
         if (dot) {
@@ -1551,17 +1551,6 @@ export class RemoteDesktopApp {
     // creates a `session_recordings` row and then posts the bytes, which is the
     // same pair of calls a native recorder would make.
 
-    _recordingApiBase() {
-        let base = (localStorage.getItem('quickdesk_signaling_url') || '').replace(/\/+$/, '');
-        if (base.startsWith('wss://')) base = base.replace(/^wss:\/\//, 'https://');
-        else if (base.startsWith('ws://')) base = base.replace(/^ws:\/\//, 'http://');
-        return base;
-    }
-
-    _recordingAccessToken() {
-        return localStorage.getItem('quickdesk_user_access_token') || '';
-    }
-
     _pickRecordingMime() {
         // Chrome 126+ can mux MP4 (H.264) directly; WebM is the fallback.
         const candidates = [
@@ -1672,9 +1661,9 @@ export class RemoteDesktopApp {
     }
 
     async _uploadRecording({ blob, mimeType, durationMs, poster }) {
-        const token = this._recordingAccessToken();
-        const base = this._recordingApiBase();
-        if (!token || !base) {
+        const token = userApi.getToken();
+        const base = userApi.getHttpUrl();
+        if (!token) {
             this._log(t('log.recordNoSession'), 'error');
             return null;
         }

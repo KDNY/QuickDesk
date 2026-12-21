@@ -1,32 +1,23 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>QuickDesk Remote</title>
-
-    <script type="importmap">
-    {
-        "imports": {
-            "@noble/curves/ed25519": "https://esm.sh/@noble/curves@1.8.1/ed25519",
-            "@noble/curves/abstract/utils": "https://esm.sh/@noble/curves@1.8.1/abstract/utils",
-            "@noble/hashes/sha256": "https://esm.sh/@noble/hashes@1.7.1/sha256",
-            "@noble/hashes/sha512": "https://esm.sh/@noble/hashes@1.7.1/sha512",
-            "@noble/hashes/hmac": "https://esm.sh/@noble/hashes@1.7.1/hmac"
-        }
-    }
-    </script>
+    <meta name="robots" content="noindex">
+    <title>DialPOS Support</title>
+    <link rel="icon" href="./favicon.ico">
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
+        button, input, select { font-family: inherit; }
 
         :root {
-            --bg-primary: #1a1a2e;
-            --bg-secondary: #16213e;
-            --bg-card: #0f3460;
-            --bg-input: #1a1a3e;
-            --accent: #e94560;
-            --accent-hover: #ff6b81;
+            --bg-primary: #061624;
+            --bg-secondary: #0d2437;
+            --bg-card: #12304a;
+            --bg-input: #0a1d2e;
+            --accent: #0e8f88;
+            --accent-hover: #35c9bf;
             --text-primary: #eee;
             --text-secondary: #a0a0b0;
             --success: #4caf50;
@@ -116,7 +107,7 @@
             top: 50%; left: 50%;
             transform: translate(-50%, -50%);
             text-align: center;
-            color: #444;
+            color: var(--text-secondary);
         }
         #noVideo svg { width: 80px; height: 80px; margin-bottom: 16px; opacity: 0.3; }
         #noVideo p { font-size: 16px; }
@@ -679,6 +670,8 @@
         #mobileToolbar > .mobile-toolbar-row { height: 48px; padding: 0; gap: 0; }
         #mobileToolbar > .mobile-toolbar-row .mobile-btn { height: 48px; padding: 0; justify-content: center; }
         body.mobile-input-active #mobileMoreMenu { display: none; }
+        #btnRecord[hidden] { display: none; }
+        body.view-only :is(#btnKeyboard, #btnLeftClick, #btnRightClick, #btnDrag) { display: none; }
         /* Mobile overrides */
         @media (max-width: 768px) {
             body { height: 100dvh; }
@@ -718,7 +711,7 @@
     <div id="connectionBar">
         <span id="connDot" class="conn-dot"></span>
         <span id="connDevice" class="conn-device">--</span>
-        <span id="connStatus" class="conn-status" data-i18n="remote.connecting">连接中...</span>
+        <span id="connStatus" class="conn-status" data-i18n="remote.connecting">Connecting...</span>
         <span id="connResolution" class="conn-resolution"></span>
         <span id="connRoute" class="conn-route" style="display:none">
             <span id="connRouteDot" class="conn-route-dot"></span>
@@ -728,11 +721,11 @@
             <span id="connPingDot" class="conn-ping-dot"></span>
             <span id="connPingValue" class="conn-ping-value"></span>
         </span>
-        <select id="remoteLangSelect" style="margin-left:auto;padding:4px 8px;font-size:13px;background:rgba(255,255,255,0.08);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;outline:none;cursor:pointer;">
+        <select id="remoteLangSelect" style="margin-left:auto;padding:4px 8px;font-size:13px;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;outline:none;cursor:pointer;">
             <option value="zh-CN">中文</option>
             <option value="en-US">English</option>
         </select>
-        <button id="btnRecord" type="button" title="开始录制本次会话"
+        <button id="btnRecord" type="button" title="Record this session"
             style="margin-left:8px;width:30px;height:30px;line-height:1;font-size:14px;background:rgba(255,255,255,0.08);color:#ff5a5a;border:1px solid var(--border);border-radius:6px;cursor:pointer;outline:none;">
             ●
         </button>
@@ -742,12 +735,12 @@
     <div id="remoteContainer">
         <div id="videoContainer" tabindex="0">
             <video id="remoteVideo" autoplay playsinline></video>
-            <div id="unmuteOverlay" data-i18n="remote.clickToUnmute">点击任意位置开启声音</div>
+            <div id="unmuteOverlay" data-i18n="remote.clickToUnmute">Click anywhere to unmute</div>
             <div id="noVideo">
                 <svg viewBox="0 0 24 24" fill="currentColor">
                     <path d="M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14zM10 8l6 4-6 4z"/>
                 </svg>
-                <p data-i18n="remote.waitingVideo">等待视频流...</p>
+                <p data-i18n="remote.waitingVideo">Waiting for video...</p>
             </div>
         </div>
         <div id="statsOverlay"></div>
@@ -818,6 +811,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/remote-main.js?v=7"></script>
+    <script type="module" src="./js/remote-main.js"></script>
 </body>
 </html>

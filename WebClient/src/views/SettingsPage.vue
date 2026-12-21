@@ -3,15 +3,6 @@
     <h2 class="page-title">{{ $t('settings.title') }}</h2>
 
     <div class="card">
-      <div class="card-title">{{ $t('settings.network') }}</div>
-      <div class="form-group">
-        <label>{{ $t('settings.signalingServer') }}</label>
-        <p class="card-subtitle">{{ $t('settings.signalingServerDesc') }}</p>
-        <input v-model="serverUrl" class="form-input" type="text" :placeholder="$t('settings.signalingServerPlaceholder')" @change="saveServerUrl" />
-      </div>
-    </div>
-
-    <div class="card">
       <div class="card-title">{{ $t('settings.video') }}</div>
       <div class="form-group">
         <label>{{ $t('settings.videoCodec') }}</label>
@@ -30,24 +21,11 @@
 <script setup>
 import { ref, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userApi } from '../api/userApi'
 
 const { t } = useI18n()
 const showToast = inject('showToast')
 
-const serverUrl = ref(userApi.getServerUrl())
 const videoCodec = ref(localStorage.getItem('quickdesk_video_codec') || 'AV1')
-
-function saveServerUrl() {
-  const url = serverUrl.value.trim()
-  if (!userApi.isSecureServerUrl(url)) {
-    showToast(t('settings.signalingServerMustUseWss'), 'error')
-    return
-  }
-  localStorage.setItem('quickdesk_signaling_url', url)
-  userApi.setBaseUrl(url)
-  showToast(t('settings.signalingServerSaved'), 'info')
-}
 
 function saveCodec() {
   localStorage.setItem('quickdesk_video_codec', videoCodec.value)

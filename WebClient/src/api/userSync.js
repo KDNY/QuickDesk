@@ -14,7 +14,7 @@
 //   • exponential backoff + jitter on reconnect (§2.15 / T14)
 //   • proactive HTTP refresh kick on WS TOKEN_INVALID (T11)
 
-import { userApi } from './userApi'
+import { userApi } from '../../js/api/user-api.js'
 
 const BASE_MS   = 1000
 const MAX_MS    = 30000
@@ -32,6 +32,7 @@ const DEVICE_EVENT_TYPES = [
   'device.added',
   'device.remark.changed',
   'device.device_name.changed',
+  'device.info.changed',
   'device.access_code.changed',
   'device.secret.rotated',
 ]
@@ -302,6 +303,8 @@ class UserSync extends EventTarget {
           copyField('remark')
         } else if (type === 'device.device_name.changed') {
           copyField('device_name')
+        } else if (type === 'device.info.changed') {
+          copyField('restaurant_name'); copyField('station_name')
         } else if (type === 'device.secret.rotated') {
           dirty = true
         }

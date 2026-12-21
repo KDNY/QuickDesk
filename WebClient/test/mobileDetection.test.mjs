@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 
 // Import the real app without starting a session or fetching credentials.
 globalThis.document = { addEventListener() {} };
+globalThis.localStorage = { getItem() { return null; } };
 const { RemoteDesktopApp } = await import('../js/remote-main.js');
 delete globalThis.document;
 

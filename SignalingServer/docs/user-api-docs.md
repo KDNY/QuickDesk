@@ -96,10 +96,18 @@ Notes:
 - `device_secret` and the user `access_token` are completely independent. An
   unbound device can connect host signaling without any user; a logged-in user
   can read their devices without any device's secret.
-- The "client" role of access-code verify accepts **either** `X-API-Key`
-  **or** an `Origin` in the admin-configured `allowed_origins` whitelist —
-  this is what lets a browser-only WebClient call the verify endpoint. Such a
-  request counts as the home business.
+- **The web page has no key.** A request without `X-API-Key` from an `Origin`
+  in the admin-configured `allowed_origins` counts as the business of the
+  account that is signed in, if that business has `web_access`.
+  - Without an account it can only sign in (`POST /v1/auth/sessions`) and
+    refresh (`POST /v1/auth/tokens:refresh`); the rest is `401 TOKEN_EXPIRED`.
+  - With one it can use `/v1/me/*`, `/v1/features`, `/v1/ice-config` and
+    `access-code:verify`. Everything else is `403 FORBIDDEN` with `reason`
+    `KEY_NEEDED`.
+  - A business with `web_access` off (the default) is `403 FORBIDDEN` with
+    `reason` `WEB_ACCESS_OFF`; a sign-in says so only after the right password.
+  - Wrong passwords in 15 minutes: 5 per account and address, 20 per address,
+    50 per account, then `429 TOO_MANY_ATTEMPTS`. The apps are not affected.
 
 ---
 
@@ -596,9 +604,8 @@ endpoints do not return it.
 The **client-side** verify entrypoint. Used by the WebClient (browser) and Qt
 to validate an access code and obtain a one-shot `signal_token`.
 
-Auth: `X-API-Key` **or** `Origin` in the admin-configured `allowed_origins`
-whitelist (whichever the request can satisfy). Browsers depend on the second
-form.
+Auth: `X-API-Key`, **or** on the web page (`Origin` in `allowed_origins`) the
+Bearer access token of an account whose business allows web sign-in (§2).
 
 Request:
 
@@ -637,7 +644,7 @@ Rate limits (Redis `INCR`-based, 60-second windows):
 
 ### 6.6 `GET /v1/ice-config`
 
-Returns the global ICE configuration. Auth: `X-API-Key` (or hosts may
+Returns the global ICE configuration. Auth: as §6.5 (hosts may
 additionally present `Authorization: Bearer <device_secret>`).
 
 ```json
@@ -831,7 +838,7 @@ admin always remains (`409 CONFLICT`).
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/v1/admin/businesses` | `{items, can_email}`; each has `devices`, `accounts` and `last_activity` besides the fields below. |
-| `POST` | `/v1/admin/businesses` | `{name, device_limit?, allow_support?, <switches>?}`. Left out: no limit, everything on. Returns `{business, key}`. |
+| `POST` | `/v1/admin/businesses` | `{name, device_limit?, allow_support?, web_access?, <switches>?}`. Left out: no limit, everything on except `web_access`. Returns `{business, key}`. |
 | `PATCH` | `/v1/admin/businesses/:id` | Same fields plus `status`. Left out: unchanged; `device_limit: null` removes the limit. `status: false` refuses its keys, signs its accounts out and drops its devices. |
 | `DELETE` | `/v1/admin/businesses/:id` | Body `{name}` must repeat the name (`400 NAME_MISMATCH`), and the business must be off (`409 CONFLICT`). Removes its keys, accounts, devices and recordings for good. |
 | `GET` `POST` | `/v1/admin/businesses/:id/keys` | `POST {label}` returns `{item, key}`. |
@@ -844,6 +851,7 @@ admin always remains (`409 CONFLICT`).
   "id": 2, "name": "Noodle Bar", "status": true,
   "device_limit": 10,          // null: no limit
   "allow_support": true,       // the home business may connect to its devices
+  "web_access": false,         // its accounts may sign in on the web page, without a key
   "remote_control": true, "file_transfer": true, "clipboard": true,
   "ai_tools": true, "session_recording": true, "devices_view": true,
   "created_at": "...", "updated_at": "..."
