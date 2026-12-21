@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../account/account_hub.dart';
 import '../account/account_page.dart';
+import '../core/platform_support.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/locale_controller.dart';
 import 'clients/clients_page.dart';
@@ -23,6 +24,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const _wall = 1;
+  static const _receive = 2;
   static const _account = 3;
   int _index = 0;
   late final AccountHub _hub = widget.hub ?? AccountHub();
@@ -45,7 +47,12 @@ class _HomePageState extends State<HomePage> {
     // The business can turn the Devices view off.
     final wall = _hub.account?.features.devicesView ?? true;
     if (!wall && _index == _wall) _index = 0;
-    final tabs = [0, if (wall) _wall, 2, _account];
+    final tabs = [
+      0,
+      if (wall) _wall,
+      if (canReceiveSupport) _receive,
+      _account,
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -82,7 +89,7 @@ class _HomePageState extends State<HomePage> {
               visible: _index == _wall,
               onSignIn: _signIn,
             ),
-            const HostPage(),
+            if (canReceiveSupport) const HostPage() else const SizedBox(),
             AccountPage(hub: _hub),
           ],
         ),
@@ -100,10 +107,11 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.grid_view),
               label: L10n.t('home.wall'),
             ),
-          NavigationDestination(
-            icon: const Icon(Icons.smartphone_outlined),
-            label: L10n.t('home.receive'),
-          ),
+          if (canReceiveSupport)
+            NavigationDestination(
+              icon: const Icon(Icons.smartphone_outlined),
+              label: L10n.t('home.receive'),
+            ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline),
             label: L10n.t('account.title'),

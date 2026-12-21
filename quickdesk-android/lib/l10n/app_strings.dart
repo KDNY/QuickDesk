@@ -447,7 +447,7 @@ class L10n {
     'scan.hint': 'Point the camera at the QR code in your email.',
     'scan.wrongCode': 'That is not a DialPOS Support key. Use the QR code in the email with your business key.',
     'scan.switchCamera': 'Switch camera',
-    'scan.noPermission': 'Scanning needs the camera. Allow it, or turn it on for this app in Android settings. You can also go back and paste the key.',
+    'scan.noPermission': 'Scanning needs the camera. Allow it, or turn it on for this app in the settings. You can also go back and paste the key.',
     'scan.noCamera': 'This camera is not available. Switch to the other camera, or go back and paste the key.',
     'scan.retry': 'Try again',
     "account.save": "Save server settings",

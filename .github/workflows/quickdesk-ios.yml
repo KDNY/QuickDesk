@@ -1,0 +1,148 @@
+name: QuickDesk iOS
+
+on:
+  # The Dart code is checked by the Android workflow; this one proves the iPhone and iPad app builds and starts.
+  pull_request:
+    paths:
+      - 'quickdesk-android/ios/**'
+      - 'quickdesk-android/pubspec.*'
+      - '.github/workflows/quickdesk-ios.yml'
+  # A tag like ios-4.4.0-1 (or a start by hand) also signs the app and sends it to TestFlight.
+  push:
+    tags: ['ios-*']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    # App Store Connect only takes apps built with Xcode 26 or later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: quickdesk-android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: true
+
+      - name: Flutter pub get
+        run: |
+          xcodebuild -version
+          flutter pub get
+
+      - name: Build for the simulator
+        run: flutter build ios --simulator --debug
+
+      - name: Start it on an iPhone and an iPad
+        run: |
+          app="$(ls -d build/ios/iphonesimulator/*.app | head -1)"
+          id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          mkdir -p "$RUNNER_TEMP/pictures"
+          for kind in 'iPhone 17 Pro Max' 'iPad Pro 13-inch'; do
+            udid="$(xcrun simctl list devices available | grep -F "$kind" | head -1 | grep -oE '[0-9A-F-]{36}')"
+            test -n "$udid" || { echo "No simulator: $kind"; xcrun simctl list devices available; exit 1; }
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl launch "$udid" "$id"
+            sleep 45
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/pictures/${kind// /-}.png"
+            # An app that crashed is no longer in the list.
+            xcrun simctl spawn "$udid" launchctl list | grep -F "$id"
+            xcrun simctl shutdown "$udid"
+          done
+
+      - name: Why it did not start
+        if: failure()
+        run: cat "$HOME"/Library/Logs/DiagnosticReports/*.ips | head -c 30000 || true
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
+      - name: Build for a real device (unsigned)
+        if: github.event_name == 'pull_request'
+        run: flutter build ios --release --no-codesign --build-name="$(cut -d. -f1-3 ../version)" --build-number="${{ github.run_number }}"
+
+      - name: Load signing files
+        if: github.event_name != 'pull_request'
+        env:
+          CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+          API_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          API_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db" "$keychain"
+
+          printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          read_profile() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/profile.plist"; }
+          name="$(read_profile Name)"; uuid="$(read_profile UUID)"; team="$(read_profile TeamIdentifier:0)"
+          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                        "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$RUNNER_TEMP/app.mobileprovision" "$folder/$uuid.mobileprovision"
+          done
+
+          {
+            echo
+            echo "CODE_SIGN_STYLE=Manual"
+            echo "DEVELOPMENT_TEAM=$team"
+            echo "CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution"
+            echo "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]=$name"
+          } >> ios/Flutter/Release.xcconfig
+
+          options="$RUNNER_TEMP/export.plist"
+          add() { /usr/libexec/PlistBuddy -c "Add :$1 $2" "$options"; }
+          add method 'string app-store-connect'
+          add signingStyle 'string manual'
+          add teamID "string $team"
+          add manageAppVersionAndBuildNumber 'bool false'
+          add provisioningProfiles dict
+          add provisioningProfiles:com.dialpos.support "string $name"
+
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$API_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY_ID.p8"
+
+      - name: Build and sign for the App Store
+        if: github.event_name != 'pull_request'
+        run: >-
+          flutter build ipa --release --export-options-plist="$RUNNER_TEMP/export.plist"
+          --build-name="$(cut -d. -f1-3 ../version)" --build-number="${{ github.run_number }}"
+
+      - name: Send to TestFlight
+        if: github.event_name != 'pull_request'
+        env:
+          API_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          API_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+        run: |
+          ipa="$(ls build/ios/ipa/*.ipa)"
+          xcrun altool --validate-app --type ios -f "$ipa" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"
+          xcrun altool --upload-app --type ios -f "$ipa" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"

@@ -669,7 +669,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   Future<String> _downloadDir() async {
-    // App-specific external storage; this is not the public Downloads folder.
+    // App-specific external storage; this is not the public Downloads folder. iOS has none: there the files
+    // go to the app's own folder, which the Files app shows.
     try {
       final ext = await getExternalStorageDirectory();
       if (ext != null) {
