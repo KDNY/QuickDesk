@@ -13,6 +13,7 @@
           <label for="access-code">{{ $t('connect.accessCode') }}</label>
           <input id="access-code" ref="accessCodeInput" v-model="accessCode" class="form-input" type="password" autocomplete="off" @keyup.enter="connect" />
         </div>
+        <label class="save-row"><input v-model="saveDevice" type="checkbox" /> {{ $t('connect.save') }}</label>
         <button class="btn btn-primary btn-full" @click="connect">{{ $t('connect.button') }}</button>
       </div>
 
@@ -27,13 +28,10 @@
           <div v-for="item in history" :key="item.deviceId" class="history-item" @click="fillFromHistory(item)">
             <div class="history-icon">🖥️</div>
             <div class="history-info">
-              <div class="history-device">{{ item.deviceId }}</div>
+              <div class="history-device">{{ titleOf(item.deviceId) }}</div>
               <div class="history-meta">{{ formatTime(item.lastConnected) }} · {{ $t('history.connectCount', { count: item.connectCount || 1 }) }}</div>
             </div>
             <div class="history-actions">
-              <button class="fav-star" :title="isFavorite(item.deviceId) ? $t('devices.removeFavorite') : $t('devices.addFavorite')" @click.stop="toggleFavorite(item.deviceId)">
-                {{ isFavorite(item.deviceId) ? '⭐' : '☆' }}
-              </button>
               <button class="icon-btn" :title="$t('history.fill')" @click.stop="fillFromHistory(item)">↗</button>
               <button class="icon-btn danger" :title="$t('history.delete')" @click.stop="deleteHistory(item.deviceId)">✕</button>
             </div>
@@ -45,10 +43,9 @@
 </template>
 
 <script setup>
-import { ref, inject, onMounted, onUnmounted } from 'vue'
+import { computed, ref, inject, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConnectionHistory } from '../../js/storage/connection-history.js'
-import { userApi } from '../../js/api/user-api.js'
 import { clientRows, deviceTitle } from '../utils/deviceNames'
 import { userSync } from '../api/userSync'
 import { openRemoteSession } from '../utils/remoteLauncher'
@@ -59,8 +56,12 @@ const showToast = inject('showToast')
 const deviceId = ref('')
 const accessCode = ref('')
 const accessCodeInput = ref(null)
+const saveDevice = ref(true)
 const history = ref(ConnectionHistory.getAll())
-const favorites = ref([])
+const devices = ref(userSync.getDevices())
+const favorites = ref(userSync.getFavorites())
+const rows = computed(() => clientRows(devices.value, favorites.value))
+const known = id => rows.value.find(d => d.device_id === id)
 
 function connect() {
   const id = deviceId.value.replace(/\s/g, '')
@@ -69,40 +70,28 @@ function connect() {
     showToast(t('connect.inputRequired'), 'error')
     return
   }
-  const known = clientRows(userSync.getDevices(), favorites.value).find(d => d.device_id === id)
-  openRemoteSession({ deviceId: id, accessCode: code, name: known && deviceTitle(known), remoteOs: known?.os })
+  const row = known(id)
+  openRemoteSession({
+    deviceId: id, accessCode: code, name: row && deviceTitle(row), remoteOs: row?.os,
+    save: saveDevice.value && !devices.value.includes(row),
+  })
 }
 
 function fillFromHistory(item) {
   deviceId.value = item.deviceId
-  accessCode.value = ''
-  accessCodeInput.value?.focus()
+  accessCode.value = known(item.deviceId)?.access_code || ''
+  if (!accessCode.value) accessCodeInput.value?.focus()
+}
+
+function titleOf(id) {
+  const row = known(id)
+  return row ? deviceTitle(row) : id
 }
 
 function deleteHistory(id) {
   ConnectionHistory.remove(id)
   history.value = ConnectionHistory.getAll()
   showToast(t('history.deleted'), 'info')
-}
-
-function isFavorite(id) { return favorites.value.some(f => f.device_id === id) }
-
-async function toggleFavorite(id) {
-  if (isFavorite(id)) {
-    await userApi.removeFavorite(id)
-  } else {
-    await userApi.addFavorite(id, '', id === deviceId.value ? accessCode.value : '')
-  }
-  await loadFavorites()
-  history.value = ConnectionHistory.getAll()
-}
-
-async function loadFavorites() {
-  // Prefer realtime cache; fall back to HTTP if empty.
-  const cached = userSync.getFavorites()
-  if (cached.length) { favorites.value = cached; return }
-  const r = await userApi.fetchFavorites()
-  if (r.ok && r.data) favorites.value = Array.isArray(r.data.items) ? r.data.items : []
 }
 
 function formatTime(ts) {
@@ -122,18 +111,19 @@ function onMessage(e) {
   if (id) { ConnectionHistory.save(id); history.value = ConnectionHistory.getAll() }
 }
 
-function onFavoritesChanged(e) {
-  favorites.value = e.detail.favorites.slice()
+function onSync() {
+  devices.value = userSync.getDevices()
+  favorites.value = userSync.getFavorites()
 }
+const SYNC_EVENTS = ['snapshot', 'devices-changed', 'favorites-changed']
 
 onMounted(() => {
   window.addEventListener('message', onMessage)
-  loadFavorites()
-  userSync.addEventListener('favorites-changed', onFavoritesChanged)
+  SYNC_EVENTS.forEach(name => userSync.addEventListener(name, onSync))
 })
 onUnmounted(() => {
   window.removeEventListener('message', onMessage)
-  userSync.removeEventListener('favorites-changed', onFavoritesChanged)
+  SYNC_EVENTS.forEach(name => userSync.removeEventListener(name, onSync))
 })
 </script>
 
@@ -160,8 +150,8 @@ onUnmounted(() => {
 .history-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .history-actions { display: flex; gap: 4px; }
 
-.fav-star { background: none; border: none; font-size: 16px; cursor: pointer; padding: 4px; transition: transform 0.15s; }
-.fav-star:hover { transform: scale(1.2); }
+.save-row { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 14px; cursor: pointer; }
+.save-row input { width: 16px; height: 16px; accent-color: var(--accent); }
 
 .icon-btn { width: 28px; height: 28px; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s; }
 .icon-btn:hover { background: var(--hover); color: var(--text-primary); }

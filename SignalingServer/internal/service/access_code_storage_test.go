@@ -95,10 +95,10 @@ func TestAccessCodesAreEncryptedAtRest(t *testing.T) {
 	}
 
 	// Bind: still needs the right code, and saving the row keeps it encrypted.
-	if _, err := devices.BindToUser(ctx, 1, "100000001", 1, "654321"); !errors.Is(err, ErrBindProofInvalid) {
+	if _, err := devices.BindToUser(ctx, 1, "100000001", 1, "654321", false); !errors.Is(err, ErrBindProofInvalid) {
 		t.Fatalf("bind with wrong code: %v", err)
 	}
-	_, err := devices.BindToUser(ctx, 1, "100000001", 1, "123456")
+	_, err := devices.BindToUser(ctx, 1, "100000001", 1, "123456", false)
 	must(t, err)
 	wantSealed(t, raw(t, db, storedCode), "123456")
 	d, err := repo.GetByDeviceID(ctx, "100000001")

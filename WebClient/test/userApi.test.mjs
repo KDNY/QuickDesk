@@ -56,3 +56,24 @@ test('checking an access code renews an expired sign-in first', async () => {
   assert.deepEqual(calls.map(c => c[0]), [
     '/v1/devices/123456789/access-code:verify', '/v1/auth/tokens:refresh', '/v1/devices/123456789/access-code:verify']);
 });
+
+test('saving a device never takes it from another account', async () => {
+  signIn();
+  const answers = { 'POST devices': 409, 'POST favorites': 409, 'PATCH 123456789': 200 };
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const key = `${init.method} ${url.split('/').pop()}`;
+    calls.push([key, JSON.parse(init.body)]);
+    return json(answers[key], {});
+  };
+  assert.equal((await userApi.saveDevice('123456789', 'code')).ok, true);
+  assert.deepEqual(calls, [
+    ['POST devices', { device_id: '123456789', access_code: 'code', keep_owner: true }],
+    ['POST favorites', { device_id: '123456789', access_password: 'code' }],
+    ['PATCH 123456789', { access_password: 'code' }]]);
+
+  calls.length = 0;
+  answers['POST devices'] = 403;
+  assert.equal((await userApi.saveDevice('123456789', 'code')).ok, false);
+  assert.equal(calls.length, 1);
+});

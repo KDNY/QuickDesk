@@ -185,6 +185,8 @@ type bindDeviceReq struct {
 	DeviceID string `json:"device_id" binding:"required"`
 	// AccessCode proves possession: required unless the caller already owns the device.
 	AccessCode string `json:"access_code"`
+	// KeepOwner refuses with 409 instead of taking the device over from another account.
+	KeepOwner bool `json:"keep_owner"`
 }
 
 // codeGuessAllowed applies the brute-force limits of access-code:verify and
@@ -210,6 +212,8 @@ func (h *DeviceHandler) writeBindErr(c *gin.Context, deviceID string, err error)
 	case errors.Is(err, service.ErrBindProofInvalid):
 		h.rateLimit.RecordVerifyFailure(c.Request.Context(), deviceID, c.ClientIP())
 		ProblemForbidden(c, ProblemCodeInvalidCode, err.Error())
+	case errors.Is(err, service.ErrBindHasOwner):
+		ProblemConflict(c, ProblemCodeConflict, err.Error())
 	default:
 		ProblemInternal(c, err.Error())
 	}
@@ -285,7 +289,7 @@ func (h *DeviceHandler) Bind(c *gin.Context) {
 	if req.AccessCode != "" && !h.codeGuessAllowed(c, req.DeviceID) {
 		return
 	}
-	result, err := h.devices.BindToUser(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.DeviceID, uid, req.AccessCode)
+	result, err := h.devices.BindToUser(c.Request.Context(), middleware.CurrentBusiness(c).ID, req.DeviceID, uid, req.AccessCode, req.KeepOwner)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		h.saveForSupport(c, uid, req.DeviceID, req.AccessCode)
 		return

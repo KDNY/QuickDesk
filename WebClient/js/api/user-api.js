@@ -391,6 +391,16 @@ class UserApi {
     return this._req('POST', '/v1/me/favorites', body)
   }
 
+  // Puts a device in this account's list with the code that just worked. A
+  // device of another account stays there and is only saved.
+  async saveDevice(deviceId, accessCode) {
+    const bound = await this._req('POST', '/v1/me/devices',
+      { device_id: deviceId, access_code: accessCode, keep_owner: true })
+    if (bound.status !== 409) return bound
+    const added = await this.addFavorite(deviceId, '', accessCode)
+    return added.status === 409 ? this.updateFavorite(deviceId, undefined, accessCode) : added
+  }
+
   updateFavorite(deviceId, name, password) {
     return this._req(
       'PATCH',

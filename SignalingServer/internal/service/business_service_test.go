@@ -288,9 +288,9 @@ func TestBusinessesAreKeptApart(t *testing.T) {
 		t.Fatalf("the refused provision changed the secret: %v %v", ok, err)
 	}
 	must(t, devices.SetAccessCode(ctx, first.DeviceID, "123456"))
-	_, err = devices.BindToUser(ctx, models.HomeBusinessID, first.DeviceID, 1, "123456")
+	_, err = devices.BindToUser(ctx, models.HomeBusinessID, first.DeviceID, 1, "123456", false)
 	wantErr(t, "bind another business's device", err, gorm.ErrRecordNotFound)
-	_, err = devices.BindToUser(ctx, other.ID, first.DeviceID, u.ID, "123456")
+	_, err = devices.BindToUser(ctx, other.ID, first.DeviceID, u.ID, "123456", false)
 	must(t, err)
 
 	// Support (account 1, home business) keeps it in its list; the owner stays.

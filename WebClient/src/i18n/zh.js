@@ -14,6 +14,7 @@ export const zh = {
     deviceId: '设备 ID',
     deviceIdPlaceholder: '9 位数字',
     accessCode: '访问码',
+    save: '保存到我的设备',
     button: '连接',
     inputRequired: '请输入设备 ID 和访问码',
   },
@@ -60,14 +61,12 @@ export const zh = {
   devices: {
     title: '设备列表',
     noDevices: '暂无设备',
-    noDevicesHint: '设备安装 DialPOS Support 并登录您的账号后，会显示在这里。您也可以通过 ID 连接。',
+    noDevicesHint: '设备安装 DialPOS Support 并登录您的账号后，会显示在这里；勾选“保存到我的设备”并通过 ID 连接后也会显示。',
     connect: '连接',
     edit: '编辑名称',
     business: '商家名称',
     station: '站点名称',
     noAccessCode: '此设备没有保存访问码。请通过 ID 连接。',
-    removeFavorite: '从设备列表移除',
-    addFavorite: '保存到设备列表',
     online: '在线',
     offline: '离线',
     // §2.4 derived states: host is reachable (online) but the user has
