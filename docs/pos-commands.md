@@ -9,8 +9,9 @@ support server ──/v1/realtime/signal──► this app ──POST 127.0.0.1:
 ```
 
 No remote session, access code or screen sharing is involved. The device only has to be online as a host.
-Only a super admin of the server can send a command: see `SignalingServer/docs/user-api-docs.md` §8.7 for the API. AI agents
-have their own way in, where a super admin approves every change: [pos-mcp](pos-mcp.md).
+Only a super admin of the server can send a command: in the admin page ([pos-command-center](pos-command-center.md)) or with
+the API (`SignalingServer/docs/user-api-docs.md` §8.7). AI agents have their own way in, where a super admin approves every
+change: [pos-mcp](pos-mcp.md).
 
 ## Where a command can go
 On a Main POS the heartbeat (`POST /v1/devices/:id/heartbeat`) has one more field:

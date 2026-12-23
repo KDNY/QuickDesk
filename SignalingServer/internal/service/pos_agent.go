@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"quickdesk/signaling/internal/models"
@@ -68,6 +69,25 @@ var posReads = func() map[string]bool {
 	}
 	return reads
 }()
+
+func posReadNames() (names []string) {
+	for name, reads := range posReads {
+		if reads {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// FindPosTool knows an unknown action as one that changes data.
+func FindPosTool(action string) (PosTool, bool) {
+	for _, t := range PosTools {
+		if t.Action == action {
+			return t, true
+		}
+	}
+	return PosTool{Action: action, ChangesData: true}, false
+}
 
 // RunForAgent does what an agent asks for as far as an agent may: it reads, or
 // tests a change and then plans it. Look at the status of the result: the
@@ -169,12 +189,19 @@ func NewPosAgentKeyService(db *gorm.DB, commands *PosCommandService, limits *Rat
 // Create makes a key for the POS that is on the device now. The key is
 // returned this once.
 func (s *PosAgentKeyService) Create(ctx context.Context, deviceID, name string, days int, by PosCommandBy) (*models.PosAgentKey, string, error) {
+	return s.create(ctx, deviceID, name, days, false, by)
+}
+
+func (s *PosAgentKeyService) create(ctx context.Context, deviceID, name string, days int, chat bool, by PosCommandBy) (*models.PosAgentKey, string, error) {
 	if s.commands.signer == nil {
 		return nil, "", ErrPosOff
 	}
 	name = cleanStationName(name)
 	if name == "" || len([]rune(name)) > posAgentNameMax {
 		return nil, "", fmt.Errorf("%w: name must be 1 to %d characters", ErrPosBadCommand, posAgentNameMax)
+	}
+	if !chat && strings.EqualFold(name, posChatName) {
+		return nil, "", fmt.Errorf("%w: this name is taken", ErrPosBadCommand)
 	}
 	if days == 0 {
 		days = posAgentKeyDays
@@ -198,11 +225,14 @@ func (s *PosAgentKeyService) Create(ctx context.Context, deviceID, name string, 
 		}
 		now := s.commands.now()
 		row = models.PosAgentKey{
-			Name: name, KeyHash: hashKey(key), Last4: key[len(key)-4:], AdminID: by.AdminID, AdminName: by.Name,
+			Name: name, KeyHash: hashKey(key), Last4: key[len(key)-4:], Chat: chat, AdminID: by.AdminID, AdminName: by.Name,
 			BusinessID: d.BusinessID, DeviceID: deviceID, RestaurantID: d.PosRestaurantID, PosDeviceID: d.PosDeviceID, CreatedAt: now, ExpiresAt: now.AddDate(0, 0, days),
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
+		}
+		if chat {
+			return nil // the question is recorded
 		}
 		return s.audit(tx, "pos_agent_key.create", &row, by)
 	})
@@ -214,7 +244,7 @@ func (s *PosAgentKeyService) Create(ctx context.Context, deviceID, name string, 
 
 func (s *PosAgentKeyService) List(ctx context.Context) ([]models.PosAgentKey, error) {
 	var rows []models.PosAgentKey
-	err := s.db.WithContext(ctx).Order("id DESC").Find(&rows).Error
+	err := s.db.WithContext(ctx).Where("NOT chat").Order("id DESC").Find(&rows).Error
 	return rows, err
 }
 
@@ -222,7 +252,7 @@ func (s *PosAgentKeyService) List(ctx context.Context) ([]models.PosAgentKey, er
 // approved. Revoking it again changes nothing.
 func (s *PosAgentKeyService) Revoke(ctx context.Context, id uint, by PosCommandBy) (*models.PosAgentKey, error) {
 	var row models.PosAgentKey
-	if err := s.db.WithContext(ctx).First(&row, id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("NOT chat").First(&row, id).Error; err != nil {
 		return nil, err
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -262,7 +292,7 @@ func (s *PosAgentKeyService) Revoke(ctx context.Context, id uint, by PosCommandB
 // Check returns the key behind a secret, or ErrPosKeyInvalid.
 func (s *PosAgentKeyService) Check(ctx context.Context, secret string) (*models.PosAgentKey, error) {
 	var row models.PosAgentKey
-	err := s.db.WithContext(ctx).Where("key_hash = ?", hashKey(secret)).First(&row).Error
+	err := s.db.WithContext(ctx).Where("key_hash = ? AND NOT chat", hashKey(secret)).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrPosKeyInvalid
 	}

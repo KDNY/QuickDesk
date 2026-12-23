@@ -359,6 +359,7 @@ type PosCommandListParams struct {
 	BusinessID uint
 	DeviceID   string
 	Status     string
+	KeyID      uint // of a PosAgentKey
 }
 
 // List returns the newest commands first.
@@ -369,6 +370,9 @@ func (s *PosCommandService) List(ctx context.Context, p PosCommandListParams) ([
 	}
 	if p.DeviceID != "" {
 		q = q.Where("device_id = ?", p.DeviceID)
+	}
+	if p.KeyID != 0 {
+		q = q.Where("agent_key_id = ?", p.KeyID)
 	}
 	if p.Status != "" {
 		q = q.Where("status = ?", p.Status)

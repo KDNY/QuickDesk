@@ -804,7 +804,7 @@ admin always remains (`409 CONFLICT`).
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os`, `online` (`true`/`false`) and `business_id` filter the list. `follows_features: false` marks a device whose app does not obey the switches of its business yet. |
+| `GET` | `/v1/admin/devices` | Items include `restaurant_name` / `station_name` as the owner sees them; `search` matches them too. `os`, `online` (`true`/`false`), `business_id` and `has_pos=true` (devices that reported a Main POS) filter the list. `follows_features: false` marks a device whose app does not obey the switches of its business yet. |
 | `POST` | `/v1/admin/devices:batch` | `{ids: [...], op: "delete"\|"assign_group"\|"remove_group"}` |
 | `GET` | `/v1/admin/devices/:device_id` | |
 | `DELETE` | `/v1/admin/devices/:device_id` | Hard delete. |
@@ -906,13 +906,17 @@ included. How they work, and what each `status` means:
 | `GET` | `/v1/admin/devices/:device_id/pos-catalog` | Asks the POS which commands it knows: `{restaurant_id, stopped, commands: [{action, title, group, changes_data, store_approval, parameters}]}`. |
 | `POST` | `/v1/admin/devices/:device_id/pos-commands` | `{action, parameters?, dry_run?, command_id?, agent?, expires_in?}`. `202` with the command, still `QUEUED`; ask for it to see how it ends. |
 | `POST` | `/v1/admin/devices/:device_id/pos-stop` | Emergency stop: cancels what is queued, and the POS refuses every command until an admin of the restaurant turns commands on again at the tablet. `{stopped: true}`; `424 POS_NO_ANSWER` when the POS has not confirmed it yet: the server keeps trying, and takes no new commands for the device until it has (`pos.stopping` in device items). |
-| `GET` | `/v1/admin/pos-commands` | The history, newest first, without `answer`. Filters: `business_id`, `device_id`, `status`. |
+| `GET` | `/v1/admin/pos-commands` | The history, newest first, without `answer`. Filters: `business_id`, `device_id`, `status`, `agent_key_id`. |
 | `GET` | `/v1/admin/pos-commands/:command_id` | |
 | `POST` | `/v1/admin/pos-commands/:command_id/approve` | Sends a `PLANNED` command of an AI agent, exactly as it was planned; it then has 10 minutes. Read its `parameters` first; `message` and `answer` are those of its dry run. `409 CONFLICT` when it is not waiting for approval (any more). |
 | `POST` | `/v1/admin/pos-commands/:command_id/cancel` | Returns the command. Not `final` yet: the POS has not confirmed it, and the server keeps trying. `409 CONFLICT` when it has already ended, or is a dry run that was sent. |
 | `GET` | `/v1/admin/pos-agent-keys` | The keys of AI agents ([pos-mcp](../../docs/pos-mcp.md)), newest first: `{items: [{id, name, last4, admin, business_id, device_id, restaurant_id, created_at, expires_at, last_used_at, revoked_at}]}`. |
 | `POST` | `/v1/admin/pos-agent-keys` | `{device_id, name, expires_days?}`: a key for the Main POS on this device. `name`: up to 40 characters, the agent as the records and the tablet show it. 1 to 365 days, default 90. `201` with the row above and `key`, this once. |
 | `POST` | `/v1/admin/pos-agent-keys/:key_id/revoke` | For good. Also cancels the plans made with it. |
+| `GET` | `/v1/admin/pos-chats` | The conversations of the [Command Center](../../docs/pos-command-center.md), newest first. Filter: `device_id`. `ai` next to `items` names the AI, `""` when there is none. Items have `first_question` in place of `questions` and `commands`. |
+| `POST` | `/v1/admin/pos-chats` | `{device_id, question}` starts one. `202` with the conversation; ask for it until its last question is not `RUNNING`. |
+| `GET` | `/v1/admin/pos-chats/:chat_id` | `{id, device_id, business_id, restaurant_id, admin, admin_id, created_at, closes_at, questions, commands}` |
+| `POST` | `/v1/admin/pos-chats/:chat_id/questions` | `{question}`, `202` with the question. `403 FORBIDDEN` for anybody but the person who started it, `409 CONFLICT` while the last question is worked on or when the conversation has ended. |
 
 - `command_id`: 8 to 100 characters, made by the server when left out. Send the
   same id and command again after a lost answer: you get the command that is
@@ -927,12 +931,27 @@ included. How they work, and what each `status` means:
 {
   "id": 12, "command_id": "6b1f…", "business_id": 2, "device_id": "176017615",
   "restaurant_id": "…", "action": "menu.set_price", "dry_run": false,
-  "parameters": { … }, "requested_by": "admin", "agent": "",
+  "title": "Change an item's price", "changes_data": true, "store_approval": false,
+  "warnings": null,              // of the POS, from its answer
+  "parameters": { … }, "requested_by": "admin", "agent": "", "agent_key_id": 0,
   "approved_by": "", "approved_at": null,   // of a command an AI agent planned
   "status": "SUCCEEDED", "final": true, "error": "", "message": "…",
   "answer": { … },               // the POS's own answer, null until there is one
   "cancel_requested_by": "",
   "created_at": "…", "expires_at": "…", "finished_at": "…"   // null while open
+}
+```
+
+A question of a conversation:
+
+```jsonc
+{
+  "id": 7, "question": "…", "answer": "…",
+  "status": "DONE",              // RUNNING, DONE, FAILED
+  "problem": "",                 // why it failed
+  "steps": [{ "tool": "update_item_price", "command_id": "…" }],   // or "problem" in place of "command_id"
+  "ai": "OpenAI gpt-6.2-sol", "input_tokens": 11462, "output_tokens": 80,
+  "created_at": "…", "finished_at": "…"
 }
 ```
 

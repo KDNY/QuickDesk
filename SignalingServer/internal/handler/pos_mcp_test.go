@@ -100,7 +100,7 @@ func newMCPTest(t *testing.T) *mcpTest {
 	_, m.key, err = m.keys.Create(ctx, "111111111", "Claude", 0, service.PosCommandBy{AdminID: 7, Name: "kim"})
 	check(err)
 	router := gin.New()
-	router.Any("/v1/mcp", NewPosMCPHandler(m.commands, m.keys, "test").Handle)
+	router.Any("/v1/mcp", NewPosMCPHandler(m.keys, "test").Handle)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	m.url = server.URL + "/v1/mcp"
@@ -160,6 +160,9 @@ func TestPosMCPTools(t *testing.T) {
 		}
 		if tool.Annotations.ReadOnlyHint == (wantDry || tool.Name == "cancel_command") {
 			t.Errorf("%s: read only %v", tool.Name, tool.Annotations.ReadOnlyHint)
+		}
+		if d := tool.Annotations.DestructiveHint; (d != nil && !*d) != (tool.Name == "cancel_command") {
+			t.Errorf("%s: not destructive", tool.Name)
 		}
 		for _, no := range []string{"shell", "sql", "exec", "pay", "refund", "stop"} {
 			if strings.Contains(tool.Name, no) {
@@ -269,12 +272,18 @@ func TestPosMCPSignIn(t *testing.T) {
 	}
 }
 
+// signIn does what AdminAuth.Required does for a super admin.
+func signIn(c *gin.Context, id uint) {
+	c.Set("auth.admin_id", id)
+	c.Set("auth.admin", &models.AdminUser{ID: id, Username: "kim", Role: models.RoleSuperAdmin})
+}
+
 // Admins approve; a key can't, and the endpoints of the key service work.
 func TestPosAgentKeyEndpoints(t *testing.T) {
 	m := newMCPTest(t)
 	h := NewAdminPosCommandsHandler(m.commands, m.keys)
 	router := gin.New()
-	router.Use(func(c *gin.Context) { c.Set("user_id", uint(7)); c.Set("username", "kim") })
+	router.Use(func(c *gin.Context) { signIn(c, 7) })
 	router.POST("/pos-agent-keys", h.CreateKey)
 	router.GET("/pos-agent-keys", h.ListKeys)
 	router.POST("/pos-agent-keys/:key_id/revoke", h.RevokeKey)
@@ -310,4 +319,73 @@ func TestPosAgentKeyEndpoints(t *testing.T) {
 	do("POST", "/pos-agent-keys/99/revoke", "", 404)
 	do("POST", "/pos-agent-keys", `{"device_id":"111111111","name":""}`, 400)
 	do("POST", "/pos-commands/none/approve", "", 404)
+}
+
+// oneAnswerAI plans a price and then says so.
+type oneAnswerAI struct{}
+
+func (oneAnswerAI) Name() string                                         { return "Test ai" }
+func (oneAnswerAI) Question(text string) json.RawMessage                 { return mustMarshal(text) }
+func (oneAnswerAI) Result(_ service.AICall, text string) json.RawMessage { return mustMarshal(text) }
+func (oneAnswerAI) Reply(_ context.Context, _ string, _ []service.PosAgentTool, items []json.RawMessage) (service.AIReply, error) {
+	if len(items) == 1 {
+		return service.AIReply{Calls: []service.AICall{{ID: "1", Tool: "update_item_price", Arguments: json.RawMessage(`{"item_name":"Pad Thai","price":15.95}`)}}}, nil
+	}
+	return service.AIReply{Text: "Planned."}, nil
+}
+
+func TestPosChatEndpoints(t *testing.T) {
+	m := newMCPTest(t)
+	chats, err := service.NewPosChatService(m.keys, oneAnswerAI{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := uint(7)
+	h, commands := NewAdminPosChatsHandler(chats), NewAdminPosCommandsHandler(m.commands, m.keys)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { signIn(c, admin) })
+	router.GET("/pos-chats", h.List)
+	router.POST("/pos-chats", h.Start)
+	router.GET("/pos-chats/:chat_id", h.Get)
+	router.POST("/pos-chats/:chat_id/questions", h.Ask)
+	router.GET("/pos-commands", commands.List)
+	do := func(method, path, body string, want int) map[string]any {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	made := do("POST", "/pos-chats", `{"device_id":"111111111","question":"Pad Thai to 15.95"}`, 202)
+	path := "/pos-chats/" + string(mustMarshal(made["id"]))
+	var chat map[string]any
+	m.until("the answer", func() bool {
+		chat = do("GET", path, "", 200)
+		return chat["questions"].([]any)[0].(map[string]any)["status"] == "DONE"
+	})
+	list := chat["commands"].([]any)
+	plan := list[len(list)-1].(map[string]any)
+	if plan["status"] != "PLANNED" || plan["message"] != "Pad Thai: 14.95 to 15.95" || plan["title"] == "" || plan["changes_data"] != true || plan["parameters"].(map[string]any)["price"] != 15.95 {
+		t.Fatalf("plan %v", plan)
+	}
+	if strings.Contains(string(mustMarshal(chat)), "items") {
+		t.Fatal("what the AI keeps is shown")
+	}
+	all := do("GET", "/pos-chats?device_id=111111111", "", 200)
+	if item := all["items"].([]any)[0].(map[string]any); all["ai"] != "Test ai" || item["first_question"] != "Pad Thai to 15.95" || item["admin"] != "kim" {
+		t.Fatalf("list %v", all)
+	}
+	if got := do("GET", "/pos-commands?status=PLANNED&agent_key_id="+string(mustMarshal(made["id"])), "", 200); len(got["items"].([]any)) != 1 {
+		t.Fatalf("plans %v", got)
+	}
+	do("GET", "/pos-chats/1", "", 404) // that is the key of the test
+	do("GET", "/pos-chats/99", "", 404)
+	do("POST", "/pos-chats", `{"device_id":"999999999","question":"Hi"}`, 404)
+	do("POST", path+"/questions", `{"question":""}`, 400)
+	admin = 8
+	do("POST", path+"/questions", `{"question":"Hi"}`, 403)
 }

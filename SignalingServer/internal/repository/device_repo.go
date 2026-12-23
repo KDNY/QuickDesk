@@ -203,6 +203,7 @@ type AdminListParams struct {
 	Sort, Order string
 	Search, OS  string
 	BusinessID  uint // 0 = all
+	HasPos      bool // only devices with a DialPOS Main POS
 	// Online keeps only devices for which OnlineIDs membership equals it; nil
 	// means no filter. Presence lives in Redis, so the caller supplies the IDs.
 	Online    *bool
@@ -222,6 +223,9 @@ func (r *DeviceRepository) ListAdmin(ctx context.Context, p AdminListParams) ([]
 	query := r.db.WithContext(ctx).Model(&models.Device{})
 	if p.BusinessID != 0 {
 		query = query.Where("business_id = ?", p.BusinessID)
+	}
+	if p.HasPos {
+		query = query.Where("pos_device_id <> ''")
 	}
 	if p.Search != "" {
 		like := "%" + p.Search + "%"

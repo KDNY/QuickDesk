@@ -282,6 +282,7 @@ CREATE INDEX IF NOT EXISTS idx_pos_commands_status      ON pos_commands(status);
 ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS agent_key_id BIGINT       NOT NULL DEFAULT 0;   -- 0 = an administrator's own session
 ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS approved_by  VARCHAR(100) NOT NULL DEFAULT '';  -- of a command an AI agent planned
 ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS approved_at  TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_pos_commands_agent_key_id ON pos_commands(agent_key_id);
 
 -- Keys for AI agents (MCP). One key works for one restaurant.
 CREATE TABLE IF NOT EXISTS pos_agent_keys (
@@ -300,6 +301,28 @@ CREATE TABLE IF NOT EXISTS pos_agent_keys (
     last_used_at  TIMESTAMPTZ,
     revoked_at    TIMESTAMPTZ
 );
+ALTER TABLE pos_agent_keys ADD COLUMN IF NOT EXISTS chat BOOLEAN NOT NULL DEFAULT FALSE;  -- a conversation in the Command Center; nobody has its key
+
+-- The questions of a conversation in the Command Center.
+CREATE TABLE IF NOT EXISTS pos_chat_turns (
+    id            BIGSERIAL PRIMARY KEY,
+    key_id        BIGINT       NOT NULL,             -- pos_agent_keys, with chat
+    business_id   BIGINT       NOT NULL,
+    question      TEXT         NOT NULL,             -- encrypted by the server (ACCESS_CODE_KEY)
+    answer        TEXT         NOT NULL DEFAULT '',  -- encrypted
+    items         TEXT         NOT NULL DEFAULT '',  -- encrypted; what the AI is shown again
+    steps         TEXT         NOT NULL DEFAULT '[]',
+    status        VARCHAR(20)  NOT NULL,             -- RUNNING, DONE, FAILED
+    problem       VARCHAR(300) NOT NULL DEFAULT '',
+    model         VARCHAR(100) NOT NULL,
+    input_tokens  BIGINT       NOT NULL DEFAULT 0,
+    output_tokens BIGINT       NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    finished_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_pos_chat_turns_key_id      ON pos_chat_turns(key_id);
+CREATE INDEX IF NOT EXISTS idx_pos_chat_turns_business_id ON pos_chat_turns(business_id);
+CREATE INDEX IF NOT EXISTS idx_pos_chat_turns_status      ON pos_chat_turns(status);
 
 -- ---------------------------------------------------------------
 -- Dynamic settings (single row)
