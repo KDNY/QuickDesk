@@ -267,7 +267,7 @@ CREATE TABLE IF NOT EXISTS pos_commands (
     admin_id       BIGINT       NOT NULL,
     requested_by   VARCHAR(100) NOT NULL,
     agent          VARCHAR(100) NOT NULL DEFAULT '',
-    status         VARCHAR(20)  NOT NULL,             -- open: QUEUED, SENT, WAITING; the rest are final
+    status         VARCHAR(20)  NOT NULL,             -- not final: PLANNED, QUEUED, SENT, WAITING
     error_code     VARCHAR(50)  NOT NULL DEFAULT '',
     cancel_by      VARCHAR(100) NOT NULL DEFAULT '',
     expires_at     TIMESTAMPTZ  NOT NULL,
@@ -279,6 +279,27 @@ CREATE TABLE IF NOT EXISTS pos_commands (
 CREATE INDEX IF NOT EXISTS idx_pos_commands_business_id ON pos_commands(business_id);
 CREATE INDEX IF NOT EXISTS idx_pos_commands_device_id   ON pos_commands(device_id);
 CREATE INDEX IF NOT EXISTS idx_pos_commands_status      ON pos_commands(status);
+ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS agent_key_id BIGINT       NOT NULL DEFAULT 0;   -- 0 = an administrator's own session
+ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS approved_by  VARCHAR(100) NOT NULL DEFAULT '';  -- of a command an AI agent planned
+ALTER TABLE pos_commands ADD COLUMN IF NOT EXISTS approved_at  TIMESTAMPTZ;
+
+-- Keys for AI agents (MCP). One key works for one restaurant.
+CREATE TABLE IF NOT EXISTS pos_agent_keys (
+    id            BIGSERIAL PRIMARY KEY,
+    name          VARCHAR(100) NOT NULL,
+    key_hash      VARCHAR(64)  UNIQUE NOT NULL,  -- SHA-256; the key itself is shown once and never stored
+    last4         VARCHAR(4)   NOT NULL,
+    admin_id      BIGINT       NOT NULL,         -- works only while this administrator is an active super admin
+    admin_name    VARCHAR(100) NOT NULL,
+    business_id   BIGINT       NOT NULL,
+    device_id     VARCHAR(9)   NOT NULL,
+    restaurant_id VARCHAR(128) NOT NULL,
+    pos_device_id VARCHAR(128) NOT NULL,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    expires_at    TIMESTAMPTZ  NOT NULL,
+    last_used_at  TIMESTAMPTZ,
+    revoked_at    TIMESTAMPTZ
+);
 
 -- ---------------------------------------------------------------
 -- Dynamic settings (single row)

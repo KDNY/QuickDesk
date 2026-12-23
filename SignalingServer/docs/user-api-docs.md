@@ -908,7 +908,11 @@ included. How they work, and what each `status` means:
 | `POST` | `/v1/admin/devices/:device_id/pos-stop` | Emergency stop: cancels what is queued, and the POS refuses every command until an admin of the restaurant turns commands on again at the tablet. `{stopped: true}`; `424 POS_NO_ANSWER` when the POS has not confirmed it yet: the server keeps trying, and takes no new commands for the device until it has (`pos.stopping` in device items). |
 | `GET` | `/v1/admin/pos-commands` | The history, newest first, without `answer`. Filters: `business_id`, `device_id`, `status`. |
 | `GET` | `/v1/admin/pos-commands/:command_id` | |
+| `POST` | `/v1/admin/pos-commands/:command_id/approve` | Sends a `PLANNED` command of an AI agent, exactly as it was planned; it then has 10 minutes. Read its `parameters` first; `message` and `answer` are those of its dry run. `409 CONFLICT` when it is not waiting for approval (any more). |
 | `POST` | `/v1/admin/pos-commands/:command_id/cancel` | Returns the command. Not `final` yet: the POS has not confirmed it, and the server keeps trying. `409 CONFLICT` when it has already ended, or is a dry run that was sent. |
+| `GET` | `/v1/admin/pos-agent-keys` | The keys of AI agents ([pos-mcp](../../docs/pos-mcp.md)), newest first: `{items: [{id, name, last4, admin, business_id, device_id, restaurant_id, created_at, expires_at, last_used_at, revoked_at}]}`. |
+| `POST` | `/v1/admin/pos-agent-keys` | `{device_id, name, expires_days?}`: a key for the Main POS on this device. `name`: up to 40 characters, the agent as the records and the tablet show it. 1 to 365 days, default 90. `201` with the row above and `key`, this once. |
+| `POST` | `/v1/admin/pos-agent-keys/:key_id/revoke` | For good. Also cancels the plans made with it. |
 
 - `command_id`: 8 to 100 characters, made by the server when left out. Send the
   same id and command again after a lost answer: you get the command that is
@@ -924,6 +928,7 @@ included. How they work, and what each `status` means:
   "id": 12, "command_id": "6b1f…", "business_id": 2, "device_id": "176017615",
   "restaurant_id": "…", "action": "menu.set_price", "dry_run": false,
   "parameters": { … }, "requested_by": "admin", "agent": "",
+  "approved_by": "", "approved_at": null,   // of a command an AI agent planned
   "status": "SUCCEEDED", "final": true, "error": "", "message": "…",
   "answer": { … },               // the POS's own answer, null until there is one
   "cancel_requested_by": "",

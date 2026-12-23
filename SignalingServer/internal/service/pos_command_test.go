@@ -219,7 +219,7 @@ func (p *posTest) want(id string, status models.PosCommandStatus) *models.PosCom
 	p.Helper()
 	row, err := p.s.Get(context.Background(), id)
 	must(p.T, err)
-	if row.Status != status || (row.FinishedAt != nil) == (status == models.PosCommandQueued || status == models.PosCommandSent || status == models.PosCommandWaiting) {
+	if row.Status != status || (row.FinishedAt != nil) == (status == models.PosCommandPlanned || status == models.PosCommandQueued || status == models.PosCommandSent || status == models.PosCommandWaiting) {
 		p.Fatalf("%s is %s (%s %q, finished %v), want %s", id, row.Status, row.ErrorCode, row.Message, row.FinishedAt, status)
 	}
 	return row

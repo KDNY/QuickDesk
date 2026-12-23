@@ -22,13 +22,18 @@ import (
 //	POST /v1/admin/devices/:device_id/pos-stop
 //	GET  /v1/admin/pos-commands
 //	GET  /v1/admin/pos-commands/:command_id
+//	POST /v1/admin/pos-commands/:command_id/approve
 //	POST /v1/admin/pos-commands/:command_id/cancel
+//	GET  /v1/admin/pos-agent-keys
+//	POST /v1/admin/pos-agent-keys
+//	POST /v1/admin/pos-agent-keys/:key_id/revoke
 type AdminPosCommandsHandler struct {
 	commands *service.PosCommandService
+	keys     *service.PosAgentKeyService
 }
 
-func NewAdminPosCommandsHandler(commands *service.PosCommandService) *AdminPosCommandsHandler {
-	return &AdminPosCommandsHandler{commands: commands}
+func NewAdminPosCommandsHandler(commands *service.PosCommandService, keys *service.PosAgentKeyService) *AdminPosCommandsHandler {
+	return &AdminPosCommandsHandler{commands: commands, keys: keys}
 }
 
 func posCommandBy(c *gin.Context) service.PosCommandBy {
@@ -104,6 +109,15 @@ func (h *AdminPosCommandsHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, NewCursorPage(items, next, total))
 }
 
+func (h *AdminPosCommandsHandler) Approve(c *gin.Context) {
+	row, err := h.commands.Approve(c.Request.Context(), c.Param("command_id"), posCommandBy(c))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, posCommandJSON(row))
+}
+
 func (h *AdminPosCommandsHandler) Cancel(c *gin.Context) {
 	row, err := h.commands.Cancel(c.Request.Context(), c.Param("command_id"), posCommandBy(c))
 	if err != nil {
@@ -133,7 +147,7 @@ func (h *AdminPosCommandsHandler) Catalog(c *gin.Context) {
 func writePosProblem(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		ProblemNotFound(c, ProblemCodeNotFound, "No such device or command")
+		ProblemNotFound(c, ProblemCodeNotFound, "No such device, command or key")
 	case errors.Is(err, service.ErrPosBadCommand):
 		ProblemBadRequest(c, ProblemCodeValidationFailed, err.Error())
 	case errors.Is(err, service.ErrPosTooMany):
@@ -143,7 +157,7 @@ func writePosProblem(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrPosNoPos):
 		ProblemConflict(c, httpx.CodeNoPos, err.Error())
 	case errors.Is(err, service.ErrPosCommandExists), errors.Is(err, service.ErrPosFinished), errors.Is(err, service.ErrPosStopping),
-		errors.Is(err, service.ErrPosDryRunSent):
+		errors.Is(err, service.ErrPosDryRunSent), errors.Is(err, service.ErrPosNotPlanned):
 		ProblemConflict(c, ProblemCodeConflict, err.Error())
 	case errors.Is(err, service.ErrPosNotDelivered), errors.Is(err, service.ErrPosNoAnswer), errors.Is(err, service.ErrPosBadAnswer),
 		errors.Is(err, errPosAnswerTooBig):
@@ -157,10 +171,62 @@ func posCommandJSON(r *models.PosCommand) gin.H {
 	return gin.H{
 		"id": r.ID, "command_id": r.CommandID, "business_id": r.BusinessID, "device_id": r.DeviceID, "restaurant_id": r.RestaurantID,
 		"action": r.Action, "dry_run": r.DryRun, "parameters": rawJSON(r.Parameters),
-		"requested_by": r.RequestedBy, "agent": r.Agent,
+		"requested_by": r.RequestedBy, "agent": r.Agent, "approved_by": r.ApprovedBy,
 		"status": r.Status, "final": r.FinishedAt != nil, "error": r.ErrorCode, "message": r.Message, "answer": rawJSON(r.Answer),
-		"cancel_requested_by": r.CancelBy,
-		"created_at":          r.CreatedAt, "expires_at": r.ExpiresAt, "finished_at": r.FinishedAt,
+		"cancel_requested_by": r.CancelBy, "approved_at": r.ApprovedAt,
+		"created_at": r.CreatedAt, "expires_at": r.ExpiresAt, "finished_at": r.FinishedAt,
+	}
+}
+
+type posAgentKeyReq struct {
+	DeviceID    string `json:"device_id"`
+	Name        string `json:"name"`
+	ExpiresDays int    `json:"expires_days"`
+}
+
+// CreateKey answers with the key itself, this once.
+func (h *AdminPosCommandsHandler) CreateKey(c *gin.Context) {
+	var req posAgentKeyReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	row, key, err := h.keys.Create(c.Request.Context(), req.DeviceID, req.Name, req.ExpiresDays, posCommandBy(c))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	item := posAgentKeyJSON(row)
+	item["key"] = key
+	c.JSON(http.StatusCreated, item)
+}
+
+func (h *AdminPosCommandsHandler) ListKeys(c *gin.Context) {
+	rows, err := h.keys.List(c.Request.Context())
+	if err != nil {
+		ProblemInternal(c, err.Error())
+		return
+	}
+	items := make([]gin.H, 0, len(rows))
+	for i := range rows {
+		items = append(items, posAgentKeyJSON(&rows[i]))
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *AdminPosCommandsHandler) RevokeKey(c *gin.Context) {
+	row, err := h.keys.Revoke(c.Request.Context(), parseUint(c.Param("key_id")), posCommandBy(c))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, posAgentKeyJSON(row))
+}
+
+func posAgentKeyJSON(k *models.PosAgentKey) gin.H {
+	return gin.H{
+		"id": k.ID, "name": k.Name, "last4": k.Last4, "admin": k.AdminName, "business_id": k.BusinessID, "device_id": k.DeviceID,
+		"restaurant_id": k.RestaurantID, "created_at": k.CreatedAt, "expires_at": k.ExpiresAt, "last_used_at": k.LastUsedAt, "revoked_at": k.RevokedAt,
 	}
 }
 

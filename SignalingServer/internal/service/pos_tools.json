@@ -1,0 +1,842 @@
+[
+  {
+    "action": "create_menu_item",
+    "title": "Add a menu item",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Item name."
+        },
+        "menu_group": {
+          "type": "string",
+          "description": "Menu group (the tab on the order screen)."
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Regular price."
+        },
+        "takeout_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Takeout price. 0 = same as the regular price."
+        },
+        "delivery_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Delivery price. 0 = same as the regular price."
+        },
+        "online_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Online price. 0 = same as the delivery or regular price."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description for guests."
+        },
+        "secondary_name": {
+          "type": "string",
+          "description": "Name in a second language."
+        },
+        "kitchen_name": {
+          "type": "string",
+          "description": "Short name for kitchen tickets."
+        },
+        "taxable": {
+          "type": "boolean",
+          "description": "Default: yes."
+        },
+        "allow_duplicate_name": {
+          "type": "boolean",
+          "description": "Allow a name that another menu group already uses."
+        }
+      },
+      "required": [
+        "name",
+        "menu_group",
+        "price"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "update_menu_item",
+    "title": "Change a menu item",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "item_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Menu item id."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Menu item name, when the id is not known."
+        },
+        "new_name": {
+          "type": "string",
+          "description": "New name."
+        },
+        "menu_group": {
+          "type": "string",
+          "description": "Move to this menu group."
+        },
+        "taxable": {
+          "type": "boolean",
+          "description": "Whether tax applies."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description for guests."
+        },
+        "secondary_name": {
+          "type": "string",
+          "description": "Name in a second language."
+        },
+        "kitchen_name": {
+          "type": "string",
+          "description": "Short name for kitchen tickets."
+        },
+        "allow_duplicate_name": {
+          "type": "boolean",
+          "description": "Allow a name that another menu group already uses."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "update_item_price",
+    "title": "Change an item's price",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "item_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Menu item id."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Menu item name, when the id is not known."
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "New price."
+        },
+        "price_type": {
+          "type": "string",
+          "enum": [
+            "regular",
+            "takeout",
+            "delivery",
+            "online"
+          ],
+          "description": "Which price. Default: regular."
+        }
+      },
+      "required": [
+        "price"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "disable_menu_item",
+    "title": "Take an item off the menu",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "item_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Menu item id."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Menu item name, when the id is not known."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "create_menu_category",
+    "title": "Add a reporting category",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Category name, e.g. Food or Beverage. Menu groups belong to a category."
+        },
+        "accounting_code": {
+          "type": "string",
+          "description": "Code for the accountant."
+        },
+        "taxable": {
+          "type": "boolean",
+          "description": "Default for new items. Default: yes."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "create_menu_group",
+    "title": "Add a menu group",
+    "group": "Menu",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Group name: the tab on the order screen."
+        },
+        "category": {
+          "type": "string",
+          "description": "Reporting category it belongs to."
+        },
+        "kitchen_station": {
+          "type": "string",
+          "enum": [
+            "Expo",
+            "Hot",
+            "Cold",
+            "Bar"
+          ],
+          "description": "Where its items are made. Default: Expo."
+        },
+        "secondary_name": {
+          "type": "string",
+          "description": "Name in a second language."
+        }
+      },
+      "required": [
+        "name",
+        "category"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "create_modifier_group",
+    "title": "Add a modifier group",
+    "group": "Modifiers",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Group name, e.g. Spice Level."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "The guest must choose. Default: no."
+        },
+        "min_select": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Fewest choices. Default: 1 when required, else 0."
+        },
+        "max_select": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Most choices. 0 = no limit. Default: 1 when required, else 0."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Option name."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Extra price. Default: 0."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The choices."
+        },
+        "item_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Offer it on these items only. Left out: every item without its own groups offers it."
+        },
+        "accept_side_effects": {
+          "type": "boolean",
+          "description": "Go ahead even if other items change. The refusal lists them."
+        }
+      },
+      "required": [
+        "name",
+        "options"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "create_modifier_option",
+    "title": "Add an option to a group",
+    "group": "Modifiers",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "modifier_group_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Modifier group id."
+        },
+        "modifier_group": {
+          "type": "string",
+          "description": "Modifier group name, when the id is not known."
+        },
+        "name": {
+          "type": "string",
+          "description": "Option name."
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Extra price. Default: 0."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "update_modifier_price",
+    "title": "Change an option's price",
+    "group": "Modifiers",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "option_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Option id."
+        },
+        "option_name": {
+          "type": "string",
+          "description": "Option name, when the id is not known."
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "New extra price."
+        }
+      },
+      "required": [
+        "price"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "assign_modifier_group",
+    "title": "Offer a modifier group on items",
+    "group": "Modifiers",
+    "changes_data": true,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "modifier_group_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Modifier group id."
+        },
+        "modifier_group": {
+          "type": "string",
+          "description": "Modifier group name, when the id is not known."
+        },
+        "item_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Menu item ids."
+        },
+        "accept_side_effects": {
+          "type": "boolean",
+          "description": "Go ahead even if other items change. The refusal lists them."
+        }
+      },
+      "required": [
+        "item_ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "find_order",
+    "title": "Find an order",
+    "group": "Orders",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "order_number": {
+          "type": "string",
+          "description": "Ticket number, e.g. 0025."
+        },
+        "table": {
+          "type": "string",
+          "description": "Table number or name."
+        },
+        "customer_name": {
+          "type": "string",
+          "description": "Part of the guest's name."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD: every order of that day. Default: orders that are open now."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_order_details",
+    "title": "Show an order",
+    "group": "Orders",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check, from find_order."
+        },
+        "order_number": {
+          "type": "string",
+          "description": "Ticket number of the check, e.g. 0025, 0025-1 or F0025."
+        },
+        "table": {
+          "type": "string",
+          "description": "Table number or name of the check."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "Business date of the order number, YYYY-MM-DD. Default: today."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "add_order_item",
+    "title": "Add an item to an order",
+    "group": "Orders",
+    "changes_data": true,
+    "store_approval": true,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check, from find_order."
+        },
+        "order_number": {
+          "type": "string",
+          "description": "Ticket number of the check, e.g. 0025, 0025-1 or F0025."
+        },
+        "table": {
+          "type": "string",
+          "description": "Table number or name of the check."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "Business date of the order number, YYYY-MM-DD. Default: today."
+        },
+        "expected_revision": {
+          "type": "integer",
+          "description": "The check's revision from get_order_details. Refused if the check changed since."
+        },
+        "item_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Menu item id."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Menu item name, when the id is not known."
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99,
+          "description": "How many. Default: 1."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the chosen options."
+        },
+        "note": {
+          "type": "string",
+          "description": "Note for the kitchen."
+        },
+        "open_price": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Price of one, for an open-price item only."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "split_check",
+    "title": "Split a check",
+    "group": "Orders",
+    "changes_data": true,
+    "store_approval": true,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check, from find_order."
+        },
+        "order_number": {
+          "type": "string",
+          "description": "Ticket number of the check, e.g. 0025, 0025-1 or F0025."
+        },
+        "table": {
+          "type": "string",
+          "description": "Table number or name of the check."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "Business date of the order number, YYYY-MM-DD. Default: today."
+        },
+        "expected_revision": {
+          "type": "integer",
+          "description": "The check's revision from get_order_details. Refused if the check changed since."
+        },
+        "split_type": {
+          "type": "string",
+          "enum": [
+            "even",
+            "amount",
+            "percentage",
+            "item",
+            "seat"
+          ],
+          "description": "How to split. Default: even."
+        },
+        "number_of_checks": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 20,
+          "description": "Number of checks. Required for an even split."
+        },
+        "percentages": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "description": "percentage: one per check, adding up to 100."
+        },
+        "amounts": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "description": "amount: the total of each check, tax included, adding up to the check's total."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "line_ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Line ids from get_order_details."
+              }
+            },
+            "required": [
+              "line_ids"
+            ],
+            "additionalProperties": false
+          },
+          "description": "item: the lines on each check. A line on several checks is shared."
+        },
+        "seats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "type": "string",
+                "description": "Seat number or name."
+              },
+              "line_ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Line ids from get_order_details."
+              }
+            },
+            "required": [
+              "seat",
+              "line_ids"
+            ],
+            "additionalProperties": false
+          },
+          "description": "seat: the lines each seat had. A line at several seats is shared."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "combine_checks",
+    "title": "Combine two checks",
+    "group": "Orders",
+    "changes_data": true,
+    "store_approval": true,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "from_order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check that closes, from find_order."
+        },
+        "from_order_number": {
+          "type": "string",
+          "description": "Ticket number of the check that closes, e.g. 0025, 0025-1 or F0025."
+        },
+        "from_table": {
+          "type": "string",
+          "description": "Table number or name of the check that closes."
+        },
+        "into_order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check that stays, from find_order."
+        },
+        "into_order_number": {
+          "type": "string",
+          "description": "Ticket number of the check that stays, e.g. 0025, 0025-1 or F0025."
+        },
+        "into_table": {
+          "type": "string",
+          "description": "Table number or name of the check that stays."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "Business date of the order number, YYYY-MM-DD. Default: today."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "transfer_table",
+    "title": "Move to another table",
+    "group": "Orders",
+    "changes_data": true,
+    "store_approval": true,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Id of the check, from find_order."
+        },
+        "order_number": {
+          "type": "string",
+          "description": "Ticket number of the check, e.g. 0025, 0025-1 or F0025."
+        },
+        "table": {
+          "type": "string",
+          "description": "Table number or name of the check."
+        },
+        "business_date": {
+          "type": "string",
+          "description": "Business date of the order number, YYYY-MM-DD. Default: today."
+        },
+        "expected_revision": {
+          "type": "integer",
+          "description": "The check's revision from get_order_details. Refused if the check changed since."
+        },
+        "to_table": {
+          "type": "string",
+          "description": "Table number or name to move to. It must be free."
+        }
+      },
+      "required": [
+        "to_table"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_tables",
+    "title": "Show tables",
+    "group": "Operations",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "free"
+          ],
+          "description": "Only tables with this status."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_device_status",
+    "title": "Check devices",
+    "group": "Operations",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_printer_status",
+    "title": "Check printers",
+    "group": "Operations",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_daily_sales",
+    "title": "Show sales",
+    "group": "Operations",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "First business date, YYYY-MM-DD. Default: today."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last business date. Default: the same as from."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "action": "get_item_sales",
+    "title": "Show item sales",
+    "group": "Operations",
+    "changes_data": false,
+    "store_approval": false,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "First business date, YYYY-MM-DD. Default: today."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last business date. Default: the same as from."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "How many items, best sellers first. Default: 20."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+]

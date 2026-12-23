@@ -333,7 +333,7 @@ func (s *BusinessService) Delete(ctx context.Context, id uint, typedName string)
 		if err := tx.Where("device_id IN (?)", devices).Delete(&models.DeviceGroupMember{}).Error; err != nil {
 			return err
 		}
-		for _, row := range []interface{}{&models.PosCommand{}, &models.Device{}, &models.User{}, &models.BusinessKey{}} {
+		for _, row := range []interface{}{&models.PosCommand{}, &models.PosAgentKey{}, &models.Device{}, &models.User{}, &models.BusinessKey{}} {
 			if err := tx.Where("business_id = ?", id).Delete(row).Error; err != nil {
 				return err
 			}
