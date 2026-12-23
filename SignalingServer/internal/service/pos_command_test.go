@@ -605,6 +605,13 @@ func TestPosSignerRefusesOtherKeys(t *testing.T) {
 	if s, err := NewPosCommandSigner("k1", " "); s != nil || err != nil {
 		t.Fatalf("no key: %v %v", s, err)
 	}
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	must(t, err)
+	sec1, err := x509.MarshalECPrivateKey(p256) // what openssl genpkey writes
+	must(t, err)
+	if s, err := NewPosCommandSigner("k1", base64.StdEncoding.EncodeToString(sec1)); s == nil || err != nil {
+		t.Fatalf("SEC 1 key: %v", err)
+	}
 	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	must(t, err)
 	der, err := x509.MarshalPKCS8PrivateKey(p384)

@@ -551,7 +551,8 @@ of its business (§8.6). The server remembers it; a device that never sent it is
 marked "Needs app update" in the admin pages. One heartbeat with it is enough.
 
 `pos` (Android, on a Main POS) says where a POS command can go: see
-[pos-commands](../../docs/pos-commands.md). The server ignores it for now.
+[pos-commands](../../docs/pos-commands.md). The last one is kept; admin device
+items show it as `pos` (`null`: none reported).
 
 Response:
 
@@ -739,6 +740,10 @@ Sending SDP/ICE before `auth_ok` causes the server to drop and close the
 connection. `signal_token` is single-use — it is `GETDEL`'d at first-frame
 auth and may not be re-presented on a different WS.
 
+The server drops frames from a client that are not JSON objects, and puts the
+client's own `client_id` on the rest. A host also gets `pos_command` frames
+from the server itself: see [pos-commands](../../docs/pos-commands.md).
+
 A host that goes offline mid-session causes the server to push
 `{"type":"error", "code":"PEER_DISCONNECTED"}` to all bound clients and close
 their WS. The client should record a `connections` entry with
@@ -750,7 +755,7 @@ their WS. The client should record a `connections` entry with
 
 Mounted at `/v1/admin/*`. All endpoints require an admin access token. Plain
 admins (`role: "admin"`) may only use `GET`, and not on settings or webhooks,
-which hold secrets. Everything else needs a super admin (`403 FORBIDDEN`). The
+which hold secrets, or on POS commands, which can name guests. Everything else needs a super admin (`403 FORBIDDEN`). The
 role is checked on every request, so a change takes effect at once.
 The admin web SPA in [`SignalingServer/web/`](../web/) is the reference
 consumer. Client implementers should consult the admin web source for exact
@@ -890,6 +895,42 @@ its API.
 
 ---
 
+### 8.7 POS commands
+
+Commands for the DialPOS Main POS on a device. Super admins only, reading
+included. How they work, and what each `status` means:
+[pos-commands](../../docs/pos-commands.md).
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/v1/admin/devices/:device_id/pos-catalog` | Asks the POS which commands it knows: `{restaurant_id, stopped, commands: [{action, title, group, changes_data, store_approval, parameters}]}`. |
+| `POST` | `/v1/admin/devices/:device_id/pos-commands` | `{action, parameters?, dry_run?, command_id?, agent?, expires_in?}`. `202` with the command, still `QUEUED`; ask for it to see how it ends. |
+| `POST` | `/v1/admin/devices/:device_id/pos-stop` | Emergency stop: cancels what is queued, and the POS refuses every command until an admin of the restaurant turns commands on again at the tablet. `{stopped: true}`; `424 POS_NO_ANSWER` when the POS has not confirmed it. |
+| `GET` | `/v1/admin/pos-commands` | The history, newest first, without `answer`. Filters: `business_id`, `device_id`, `status`. |
+| `GET` | `/v1/admin/pos-commands/:command_id` | |
+| `POST` | `/v1/admin/pos-commands/:command_id/cancel` | Returns the command. Not `final` yet: the POS has not confirmed it, and the server keeps trying. `409 CONFLICT` when it has already ended, or is a dry run that was sent. |
+
+- `command_id`: 8 to 100 characters, made by the server when left out. Send the
+  same id and command again after a lost answer: you get the command that is
+  already there. The same id with another command is `409 CONFLICT`.
+- `expires_in`: seconds the command may wait, 60 to 3600 (default 600).
+- `agent`: the AI agent that wrote it, for the records.
+- `409 FEATURE_OFF`: no signing key on this server, the owner's switch on the
+  POS is off, or the business is off. `409 NO_POS`: the device has not reported
+  a Main POS. `429`: 20 commands are already open for this device.
+
+```jsonc
+{
+  "id": 12, "command_id": "6b1f…", "business_id": 2, "device_id": "176017615",
+  "restaurant_id": "…", "action": "menu.set_price", "dry_run": false,
+  "parameters": { … }, "requested_by": "admin", "agent": "",
+  "status": "SUCCEEDED", "final": true, "error": "", "message": "…",
+  "answer": { … },               // the POS's own answer, null until there is one
+  "cancel_requested_by": "",
+  "created_at": "…", "expires_at": "…", "finished_at": "…"   // null while open
+}
+```
+
 ## 9. Error format
 
 Every non-2xx response is RFC 7807 problem-details with
@@ -920,13 +961,15 @@ Common `code` values:
 | `FORBIDDEN` | 403 | Authenticated but not allowed |
 | `DEVICE_OTHER_BUSINESS` | 403 | The device belongs to another business than the key |
 | `DEVICE_LIMIT_REACHED` | 403 / 409 | The business has no room for another device |
-| `FEATURE_OFF` | 403 | The business has this feature turned off |
+| `FEATURE_OFF` | 403 / 409 | The business has this feature turned off; 409: POS commands are off (§8.7) |
 | `INVALID_CODE` | 403 | Wrong access code (counts toward rate budget) |
 | `TOO_MANY_ATTEMPTS` | 403 | Rate limit hit; see `Retry-After` |
 | `DEVICE_NOT_FOUND` | 404 | No such `device_id` |
 | `NOT_FOUND` | 404 | Resource not found |
 | `CONFLICT` | 409 | Generic conflict |
 | `HOST_OFFLINE` | 409 | Verify reached an offline host |
+| `NO_POS` | 409 | The device has not reported a DialPOS Main POS |
+| `POS_NO_ANSWER` | 424 | The POS could not be reached, or gave no usable answer |
 | `RATE_LIMITED` | 429 | IP-level rate limit |
 | `INTERNAL` | 500 | Server bug — file an issue with `trace_id` |
 | `UNAVAILABLE` | 503 | Component degraded; see `/health` |

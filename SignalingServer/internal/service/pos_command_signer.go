@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	errPosKey   = errors.New("must be a P-256 private key: PKCS#8 DER in base64")
+	errPosKey   = errors.New("must be a P-256 private key: DER in base64")
 	errPosKeyID = errors.New("must be 1 to 32 letters, digits, dots, dashes or underscores")
 	posKeyID    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 )
@@ -52,6 +52,9 @@ func NewPosCommandSigner(keyID, key string) (*PosCommandSigner, error) {
 		return nil, errPosKey
 	}
 	parsed, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil { // openssl genpkey -outform DER writes the older SEC 1 form
+		parsed, err = x509.ParseECPrivateKey(der)
+	}
 	if err != nil {
 		return nil, errPosKey
 	}
