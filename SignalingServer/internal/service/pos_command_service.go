@@ -314,6 +314,7 @@ func (s *PosCommandService) cancelRow(tx *gorm.DB, row *models.PosCommand, by Po
 // confirmed it yet: the stop is kept, and until the POS confirms it the server
 // repeats it and takes no new commands for this tablet.
 func (s *PosCommandService) Stop(ctx context.Context, deviceID string, by PosCommandBy) error {
+	s.holdStop(deviceID, posAskTimeout) // sent below, not by the queue as well
 	var d models.Device
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", deviceID).First(&d).Error; err != nil {
@@ -357,13 +358,15 @@ func (s *PosCommandService) Stop(ctx context.Context, deviceID string, by PosCom
 // askStop sends the stop that is stored with the device, and forgets it once
 // the POS confirms it.
 func (s *PosCommandService) askStop(ctx context.Context, d *models.Device) error {
+	defer s.holdStop(d.DeviceID, posRetry)
 	a, err := s.askDevice(ctx, d, "stop", d.PosStopBy)
 	if err != nil {
 		return err
 	}
-	// OFF is as good: that POS refuses everything until it is turned on there.
-	if !a.Stopped && a.Error != "OFF" {
-		return fmt.Errorf("%w: %s", ErrPosBadAnswer, a.Error)
+	// Nothing else counts, not even OFF: that ends as soon as somebody turns
+	// commands on, or DialPOS gets a build with the key.
+	if !a.Stopped {
+		return fmt.Errorf("%w: %q", ErrPosBadAnswer, posCode(a.Error))
 	}
 	// Only this stop, not a newer one.
 	return s.db.WithContext(ctx).Model(&models.Device{}).Where("device_id = ? AND pos_stop_at = ?", d.DeviceID, d.PosStopAt).
@@ -394,13 +397,18 @@ func (s *PosCommandService) repeatStops(ctx context.Context, wg *sync.WaitGroup)
 
 func (s *PosCommandService) stopDue(deviceID string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	if now.Before(s.stops[deviceID]) {
-		return false
+	due := !s.now().Before(s.stops[deviceID])
+	s.mu.Unlock()
+	if due {
+		s.holdStop(deviceID, posAskTimeout)
 	}
-	s.stops[deviceID] = now.Add(posRetry)
-	return true
+	return due
+}
+
+func (s *PosCommandService) holdStop(deviceID string, wait time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stops[deviceID] = s.now().Add(wait)
 }
 
 // Catalog returns the commands the POS on this device knows, as the POS
@@ -415,7 +423,7 @@ func (s *PosCommandService) Catalog(ctx context.Context, deviceID, requestedBy s
 		return nil, err
 	}
 	if len(a.Commands) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrPosBadAnswer, a.Error)
+		return nil, fmt.Errorf("%w: %q", ErrPosBadAnswer, posCode(a.Error))
 	}
 	return a.raw, nil
 }
@@ -538,7 +546,7 @@ func (s *PosCommandService) start(ctx context.Context, row *models.PosCommand, a
 		s.finish(ctx, row, posEnd{Status: models.PosCommandRejected, Error: "WRONG_CLOCK",
 			Message: fmt.Sprintf("The tablet's clock is wrong: it shows %s and it is %s. The command was not sent.", utc(a.time()), utc(now))})
 		return
-	case a.Error == "EXPIRED":
+	case a.Error == "EXPIRED" && now.Before(row.CreatedAt.Add(posClockError+posLateMargin)):
 		// The clock is right, so commands were turned on a moment ago by a tablet
 		// that is a little fast. That passes.
 		s.later(ctx, row, posRetry)

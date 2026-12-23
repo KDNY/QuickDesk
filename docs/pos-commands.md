@@ -94,8 +94,8 @@ No frame at all (the connection dropped, or an older app) means the same as `NO_
 - **Only the right device.** The command holds the restaurant and POS it was made for. If the device moved to another business
   or reports another POS, it is not sent.
 - **Cancel and stop don't wait in the queue.** If the POS can't be reached, the server keeps trying. An emergency
-  stop also cancels everything that is queued, and until the tablet confirms it, the server takes no new command for it. A POS
-  that answers `OFF` counts as stopped: it refuses everything until it is turned on there.
+  stop also cancels everything that is queued, and until the tablet confirms it, the server takes no new command for it. Only
+  the POS's own `stopped` confirms it. `OFF` does not, and neither does pairing the tablet again.
 - **A command that only reads** (a sales report) can be recorded `CANCELLED` or `EXPIRED` although the POS still finished reading:
   the POS checks for that only before it starts. Nothing in the store changes.
 - A `pos_command_result` counts only from the host connection the command was sent on, and only for an `id` that is waiting.

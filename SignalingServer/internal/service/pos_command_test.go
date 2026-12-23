@@ -526,9 +526,13 @@ func TestPosStop(t *testing.T) {
 	}
 
 	must(t, p.s.Stop(ctx, "111111111", posAdmin))
-	p.tablet.off = true // refuses everything until it is turned on there
-	must(t, p.s.Stop(ctx, "111111111", posAdmin))
+	// Turned off, or a build without the key: that can end without anybody
+	// ending the stop, so it is no confirmation.
+	p.tablet.off = true
+	wantErr(t, "off", p.s.Stop(ctx, "111111111", posAdmin), ErrPosBadAnswer)
+	p.pass(posRetry)
 	p.tablet.off = false
+	p.pass(posRetry)
 	wantErr(t, "no POS", p.s.Stop(ctx, "222222222", posAdmin), ErrPosNoPos)
 	if n := raw(t, p.db, "SELECT COUNT(*) FROM devices WHERE pos_stop_at IS NOT NULL OR pos_stop_by <> ''"); n != "0" {
 		t.Fatalf("%s stops left", n)
@@ -670,6 +674,16 @@ func TestPosCommandAfterTurningOn(t *testing.T) {
 	p.want("command-1", models.PosCommandQueued)
 	p.pass(time.Minute)
 	p.want("command-1", models.PosCommandSucceeded)
+
+	// Turned on while the clock was far ahead: no use to wait for that.
+	p.tablet.onSince = p.clock.Add(time.Hour).UnixMilli()
+	p.create("command-2")
+	p.pass(0)
+	p.want("command-2", models.PosCommandQueued)
+	p.pass(posClockError + posLateMargin)
+	if row := p.want("command-2", models.PosCommandRejected); row.ErrorCode != "EXPIRED" {
+		t.Fatalf("row %+v", row)
+	}
 }
 
 func TestPosSignerRefusesOtherKeys(t *testing.T) {

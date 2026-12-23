@@ -283,12 +283,12 @@ func TestHeartbeatStoresThePos(t *testing.T) {
 	}
 	update("rest-1", "pos-1", false)
 	stored(`{"device_id":"pos-1","remote_commands":false,"restaurant_id":"rest-1","stopping":false}`)
-	// A stop stays when the tablet is paired again, but not for another restaurant.
+	// A stop stays when the tablet is paired again, whatever with.
 	if err := s.db.Exec("UPDATE devices SET pos_stop_at = NOW(), pos_stop_by = 'kim'").Error; err != nil {
 		t.Fatal(err)
 	}
 	update("rest-1", "pos-2", true)
 	stored(`{"device_id":"pos-2","remote_commands":true,"restaurant_id":"rest-1","stopping":true}`)
 	update("rest-2", "pos-2", true)
-	stored(`{"device_id":"pos-2","remote_commands":true,"restaurant_id":"rest-2","stopping":false}`)
+	stored(`{"device_id":"pos-2","remote_commands":true,"restaurant_id":"rest-2","stopping":true}`)
 }
