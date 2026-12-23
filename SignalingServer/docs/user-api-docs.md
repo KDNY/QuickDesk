@@ -905,7 +905,7 @@ included. How they work, and what each `status` means:
 |---|---|---|
 | `GET` | `/v1/admin/devices/:device_id/pos-catalog` | Asks the POS which commands it knows: `{restaurant_id, stopped, commands: [{action, title, group, changes_data, store_approval, parameters}]}`. |
 | `POST` | `/v1/admin/devices/:device_id/pos-commands` | `{action, parameters?, dry_run?, command_id?, agent?, expires_in?}`. `202` with the command, still `QUEUED`; ask for it to see how it ends. |
-| `POST` | `/v1/admin/devices/:device_id/pos-stop` | Emergency stop: cancels what is queued, and the POS refuses every command until an admin of the restaurant turns commands on again at the tablet. `{stopped: true}`; `424 POS_NO_ANSWER` when the POS has not confirmed it. |
+| `POST` | `/v1/admin/devices/:device_id/pos-stop` | Emergency stop: cancels what is queued, and the POS refuses every command until an admin of the restaurant turns commands on again at the tablet. `{stopped: true}`; `424 POS_NO_ANSWER` when the POS has not confirmed it yet: the server keeps trying, and takes no new commands for the device until it has (`pos.stopping` in device items). |
 | `GET` | `/v1/admin/pos-commands` | The history, newest first, without `answer`. Filters: `business_id`, `device_id`, `status`. |
 | `GET` | `/v1/admin/pos-commands/:command_id` | |
 | `POST` | `/v1/admin/pos-commands/:command_id/cancel` | Returns the command. Not `final` yet: the POS has not confirmed it, and the server keeps trying. `409 CONFLICT` when it has already ended, or is a dry run that was sent. |
@@ -917,7 +917,7 @@ included. How they work, and what each `status` means:
 - `agent`: the AI agent that wrote it, for the records.
 - `409 FEATURE_OFF`: no signing key on this server, the owner's switch on the
   POS is off, or the business is off. `409 NO_POS`: the device has not reported
-  a Main POS. `429`: 20 commands are already open for this device.
+  a Main POS. `409 CONFLICT`: a stop is not confirmed yet. `429`: 20 commands are already open for this device.
 
 ```jsonc
 {

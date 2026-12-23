@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS devices (
     pos_restaurant_id    VARCHAR(128) NOT NULL DEFAULT '',  -- the DialPOS Main POS on it (heartbeat); '' = none
     pos_device_id        VARCHAR(128) NOT NULL DEFAULT '',  -- the POS's own id, not device_id
     pos_remote_commands  BOOLEAN      NOT NULL DEFAULT FALSE,  -- the owner's switch on the POS is on
+    pos_stop_at          TIMESTAMPTZ,                       -- an emergency stop the POS has not confirmed yet
+    pos_stop_by          VARCHAR(100) NOT NULL DEFAULT '',
     access_code          TEXT,  -- encrypted by the server (ACCESS_CODE_KEY)
     logged_in            BOOLEAN      NOT NULL DEFAULT FALSE,  -- user intent; NEVER touched by WS churn
     last_seen_at         TIMESTAMPTZ,
@@ -117,6 +119,8 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS follows_features BOOLEAN NOT NULL D
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_restaurant_id VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_device_id VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_remote_commands BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_stop_at TIMESTAMPTZ;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_stop_by VARCHAR(100) NOT NULL DEFAULT '';
 ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
 CREATE INDEX IF NOT EXISTS idx_devices_business_id ON devices(business_id);

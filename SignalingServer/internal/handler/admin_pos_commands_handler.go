@@ -142,7 +142,8 @@ func writePosProblem(c *gin.Context, err error) {
 		ProblemConflict(c, httpx.CodeFeatureOff, err.Error())
 	case errors.Is(err, service.ErrPosNoPos):
 		ProblemConflict(c, httpx.CodeNoPos, err.Error())
-	case errors.Is(err, service.ErrPosCommandExists), errors.Is(err, service.ErrPosFinished), errors.Is(err, service.ErrPosDryRunSent):
+	case errors.Is(err, service.ErrPosCommandExists), errors.Is(err, service.ErrPosFinished), errors.Is(err, service.ErrPosStopping),
+		errors.Is(err, service.ErrPosDryRunSent):
 		ProblemConflict(c, ProblemCodeConflict, err.Error())
 	case errors.Is(err, service.ErrPosNotDelivered), errors.Is(err, service.ErrPosNoAnswer), errors.Is(err, service.ErrPosBadAnswer),
 		errors.Is(err, errPosAnswerTooBig):
@@ -176,5 +177,5 @@ func posJSON(d *models.Device) interface{} {
 	if d.PosDeviceID == "" {
 		return nil
 	}
-	return gin.H{"restaurant_id": d.PosRestaurantID, "device_id": d.PosDeviceID, "remote_commands": d.PosRemoteCommands}
+	return gin.H{"restaurant_id": d.PosRestaurantID, "device_id": d.PosDeviceID, "remote_commands": d.PosRemoteCommands, "stopping": d.PosStopAt != nil}
 }

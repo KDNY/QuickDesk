@@ -40,18 +40,21 @@ type tablet struct {
 	now    func() time.Time
 	slow   time.Duration // how far its clock is behind
 
-	mu       sync.Mutex
-	online   bool
-	off      bool // the owner's switch
-	needsOK  bool // changes wait for a manager
-	stopped  bool
-	log      map[string]string // command_id -> status
-	until    map[string]int64  // expires_at of a waiting command
-	runs     []string          // command_ids that really ran, in order
-	requests []string          // every request that got through
-	lose     map[string]error  // request -> what the server gets instead of the answer
-	drop     map[string]error  // request -> the tablet never gets it
-	onRun    func()
+	mu        sync.Mutex
+	online    bool
+	off       bool  // the owner's switch
+	onSince   int64 // by the tablet's clock
+	needsOK   bool  // changes wait for a manager
+	stopped   bool
+	restarted bool              // its list of commands waiting for a manager is gone
+	log       map[string]string // command_id -> status
+	until     map[string]int64  // expires_at of a waiting command
+	stops     int
+	runs      []string         // command_ids that really ran, in order
+	requests  []string         // every request that got through
+	lose      map[string]error // request -> what the server gets instead of the answer
+	drop      map[string]error // request -> the tablet never gets it
+	onRun     func()
 }
 
 func (d *tablet) HostConnected(string) bool { d.mu.Lock(); defer d.mu.Unlock(); return d.online }
@@ -107,14 +110,14 @@ func (d *tablet) answer(r posRequest) object {
 		return problem("OFF")
 	case r.DeviceID != "pos-1":
 		return problem("WRONG_DEVICE")
-	case r.IssuedAt > at+posClockError.Milliseconds(), at > r.ExpiresAt, r.ExpiresAt-r.IssuedAt > posRequestLife.Milliseconds():
+	case r.IssuedAt < d.onSince, r.IssuedAt > at+posClockError.Milliseconds(), at > r.ExpiresAt, r.ExpiresAt-r.IssuedAt > posRequestLife.Milliseconds():
 		return problem("EXPIRED")
 	}
 	known := func(id string) object {
 		status := d.log[id]
 		o := object{"schema_version": "1.0", "command_id": id, "status": status, "message": "m:" + status}
 		if status == "APPROVAL_REQUIRED" {
-			o["waiting"] = at <= d.until[id]
+			o["waiting"] = at <= d.until[id] && !d.restarted
 			o["error"] = status
 		}
 		return o
@@ -133,6 +136,7 @@ func (d *tablet) answer(r posRequest) object {
 		return object{"command_id": r.CommandID, "cancelled": true}
 	case "stop":
 		d.stopped = true
+		d.stops++
 		return object{"stopped": true}
 	case "list_commands":
 		return object{"restaurant_id": "rest-1", "commands": []object{{"action": "menu.set_price"}}}
@@ -355,7 +359,12 @@ func TestPosCommandWaitsForAManager(t *testing.T) {
 	p.tablet.log["command-1"] = "SUCCEEDED"       // a manager typed a PIN
 	p.pass(posAskAgain)
 	p.want("command-1", models.PosCommandSucceeded)
-	// Nobody approves the second.
+	// Nobody approves the second, and then the tablet restarts.
+	p.tablet.restarted = true
+	p.pass(posAskAgain)
+	if row := p.want("command-2", models.PosCommandWaiting); !strings.Contains(row.Message, "no longer") {
+		t.Fatalf("row %+v", row)
+	}
 	p.pass(11 * time.Minute)
 	p.want("command-2", models.PosCommandWaiting)
 	p.pass(2 * time.Minute)
@@ -436,6 +445,9 @@ func TestPosCancel(t *testing.T) {
 	p.create("command-1")
 	cancel("command-1")
 	p.want("command-1", models.PosCommandCancelled)
+	if n := raw(t, p.db, "SELECT COUNT(*) FROM audit_logs WHERE action = 'pos_command.end' AND details LIKE '%CANCELLED%'"); n != "1" {
+		t.Fatalf("%s ends recorded", n)
+	}
 	if len(p.tablet.requests) != 0 {
 		t.Fatalf("requests %v", p.tablet.requests)
 	}
@@ -495,20 +507,38 @@ func TestPosStop(t *testing.T) {
 	p.tablet.online = false
 	wantErr(t, "unreachable", p.s.Stop(ctx, "111111111", posAdmin), ErrPosNotDelivered)
 	p.want("command-2", models.PosCommandCancelled)
+	// Nothing new until the tablet has it, also after a restart of the server.
+	_, err := p.s.Create(ctx, "111111111", PosCommandInput{Action: "menu.set_price"}, posAdmin)
+	wantErr(t, "while stopping", err, ErrPosStopping)
+	p.s = NewPosCommandService(p.db, p.s.businesses, p.s.signer, p.tablet)
+	p.s.now = func() time.Time { return p.clock }
+	p.pass(posRetry)
 	p.tablet.online = true
+	p.tablet.lose["stop"] = ErrPosNoAnswer
 	p.pass(posRetry)
 	p.want("command-1", models.PosCommandCancelled)
+	delete(p.tablet.lose, "stop")
+	p.pass(posRetry)
+	p.pass(posRetry)
+	p.pass(posRetry)
+	if !p.tablet.stopped || p.tablet.stops != 2 {
+		t.Fatalf("stopped %v, %d stops", p.tablet.stopped, p.tablet.stops)
+	}
 
 	must(t, p.s.Stop(ctx, "111111111", posAdmin))
-	if !p.tablet.stopped {
-		t.Fatal("the tablet was not stopped")
+	p.tablet.off = true // refuses everything until it is turned on there
+	must(t, p.s.Stop(ctx, "111111111", posAdmin))
+	p.tablet.off = false
+	wantErr(t, "no POS", p.s.Stop(ctx, "222222222", posAdmin), ErrPosNoPos)
+	if n := raw(t, p.db, "SELECT COUNT(*) FROM devices WHERE pos_stop_at IS NOT NULL OR pos_stop_by <> ''"); n != "0" {
+		t.Fatalf("%s stops left", n)
 	}
 	p.tablet.needsOK = false
 	p.create("command-3")
 	p.pass(0)
 	p.want("command-3", models.PosCommandRejected)
 	p.ran()
-	if n := raw(t, p.db, "SELECT COUNT(*) FROM audit_logs WHERE action = 'pos_command.stop' AND admin_username = 'kim'"); n != "2" {
+	if n := raw(t, p.db, "SELECT COUNT(*) FROM audit_logs WHERE action = 'pos_command.stop' AND admin_username = 'kim'"); n != "3" {
 		t.Fatalf("%s stops recorded", n)
 	}
 }
@@ -598,6 +628,47 @@ func TestPosBiggestCommandFits(t *testing.T) {
 	}, posAdmin)
 	must(t, err)
 	p.pass(0)
+	p.want("command-1", models.PosCommandSucceeded)
+}
+
+func TestPosCommandTooLongOnceEscaped(t *testing.T) {
+	p := newPosTest(t)
+	for _, c := range []string{"<", `\"`} {
+		_, err := p.s.Create(context.Background(), "111111111", PosCommandInput{
+			Action: "menu.set_price", Parameters: json.RawMessage(`{"a":"` + strings.Repeat(c, 25_000) + `"}`),
+		}, posAdmin)
+		wantErr(t, c, err, ErrPosBadCommand)
+	}
+}
+
+// A command whose end stays unknown must not hold up the ones after it for days.
+func TestPosUnsettledCommandDoesNotBlockTheQueue(t *testing.T) {
+	p := newPosTest(t)
+	p.create("command-1")
+	p.tablet.lose["run"] = ErrPosNoAnswer
+	p.pass(0)
+	delete(p.tablet.lose, "run")
+	must(t, p.db.Exec(`UPDATE pos_commands SET pos_device_id = 'pos-0'`).Error) // the tablet was paired again
+	p.create("command-2")
+	p.pass(posAskAgain)
+	p.want("command-2", models.PosCommandQueued)
+	p.pass(posRequestLife + posClockError + posLateMargin)
+	p.want("command-1", models.PosCommandSent)
+	p.create("command-3")
+	p.pass(posAskAgain)
+	p.want("command-3", models.PosCommandSucceeded)
+	p.ran("command-1", "command-3")
+}
+
+// Commands were turned on just now, on a tablet that is a little fast.
+func TestPosCommandAfterTurningOn(t *testing.T) {
+	p := newPosTest(t)
+	p.tablet.slow = -time.Minute
+	p.tablet.onSince = p.clock.Add(time.Minute).UnixMilli()
+	p.create("command-1")
+	p.pass(0)
+	p.want("command-1", models.PosCommandQueued)
+	p.pass(time.Minute)
 	p.want("command-1", models.PosCommandSucceeded)
 }
 

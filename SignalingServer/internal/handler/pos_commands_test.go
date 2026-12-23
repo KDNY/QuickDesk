@@ -269,10 +269,18 @@ func TestHeartbeatStoresThePos(t *testing.T) {
 	}
 	stored(`null`)
 	update(body.Pos.RestaurantID, body.Pos.DeviceID, body.Pos.RemoteCommands)
-	stored(`{"device_id":"pos-1","remote_commands":true,"restaurant_id":"rest-1"}`)
+	stored(`{"device_id":"pos-1","remote_commands":true,"restaurant_id":"rest-1","stopping":false}`)
 	for _, bad := range []string{"", strings.Repeat("x", 129), "a\x00b", "\xff"} {
 		update("rest-1", bad, true)
 	}
 	update("rest-1", "pos-1", false)
-	stored(`{"device_id":"pos-1","remote_commands":false,"restaurant_id":"rest-1"}`)
+	stored(`{"device_id":"pos-1","remote_commands":false,"restaurant_id":"rest-1","stopping":false}`)
+	// A stop stays when the tablet is paired again, but not for another restaurant.
+	if err := s.db.Exec("UPDATE devices SET pos_stop_at = NOW(), pos_stop_by = 'kim'").Error; err != nil {
+		t.Fatal(err)
+	}
+	update("rest-1", "pos-2", true)
+	stored(`{"device_id":"pos-2","remote_commands":true,"restaurant_id":"rest-1","stopping":true}`)
+	update("rest-2", "pos-2", true)
+	stored(`{"device_id":"pos-2","remote_commands":true,"restaurant_id":"rest-2","stopping":false}`)
 }

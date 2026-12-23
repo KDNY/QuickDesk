@@ -90,17 +90,20 @@ No frame at all (the connection dropped, or an older app) means the same as `NO_
   proof 30 seconds after `expires_at`, by the tablet's own clock.
 - **A refusal of the question** (`OFF`, `EXPIRED`, …) says nothing about a command that was sent.
 - **In order.** A command isn't sent while an earlier one for the same device is `QUEUED` or `SENT`. One that waits for a manager
-  holds up nothing.
+  holds up nothing, and neither does one that is too old to start but whose end is still unknown.
 - **Only the right device.** The command holds the restaurant and POS it was made for. If the device moved to another business
   or reports another POS, it is not sent.
-- **Cancel and stop don't wait in the queue.** If the POS can't be reached, the queue keeps trying to cancel. An emergency
-  stop also cancels everything that is queued; `424` means that the tablet itself has not confirmed it.
+- **Cancel and stop don't wait in the queue.** If the POS can't be reached, the server keeps trying. An emergency
+  stop also cancels everything that is queued, and until the tablet confirms it, the server takes no new command for it. A POS
+  that answers `OFF` counts as stopped: it refuses everything until it is turned on there.
+- **A command that only reads** (a sales report) can be recorded `CANCELLED` or `EXPIRED` although the POS still finished reading:
+  the POS checks for that only before it starts. Nothing in the store changes.
 - A `pos_command_result` counts only from the host connection the command was sent on, and only for an `id` that is waiting.
   Everything a viewer sends gets the viewer's `client_id`; what isn't a JSON object is dropped.
 - Answers, `error` codes and `pos` are not signed. Another app on the device could take port 8770 while DialPOS is not running,
   and then read a request sent at that time or give a false answer. It can't change a request, and one is valid only for minutes.
-- Parameters and answers can name guests. They are encrypted in the database (`ACCESS_CODE_KEY`) and never logged. The audit log
-  keeps who, which AI agent, which restaurant and device, which action and how it ended.
+- Parameters and answers can name guests. They are encrypted in the database (`ACCESS_CODE_KEY`) and never logged. The audit log,
+  which every admin of the server can read, keeps who, which AI agent, which restaurant and device, which action and how it ended.
 
 ## Rules for the app
 - The app can't make or change a valid command: the signing key is only on the server.

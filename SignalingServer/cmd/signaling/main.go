@@ -155,7 +155,7 @@ func main() {
 	// The newest columns: without them no device could register and no key could
 	// be made.
 	for _, probe := range []string{"SELECT follows_features FROM devices LIMIT 1", "SELECT secret FROM business_keys LIMIT 1",
-		"SELECT pos_device_id FROM devices LIMIT 1", "SELECT status FROM pos_commands LIMIT 1"} {
+		"SELECT pos_device_id, pos_stop_at FROM devices LIMIT 1", "SELECT status FROM pos_commands LIMIT 1"} {
 		if err := db.Exec(probe).Error; err != nil {
 			log.Fatalf("Check columns: %v (migrations/001_init.sql not applied?)", err)
 		}
