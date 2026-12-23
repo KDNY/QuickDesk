@@ -19,6 +19,7 @@ import '../protocol/auth/spake2.dart' as spake2;
 import '../protocol/host_session.dart';
 import 'host_credential_store.dart';
 import 'input_injector.dart';
+import 'pos_command_carrier.dart';
 import 'screen_capture.dart';
 import 'skill_bridge.dart';
 import 'station_info.dart';
@@ -78,6 +79,7 @@ class HostController {
   HostCredentials? _creds;
   HostSession? _session;
   final StationInfoStore _stationInfo;
+  final _posCommands = PosCommandCarrier();
   Timer? _heartbeatTimer;
   DeviceFeatures _features = const DeviceFeatures();
   Timer? _featuresTimer;
@@ -232,6 +234,7 @@ class HostController {
         },
         onSkillMessage: (clientId, data) => SkillBridge.instance
             .handle(clientId, data, allowed: _features.aiTools),
+        onPosCommand: _posCommands.carry,
       );
       _session = session;
 
@@ -423,6 +426,7 @@ class HostController {
         deviceSecret: creds.deviceSecret!,
         restaurantName: info.restaurant,
         stationName: info.station,
+        pos: info.pos,
       );
     } on SignalingApiException catch (e) {
       // The key or the business was turned off: end the running sessions too.

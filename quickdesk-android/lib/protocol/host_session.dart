@@ -83,6 +83,9 @@ class HostSession {
   /// Returns the JSON reply to send back, or null for none.
   final Future<String?> Function(String clientId, String data)? onSkillMessage;
 
+  /// Carries a command from the server to the POS on this device. Returns the frame to send back, or null for none.
+  final Future<Map<String, dynamic>?> Function(Map<String, dynamic> frame)? onPosCommand;
+
   HostSessionState state = HostSessionState.idle;
   String? failureReason;
 
@@ -137,6 +140,7 @@ class HostSession {
     this.onInput,
     this.capabilities = '',
     this.onSkillMessage,
+    this.onPosCommand,
   });
 
   String get _hostJid => '$deviceId@quickdesk.local/$_hostResource';
@@ -147,6 +151,7 @@ class HostSession {
     _transport = WebSocketTransport(
       signalingUrl: signalingUrl,
       onMessage: _onSignalingMessage,
+      onPosCommand: _onPosCommand,
       onAuthOk: () {
         _log('host signaling auth_ok');
         // Now, not after the await below: a viewer's session-initiate can
@@ -230,6 +235,12 @@ class HostSession {
       _peers[clientId] = peer;
     }
     peer.enqueue(trimmed);
+  }
+
+  Future<void> _onPosCommand(Map<String, dynamic> frame) async {
+    // If the connection drops meanwhile the answer is lost; the server then asks with a `status` request.
+    final answer = await onPosCommand?.call(frame);
+    if (answer != null) _transport?.sendToServer(answer);
   }
 
   // ==================== 供 _HostPeer 使用的工具 ====================

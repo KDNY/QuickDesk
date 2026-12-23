@@ -21,12 +21,19 @@ import 'dart:io';
 
 const _authTimeout = Duration(seconds: 6);
 
+/// A command for the POS on this device, and its answer (docs/pos-commands.md). Between server and host only.
+const posCommandType = 'pos_command';
+const posCommandResultType = 'pos_command_result';
+
 class WebSocketTransport {
   final String signalingUrl;
 
   /// 业务消息回调：(xmlPayload, fromClientId)
   /// fromClientId 仅 host 角色有意义（区分并发客户端），client 角色可忽略。
   final void Function(String message, String? fromClientId) onMessage;
+
+  /// Host role only: a [posCommandType] frame written by the server itself.
+  final void Function(Map<String, dynamic> frame)? onPosCommand;
   final void Function()? onAuthOk;
   final void Function(int? code, String? reason)? onClose;
   final void Function(Object error)? onError;
@@ -36,10 +43,12 @@ class WebSocketTransport {
   bool _closed = false;
   Timer? _authTimer;
   String _selfClientId = '';
+  String _sessionId = '';
 
   WebSocketTransport({
     required this.signalingUrl,
     required this.onMessage,
+    this.onPosCommand,
     this.onAuthOk,
     this.onClose,
     this.onError,
@@ -124,7 +133,10 @@ class WebSocketTransport {
       if (json != null) {
         final type = json['type'];
         if (type == 'auth_ok') {
+          if (_authOk) return; // The first one is the server's. A later one could come from a viewer.
           _authOk = true;
+          final id = json['session_id'];
+          _sessionId = id is String ? id : '';
           _authTimer?.cancel();
           onAuthOk?.call();
           if (!authCompleter.isCompleted) authCompleter.complete();
@@ -140,6 +152,11 @@ class WebSocketTransport {
           }
           // auth_ok 之后的错误帧（HOST_OFFLINE/PEER_DISCONNECTED…）转交上层
           onMessage(trimmed, json['client_id'] as String?);
+          return;
+        }
+        if (type == posCommandType) {
+          // A viewer's frames also arrive here. Only the server and this app know the session id.
+          if (_authOk && _sessionId.isNotEmpty && json['session_id'] == _sessionId) onPosCommand?.call(json);
           return;
         }
         // 承载 Jingle XML 的信令封装 {client_id, payload}
@@ -172,6 +189,11 @@ class WebSocketTransport {
       'payload': message,
     };
     _ws!.add(jsonEncode(envelope));
+  }
+
+  /// Host role: a frame for the server itself, not for a viewer.
+  void sendToServer(Map<String, dynamic> frame) {
+    if (isConnected) _ws!.add(jsonEncode(frame));
   }
 
   void disconnect() {

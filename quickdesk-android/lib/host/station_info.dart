@@ -13,7 +13,31 @@ class StationInfo {
   final String restaurant;
   final String station;
 
-  const StationInfo({this.restaurant = '', this.station = ''});
+  /// Null when this device isn't a running Main POS that can take commands.
+  final PosAddress? pos;
+
+  const StationInfo({this.restaurant = '', this.station = '', this.pos});
+}
+
+/// Where the server can send a POS command: the ids go inside the signed command (docs/pos-commands.md).
+class PosAddress {
+  final String restaurantId;
+  final String deviceId;
+
+  /// The owner's switch on the POS.
+  final bool remoteCommands;
+
+  const PosAddress({required this.restaurantId, required this.deviceId, required this.remoteCommands});
+
+  static PosAddress? fromJson(Map<dynamic, dynamic> json) {
+    final restaurant = json['restaurantId'];
+    final device = json['deviceId'];
+    if (restaurant is! String || restaurant.isEmpty || device is! String || device.isEmpty) return null;
+    return PosAddress(restaurantId: restaurant, deviceId: device, remoteCommands: json['remoteCommands'] == true);
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'restaurant_id': restaurantId, 'device_id': deviceId, 'remote_commands': remoteCommands};
 }
 
 class StationInfoStore {
@@ -56,6 +80,7 @@ class StationInfoStore {
         return StationInfo(
           restaurant: name('restaurantName'),
           station: name('stationName'),
+          pos: PosAddress.fromJson(json),
         );
       })()
           .timeout(const Duration(seconds: 3));
@@ -69,11 +94,11 @@ class StationInfoStore {
   /// What the heartbeat sends: a typed name wins over DialPOS's, field by field.
   Future<StationInfo> load() async {
     final mine = await typed();
-    if (mine.restaurant.isNotEmpty && mine.station.isNotEmpty) return mine;
     final auto = await fromDialPos();
     return StationInfo(
       restaurant: mine.restaurant.isNotEmpty ? mine.restaurant : auto.restaurant,
       station: mine.station.isNotEmpty ? mine.station : auto.station,
+      pos: auto.pos,
     );
   }
 }
