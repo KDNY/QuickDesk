@@ -15,13 +15,14 @@ class PosCommandCarrier {
   /// The POS did not get the command, so it did not run.
   static const notDelivered = 'NOT_DELIVERED';
 
-  /// The POS got it but no answer came: it may have run. The server asks with a `status` request.
+  /// No usable answer came: it may have run, or still be running. The server asks with a `status` request.
   static const noAnswer = 'NO_ANSWER';
 
   /// The POS answered with more than [maxAnswer] bytes.
   static const answerTooBig = 'ANSWER_TOO_BIG';
 
-  static const maxAnswer = 1024 * 1024;
+  /// Small enough not to hold up the connection's own keep-alive on a slow network.
+  static const maxAnswer = 256 * 1024;
 
   final Uri pos;
   final Duration answerTimeout;
