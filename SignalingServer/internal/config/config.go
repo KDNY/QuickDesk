@@ -33,6 +33,9 @@ type SecurityConfig struct {
 	APIKey         string   // First app key of the home business; unused once that has a key
 	AllowedOrigins []string // Allowed Origin domains for WebClient; empty means disabled
 	AccessCodeKey  string   // Encrypts device access codes in the database; required
+	// Signs commands for the POS; empty = commands are off.
+	PosCommandKeyID string
+	PosCommandKey   string
 }
 
 // RecordingConfig controls where uploaded session-recording artifacts land and
@@ -148,6 +151,8 @@ func Load() *Config {
 	viper.SetDefault("API_KEY", "")
 	viper.SetDefault("ALLOWED_ORIGINS", "")
 	viper.SetDefault("ACCESS_CODE_KEY", "")
+	viper.SetDefault("POS_COMMAND_KEY_ID", "k1")
+	viper.SetDefault("POS_COMMAND_KEY", "")
 
 	viper.SetDefault("RECORDING_DIR", "data/recordings")
 	viper.SetDefault("RECORDING_MAX_UPLOAD_MB", 2048)
@@ -224,6 +229,8 @@ func Load() *Config {
 		APIKey:         viper.GetString("API_KEY"),
 		AllowedOrigins: allowedOrigins,
 		AccessCodeKey:  viper.GetString("ACCESS_CODE_KEY"),
+		PosCommandKeyID: viper.GetString("POS_COMMAND_KEY_ID"),
+		PosCommandKey:   viper.GetString("POS_COMMAND_KEY"),
 	}
 	// Playback tickets reuse the API key when no dedicated secret is set, so a
 	// self-hosted deployment that already gates its API gets working playback

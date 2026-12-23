@@ -10,6 +10,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"unicode"
 
 	"quickdesk/signaling/internal/models"
@@ -266,6 +267,17 @@ func (s *DeviceService) UpdateStationInfo(ctx context.Context, deviceID, restaur
 // switches of its business.
 func (s *DeviceService) SetFollowsFeatures(ctx context.Context, deviceID string) error {
 	return s.repo.SetFollowsFeatures(ctx, deviceID)
+}
+
+// UpdatePos stores where the device's POS commands go. An id that is missing or
+// too long is not one a command could be sent to, so nothing is stored.
+func (s *DeviceService) UpdatePos(ctx context.Context, deviceID, restaurantID, posDeviceID string, remoteCommands bool) error {
+	for _, id := range []string{restaurantID, posDeviceID} {
+		if id == "" || len(id) > 128 || strings.ContainsRune(id, 0) || !utf8.ValidString(id) {
+			return nil
+		}
+	}
+	return s.repo.UpdatePos(ctx, deviceID, restaurantID, posDeviceID, remoteCommands)
 }
 
 // Registrations returns the account's own records (remark, edited names) for

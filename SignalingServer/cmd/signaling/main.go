@@ -70,6 +70,10 @@ func main() {
 		log.Fatalf("ACCESS_CODE_KEY %v", err)
 	}
 	accesscode.Register(codeCipher)
+	posSigner, err := service.NewPosCommandSigner(cfg.Security.PosCommandKeyID, cfg.Security.PosCommandKey)
+	if err != nil {
+		log.Fatalf("POS_COMMAND_KEY or POS_COMMAND_KEY_ID %v", err)
+	}
 
 	log.Println("Connecting to databases...")
 	db := database.InitPostgreSQL(cfg)
@@ -101,6 +105,7 @@ func main() {
 			&models.DeviceGroupMember{},
 			&models.Webhook{},
 			&models.Preset{},
+			&models.PosCommand{},
 		); err != nil {
 			log.Printf("Warning: AutoMigrate error (continuing anyway): %v", err)
 		}
@@ -149,7 +154,8 @@ func main() {
 	}
 	// The newest columns: without them no device could register and no key could
 	// be made.
-	for _, probe := range []string{"SELECT follows_features FROM devices LIMIT 1", "SELECT secret FROM business_keys LIMIT 1"} {
+	for _, probe := range []string{"SELECT follows_features FROM devices LIMIT 1", "SELECT secret FROM business_keys LIMIT 1",
+		"SELECT pos_device_id FROM devices LIMIT 1", "SELECT status FROM pos_commands LIMIT 1"} {
 		if err := db.Exec(probe).Error; err != nil {
 			log.Fatalf("Check columns: %v (migrations/001_init.sql not applied?)", err)
 		}
@@ -229,6 +235,16 @@ func main() {
 	hostHandler := handler.NewHostHandler(deviceService, favoriteService, tokenService, presenceService, settingsService, rateLimitService, bus, businessService, cfg)
 	realtimeHandler := handler.NewRealtimeHandler(tokenService, bus, presenceService, deviceService, favoriteService, metricsService, redisClient, userService, businessService)
 
+	posCommandService := service.NewPosCommandService(db, businessService, posSigner, realtimeHandler)
+	go posCommandService.Run(context.Background())
+	if posSigner == nil {
+		log.Println("POS commands: off (POS_COMMAND_KEY is not set).")
+	} else if public, err := posSigner.PublicKey(); err != nil {
+		log.Fatalf("POS_COMMAND_KEY public half: %v", err)
+	} else {
+		log.Printf("POS commands: on. Public key for the DialPOS build: %s", public)
+	}
+
 	adminAuthHandler := handler.NewAdminAuthHandler(adminUserService, tokenService, auditService)
 	adminTOTPHandler := handler.NewAdminTOTPHandler(adminUserService, db)
 	adminAdminsHandler := handler.NewAdminAdminsHandler(adminUserService, tokenService, auditService)
@@ -236,6 +252,7 @@ func main() {
 	adminBusinessesHandler := handler.NewAdminBusinessesHandler(businessService, deviceService, realtimeHandler, tokenService, bus, auditService,
 		service.NewKeyEmailService(cfg.Email, settingsService))
 	adminDevicesHandler := handler.NewAdminDevicesHandler(deviceService, presenceService, bus, auditService, db)
+	adminPosCommandsHandler := handler.NewAdminPosCommandsHandler(posCommandService)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsService, bus, auditService)
 	adminPresetHandler := handler.NewAdminPresetHandler(presetService, auditService)
 	adminAuditHandler := handler.NewAdminAuditHandler(auditService)
@@ -460,6 +477,15 @@ func main() {
 		adminGuarded.POST("/devices:batch", func(c *gin.Context) {
 			adminDevicesHandler.Batch(c, groupService)
 		})
+
+		// Commands for the POS on a device. What they carry can name guests,
+		// so plain admins may not look either.
+		adminGuarded.GET("/devices/:device_id/pos-catalog", superAdminOnly, adminPosCommandsHandler.Catalog)
+		adminGuarded.POST("/devices/:device_id/pos-commands", adminPosCommandsHandler.Create)
+		adminGuarded.POST("/devices/:device_id/pos-stop", adminPosCommandsHandler.Stop)
+		adminGuarded.GET("/pos-commands", superAdminOnly, adminPosCommandsHandler.List)
+		adminGuarded.GET("/pos-commands/:command_id", superAdminOnly, adminPosCommandsHandler.Get)
+		adminGuarded.POST("/pos-commands/:command_id/cancel", adminPosCommandsHandler.Cancel)
 
 		// User → device bindings.
 		adminGuarded.GET("/device-bindings", adminDevicesHandler.ListBindings)

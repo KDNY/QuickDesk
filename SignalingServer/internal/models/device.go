@@ -39,6 +39,11 @@ type Device struct {
 	// Its app obeys the feature switches of its business. The app says so in a
 	// heartbeat; false means it needs the update.
 	FollowsFeatures bool `gorm:"not null;default:false" json:"follows_features"`
+	// The DialPOS Main POS on this device, as its app last reported it. All empty
+	// = it has none. See PosCommand.
+	PosRestaurantID   string `gorm:"size:128;not null;default:''" json:"-"`
+	PosDeviceID       string `gorm:"size:128;not null;default:''" json:"-"`
+	PosRemoteCommands bool   `gorm:"not null;default:false" json:"-"`
 	// Encrypted in the database; see package accesscode.
 	AccessCode string `gorm:"type:text;serializer:accesscode" json:"access_code"`
 

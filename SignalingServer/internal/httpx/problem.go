@@ -47,6 +47,10 @@ const (
 	CodeDeviceLimitReached  = "DEVICE_LIMIT_REACHED"
 	CodeFeatureOff          = "FEATURE_OFF"
 
+	// POS commands
+	CodeNoPos       = "NO_POS"
+	CodePosNoAnswer = "POS_NO_ANSWER"
+
 	// SMS
 	CodeSmsDisabled   = "SMS_DISABLED"
 	CodeSmsRateLimit  = "SMS_RATE_LIMIT"

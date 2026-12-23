@@ -100,6 +100,9 @@ CREATE TABLE IF NOT EXISTS devices (
     restaurant_name      VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
     station_name         VARCHAR(128) NOT NULL DEFAULT '',  -- reported by the device (heartbeat)
     follows_features     BOOLEAN      NOT NULL DEFAULT FALSE,  -- its app obeys the business's switches (heartbeat)
+    pos_restaurant_id    VARCHAR(128) NOT NULL DEFAULT '',  -- the DialPOS Main POS on it (heartbeat); '' = none
+    pos_device_id        VARCHAR(128) NOT NULL DEFAULT '',  -- the POS's own id, not device_id
+    pos_remote_commands  BOOLEAN      NOT NULL DEFAULT FALSE,  -- the owner's switch on the POS is on
     access_code          TEXT,  -- encrypted by the server (ACCESS_CODE_KEY)
     logged_in            BOOLEAN      NOT NULL DEFAULT FALSE,  -- user intent; NEVER touched by WS churn
     last_seen_at         TIMESTAMPTZ,
@@ -111,6 +114,9 @@ CREATE TABLE IF NOT EXISTS devices (
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS station_name    VARCHAR(128) NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS follows_features BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_restaurant_id VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_device_id VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS pos_remote_commands BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ALTER COLUMN access_code TYPE TEXT;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS business_id BIGINT NOT NULL DEFAULT 1 REFERENCES businesses(id);
 CREATE INDEX IF NOT EXISTS idx_devices_business_id ON devices(business_id);
@@ -237,6 +243,38 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS idx_audit_logs_admin_id   ON audit_logs(admin_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action     ON audit_logs(action);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+
+-- ---------------------------------------------------------------
+-- Commands for the DialPOS POS on a device: the queue and the history
+-- (docs/pos-commands.md)
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pos_commands (
+    id             BIGSERIAL PRIMARY KEY,
+    command_id     VARCHAR(100) UNIQUE NOT NULL,  -- the POS runs an id only once
+    business_id    BIGINT       NOT NULL,
+    device_id      VARCHAR(9)   NOT NULL,         -- no foreign key: the history outlives the device
+    restaurant_id  VARCHAR(128) NOT NULL,
+    pos_device_id  VARCHAR(128) NOT NULL,
+    action         VARCHAR(100) NOT NULL,
+    dry_run        BOOLEAN      NOT NULL DEFAULT FALSE,
+    parameters     TEXT         NOT NULL,             -- encrypted by the server (ACCESS_CODE_KEY)
+    answer         TEXT         NOT NULL DEFAULT '',  -- encrypted
+    message        TEXT         NOT NULL DEFAULT '',  -- encrypted
+    admin_id       BIGINT       NOT NULL,
+    requested_by   VARCHAR(100) NOT NULL,
+    agent          VARCHAR(100) NOT NULL DEFAULT '',
+    status         VARCHAR(20)  NOT NULL,             -- open: QUEUED, SENT, WAITING; the rest are final
+    error_code     VARCHAR(50)  NOT NULL DEFAULT '',
+    cancel_by      VARCHAR(100) NOT NULL DEFAULT '',
+    expires_at     TIMESTAMPTZ  NOT NULL,
+    signed_until   TIMESTAMPTZ,
+    next_at        TIMESTAMPTZ  NOT NULL,
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    finished_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_pos_commands_business_id ON pos_commands(business_id);
+CREATE INDEX IF NOT EXISTS idx_pos_commands_device_id   ON pos_commands(device_id);
+CREATE INDEX IF NOT EXISTS idx_pos_commands_status      ON pos_commands(status);
 
 -- ---------------------------------------------------------------
 -- Dynamic settings (single row)

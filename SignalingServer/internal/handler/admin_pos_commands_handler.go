@@ -1,0 +1,180 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"quickdesk/signaling/internal/httpx"
+	"quickdesk/signaling/internal/middleware"
+	"quickdesk/signaling/internal/models"
+	"quickdesk/signaling/internal/service"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// AdminPosCommandsHandler serves the commands for the POS on a device:
+//
+//	GET  /v1/admin/devices/:device_id/pos-catalog
+//	POST /v1/admin/devices/:device_id/pos-commands
+//	POST /v1/admin/devices/:device_id/pos-stop
+//	GET  /v1/admin/pos-commands
+//	GET  /v1/admin/pos-commands/:command_id
+//	POST /v1/admin/pos-commands/:command_id/cancel
+type AdminPosCommandsHandler struct {
+	commands *service.PosCommandService
+}
+
+func NewAdminPosCommandsHandler(commands *service.PosCommandService) *AdminPosCommandsHandler {
+	return &AdminPosCommandsHandler{commands: commands}
+}
+
+func posCommandBy(c *gin.Context) service.PosCommandBy {
+	return service.PosCommandBy{AdminID: middleware.MustAdminID(c), Name: middleware.CurrentAdmin(c).Username, IP: c.ClientIP()}
+}
+
+type posCommandReq struct {
+	CommandID  string          `json:"command_id"`
+	Action     string          `json:"action"`
+	Parameters json.RawMessage `json:"parameters"`
+	DryRun     bool            `json:"dry_run"`
+	Agent      string          `json:"agent"`
+	ExpiresIn  int             `json:"expires_in"` // seconds
+}
+
+func (h *AdminPosCommandsHandler) Create(c *gin.Context) {
+	var req posCommandReq
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256*1024)
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	if req.ExpiresIn < 0 || req.ExpiresIn > 24*3600 { // the service has the real limit; this keeps the multiplication safe
+		ProblemBadRequest(c, ProblemCodeValidationFailed, "expires_in is not valid")
+		return
+	}
+	row, err := h.commands.Create(c.Request.Context(), c.Param("device_id"), service.PosCommandInput{
+		CommandID: req.CommandID, Action: req.Action, Parameters: req.Parameters, DryRun: req.DryRun, Agent: req.Agent,
+		ExpiresIn: time.Duration(req.ExpiresIn) * time.Second,
+	}, posCommandBy(c))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, posCommandJSON(row))
+}
+
+func (h *AdminPosCommandsHandler) Get(c *gin.Context) {
+	row, err := h.commands.Get(c.Request.Context(), c.Param("command_id"))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, posCommandJSON(row))
+}
+
+func (h *AdminPosCommandsHandler) List(c *gin.Context) {
+	p := ParseCursor(c)
+	cur, err := DecodeCursor(p.Cursor)
+	if err != nil {
+		ProblemBadRequest(c, ProblemCodeInvalidRequest, err.Error())
+		return
+	}
+	rows, total, err := h.commands.List(c.Request.Context(), service.PosCommandListParams{
+		AfterID: cur.OffsetID, Limit: p.Limit + 1,
+		BusinessID: parseUint(c.Query("business_id")), DeviceID: c.Query("device_id"), Status: c.Query("status"),
+	})
+	if err != nil {
+		ProblemInternal(c, err.Error())
+		return
+	}
+	next := ""
+	if len(rows) > p.Limit {
+		next = EncodeCursor(CursorPayload{OffsetID: rows[p.Limit-1].ID})
+		rows = rows[:p.Limit]
+	}
+	items := make([]gin.H, 0, len(rows))
+	for i := range rows {
+		item := posCommandJSON(&rows[i])
+		delete(item, "answer") // can be long; ask for the command itself
+		items = append(items, item)
+	}
+	c.JSON(http.StatusOK, NewCursorPage(items, next, total))
+}
+
+func (h *AdminPosCommandsHandler) Cancel(c *gin.Context) {
+	row, err := h.commands.Cancel(c.Request.Context(), c.Param("command_id"), posCommandBy(c))
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, posCommandJSON(row))
+}
+
+func (h *AdminPosCommandsHandler) Stop(c *gin.Context) {
+	if err := h.commands.Stop(c.Request.Context(), c.Param("device_id"), posCommandBy(c)); err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"stopped": true})
+}
+
+func (h *AdminPosCommandsHandler) Catalog(c *gin.Context) {
+	catalog, err := h.commands.Catalog(c.Request.Context(), c.Param("device_id"), middleware.CurrentAdmin(c).Username)
+	if err != nil {
+		writePosProblem(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, catalog)
+}
+
+func writePosProblem(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		ProblemNotFound(c, ProblemCodeNotFound, "No such device or command")
+	case errors.Is(err, service.ErrPosBadCommand):
+		ProblemBadRequest(c, ProblemCodeValidationFailed, err.Error())
+	case errors.Is(err, service.ErrPosTooMany):
+		ProblemTooManyRequests(c, ProblemCodeRateLimited, err.Error(), 0)
+	case errors.Is(err, service.ErrPosOff), errors.Is(err, service.ErrPosSwitchedOff), errors.Is(err, service.ErrPosBusinessOff):
+		ProblemConflict(c, httpx.CodeFeatureOff, err.Error())
+	case errors.Is(err, service.ErrPosNoPos):
+		ProblemConflict(c, httpx.CodeNoPos, err.Error())
+	case errors.Is(err, service.ErrPosCommandExists), errors.Is(err, service.ErrPosFinished), errors.Is(err, service.ErrPosDryRunSent):
+		ProblemConflict(c, ProblemCodeConflict, err.Error())
+	case errors.Is(err, service.ErrPosNotDelivered), errors.Is(err, service.ErrPosNoAnswer), errors.Is(err, service.ErrPosBadAnswer),
+		errors.Is(err, errPosAnswerTooBig):
+		WriteProblem(c, http.StatusFailedDependency, httpx.CodePosNoAnswer, "The POS did not answer", err.Error())
+	default:
+		ProblemInternal(c, err.Error())
+	}
+}
+
+func posCommandJSON(r *models.PosCommand) gin.H {
+	return gin.H{
+		"id": r.ID, "command_id": r.CommandID, "business_id": r.BusinessID, "device_id": r.DeviceID, "restaurant_id": r.RestaurantID,
+		"action": r.Action, "dry_run": r.DryRun, "parameters": rawJSON(r.Parameters),
+		"requested_by": r.RequestedBy, "agent": r.Agent,
+		"status": r.Status, "final": r.FinishedAt != nil, "error": r.ErrorCode, "message": r.Message, "answer": rawJSON(r.Answer),
+		"cancel_requested_by": r.CancelBy,
+		"created_at":          r.CreatedAt, "expires_at": r.ExpiresAt, "finished_at": r.FinishedAt,
+	}
+}
+
+// rawJSON is null for a text that is empty or can't be decrypted any more.
+func rawJSON(text string) interface{} {
+	if !json.Valid([]byte(text)) {
+		return nil
+	}
+	return json.RawMessage(text)
+}
+
+// posJSON is null for a device that has not reported a Main POS.
+func posJSON(d *models.Device) interface{} {
+	if d.PosDeviceID == "" {
+		return nil
+	}
+	return gin.H{"restaurant_id": d.PosRestaurantID, "device_id": d.PosDeviceID, "remote_commands": d.PosRemoteCommands}
+}
