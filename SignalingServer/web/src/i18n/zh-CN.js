@@ -471,6 +471,7 @@ export default {
     values: '内容',
     noValues: '无',
     posSays: '收银机的回答',
+    afterApproval: '批准后',
     warnings: '警告',
     result: '结果',
     storeApproval: '还需要店内经理在平板上批准。',

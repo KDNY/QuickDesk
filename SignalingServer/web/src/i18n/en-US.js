@@ -468,6 +468,7 @@ export default {
     values: 'Values',
     noValues: 'None',
     posSays: 'The POS says',
+    afterApproval: 'After approval',
     warnings: 'Warnings',
     result: 'Result',
     storeApproval: 'A manager also has to approve it on the tablet.',

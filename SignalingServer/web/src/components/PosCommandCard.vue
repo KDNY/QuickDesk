@@ -16,7 +16,7 @@
         </div>
       </dd>
       <template v-if="message">
-        <dt>{{ t('commandCenter.posSays') }}</dt>
+        <dt>{{ messageLabel }}</dt>
         <dd><bdi>{{ message }}</bdi></dd>
       </template>
       <template v-if="warnings.length">
@@ -70,6 +70,8 @@ const busy = ref(false)
 const text = (v) => visible(typeof v === 'string' ? v : JSON.stringify(v))
 const values = computed(() => Object.entries(props.command.parameters || {}).map(([k, v]) => [visible(k), text(v)]))
 const message = computed(() => (props.command.message || '').split('\n').map(visible).join('\n'))
+// A plan carries the words of its test run, and those read as if it had happened.
+const messageLabel = computed(() => t(props.command.status === 'PLANNED' ? 'commandCenter.afterApproval' : 'commandCenter.posSays'))
 const warnings = computed(() => {
   const w = props.command.warnings
   return w == null ? [] : (Array.isArray(w) ? w : [w]).map(text)
@@ -98,7 +100,7 @@ async function approve() {
     [t('commandCenter.restaurant'), props.restaurant],
     [t('commandCenter.command'), title || action],
     ...values.value,
-    [t('commandCenter.posSays'), message.value],
+    [t('commandCenter.afterApproval'), message.value],
     ...warnings.value.map((w) => [t('commandCenter.warnings'), w]),
   ].filter(([, value]) => value)
   try {
