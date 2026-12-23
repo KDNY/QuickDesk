@@ -319,13 +319,13 @@ docker ps
 ## 3. Install Go
 
 ```bash
-# Download Go 1.24
+# Download Go 1.25
 cd /tmp
-wget https://go.dev/dl/go1.24.0.linux-amd64.tar.gz
+wget https://go.dev/dl/go1.25.0.linux-amd64.tar.gz
 
 # Extract and install
 sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf go1.24.0.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf go1.25.0.linux-amd64.tar.gz
 
 # Configure environment variables
 echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc

@@ -25,6 +25,8 @@ const (
 	posMinLife     = time.Minute
 	// Nobody is watching any more when a command starts hours later.
 	posMaxLife = time.Hour
+	// How long the plan of an AI agent waits for an administrator.
+	posPlanLife = time.Hour
 
 	posMaxOpen       = 20 // per device
 	posMaxParameters = 60 * 1024
@@ -47,6 +49,7 @@ var (
 	ErrPosTooMany       = errors.New("too many commands are waiting for this device")
 	ErrPosCommandExists = errors.New("this command_id was already used for another command")
 	ErrPosFinished      = errors.New("this command has already ended")
+	ErrPosNotPlanned    = errors.New("this command is not waiting for approval")
 	ErrPosDryRunSent    = errors.New("a dry run changes nothing and can't be cancelled")
 	ErrPosBadAnswer     = errors.New("the POS gave an answer that can't be read")
 
@@ -117,6 +120,12 @@ type PosCommandInput struct {
 	DryRun     bool
 	Agent      string        // the AI agent that wrote it, if any
 	ExpiresIn  time.Duration // 0 = the default
+
+	// Set for an AI agent. Whatever it asks for that would change something is
+	// only planned: it runs once an administrator approves it.
+	Key *models.PosAgentKey
+	// The dry run of a planned command, for the person who decides.
+	Test *models.PosCommand
 }
 
 // PosCommandBy is the signed-in administrator who asks.
@@ -154,6 +163,13 @@ func (s *PosCommandService) Create(ctx context.Context, deviceID string, in PosC
 	if in.ExpiresIn < posMinLife || in.ExpiresIn > posMaxLife {
 		return nil, fmt.Errorf("%w: a command can wait 1 to 60 minutes", ErrPosBadCommand)
 	}
+	status, keyID := models.PosCommandQueued, uint(0)
+	if in.Key != nil {
+		keyID = in.Key.ID
+		if !in.DryRun && !posReads[in.Action] {
+			status, in.ExpiresIn = models.PosCommandPlanned, posPlanLife
+		}
+	}
 
 	var row models.PosCommand
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -168,36 +184,52 @@ func (s *PosCommandService) Create(ctx context.Context, deviceID string, in PosC
 		}
 		if len(same) == 1 {
 			row = same[0]
-			if row.DeviceID != deviceID || row.Action != in.Action || row.DryRun != in.DryRun || row.Parameters != parameters || row.AdminID != by.AdminID {
+			if row.DeviceID != deviceID || row.Action != in.Action || row.DryRun != in.DryRun || row.Parameters != parameters || row.AdminID != by.AdminID || row.AgentKeyID != keyID {
 				return ErrPosCommandExists
 			}
 			return nil
 		}
-		if d.PosDeviceID == "" || d.PosRestaurantID == "" {
-			return ErrPosNoPos
+		if in.Key != nil {
+			// Once more: a lot can happen since the call came in.
+			if err := s.keyWorks(tx, keyID); err != nil {
+				return err
+			}
 		}
-		if !d.PosRemoteCommands {
-			return ErrPosSwitchedOff
-		}
-		if d.PosStopAt != nil {
-			return ErrPosStopping
-		}
-		if b, ok := s.businesses.Get(d.BusinessID); !ok || !b.Status {
-			return ErrPosBusinessOff
-		}
-		now := s.now()
-		var open int64
-		if err := tx.Model(&models.PosCommand{}).Where("device_id = ? AND status IN ?", deviceID, models.PosCommandOpen).
-			Where("NOT (status = ? AND signed_until < ?)", models.PosCommandSent, now.Add(-posClockError-posLateMargin)).Count(&open).Error; err != nil {
+		if err := s.takesCommands(&d); err != nil {
 			return err
 		}
-		if open >= posMaxOpen {
-			return ErrPosTooMany
+		now := s.now()
+		if status == models.PosCommandPlanned {
+			// An agent that lost the answer asks again: one plan is enough.
+			var plans []models.PosCommand
+			if err := tx.Where("device_id = ? AND status = ?", deviceID, models.PosCommandPlanned).Find(&plans).Error; err != nil {
+				return err
+			}
+			for _, r := range plans {
+				if r.AgentKeyID == keyID && r.Action == in.Action && r.Parameters == parameters && now.Before(r.ExpiresAt) {
+					row = r
+					return nil
+				}
+			}
+			mine := 0
+			for _, r := range plans {
+				if r.AgentKeyID == keyID {
+					mine++
+				}
+			}
+			if mine >= posMaxOpen {
+				return ErrPosTooMany
+			}
+		} else if err := s.hasRoom(tx, deviceID, keyID); err != nil {
+			return err
 		}
 		row = models.PosCommand{
 			CommandID: in.CommandID, BusinessID: d.BusinessID, DeviceID: deviceID, RestaurantID: d.PosRestaurantID, PosDeviceID: d.PosDeviceID,
-			Action: in.Action, DryRun: in.DryRun, Parameters: parameters, AdminID: by.AdminID, RequestedBy: by.Name, Agent: in.Agent,
-			Status: models.PosCommandQueued, ExpiresAt: now.Add(in.ExpiresIn), NextAt: now, CreatedAt: now,
+			Action: in.Action, DryRun: in.DryRun, Parameters: parameters, AdminID: by.AdminID, RequestedBy: by.Name, Agent: in.Agent, AgentKeyID: keyID,
+			Status: status, ExpiresAt: now.Add(in.ExpiresIn), NextAt: now, CreatedAt: now,
+		}
+		if in.Test != nil && status == models.PosCommandPlanned {
+			row.Message, row.Answer = in.Test.Message, in.Test.Answer
 		}
 		// Escaping can make it much longer than the parameters.
 		run, err := runRequest(&row)
@@ -223,6 +255,93 @@ func (s *PosCommandService) Create(ctx context.Context, deviceID string, in PosC
 		return nil, err
 	}
 	return &row, nil
+}
+
+// takesCommands tells why no command may go to this device now.
+func (s *PosCommandService) takesCommands(d *models.Device) error {
+	if d.PosDeviceID == "" || d.PosRestaurantID == "" {
+		return ErrPosNoPos
+	}
+	if !d.PosRemoteCommands {
+		return ErrPosSwitchedOff
+	}
+	if d.PosStopAt != nil {
+		return ErrPosStopping
+	}
+	if b, ok := s.businesses.Get(d.BusinessID); !ok || !b.Status {
+		return ErrPosBusinessOff
+	}
+	return nil
+}
+
+// hasRoom needs the device locked. keyID is the agent that wants the room for
+// a question or a test, 0 for an administrator.
+func (s *PosCommandService) hasRoom(tx *gorm.DB, deviceID string, keyID uint) error {
+	var open, asked int64
+	q := tx.Model(&models.PosCommand{}).Where("device_id = ? AND status IN ?", deviceID, models.PosCommandOpen).
+		Where("NOT (status = ? AND signed_until < ?)", models.PosCommandSent, s.now().Add(-posClockError-posLateMargin)).Session(&gorm.Session{})
+	if err := q.Count(&open).Error; err != nil {
+		return err
+	}
+	if keyID != 0 {
+		// An agent must not take the room an administrator needs.
+		if err := q.Where("agent_key_id = ? AND approved_at IS NULL", keyID).Count(&asked).Error; err != nil {
+			return err
+		}
+	}
+	if open >= posMaxOpen || asked >= posAgentMaxOpen {
+		return ErrPosTooMany
+	}
+	return nil
+}
+
+// Approve puts the plan of an AI agent into the queue, exactly as it was
+// planned. From here on it is a command like any other: the POS still checks
+// everything, and asks a manager of the store where it has to.
+func (s *PosCommandService) Approve(ctx context.Context, commandID string, by PosCommandBy) (*models.PosCommand, error) {
+	if s.signer == nil {
+		return nil, ErrPosOff
+	}
+	row, err := s.Get(ctx, commandID)
+	if err != nil {
+		return nil, err
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The device first, as everywhere.
+		var d models.Device
+		if err := tx.Clauses(lockForUpdate()).Where("device_id = ?", row.DeviceID).First(&d).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(lockForUpdate()).First(row, row.ID).Error; err != nil {
+			return err
+		}
+		now := s.now()
+		if row.Status != models.PosCommandPlanned || !now.Before(row.ExpiresAt) {
+			return ErrPosNotPlanned
+		}
+		if err := s.keyWorks(tx, row.AgentKeyID); errors.Is(err, ErrPosKeyInvalid) {
+			return fmt.Errorf("%w: the key it was made with no longer works", ErrPosNotPlanned)
+		} else if err != nil {
+			return err
+		}
+		if err := s.takesCommands(&d); err != nil {
+			return err
+		}
+		if err := s.hasRoom(tx, row.DeviceID, 0); err != nil {
+			return err
+		}
+		row.Status, row.ApprovedBy, row.ApprovedAt = models.PosCommandQueued, by.Name, &now
+		row.ExpiresAt, row.NextAt = now.Add(posDefaultLife), now
+		row.Message, row.Answer = "", "" // they were the dry run's
+		if err := tx.Model(row).Select("status", "approved_by", "approved_at", "expires_at", "next_at", "message", "answer").Updates(row).Error; err != nil {
+			return err
+		}
+		return s.audit(tx, "pos_command.approve", row, by.AdminID, by.Name, by.IP)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
 }
 
 // Get returns gorm.ErrRecordNotFound for an unknown command.
@@ -270,6 +389,11 @@ func (s *PosCommandService) List(ctx context.Context, p PosCommandListParams) ([
 // cancelled there: the row is then still open until the POS confirms it, or
 // says that it had already run.
 func (s *PosCommandService) Cancel(ctx context.Context, commandID string, by PosCommandBy) (*models.PosCommand, error) {
+	return s.cancel(ctx, commandID, by, posAskTimeout)
+}
+
+// cancel waits at most this long for the POS to confirm it.
+func (s *PosCommandService) cancel(ctx context.Context, commandID string, by PosCommandBy, wait time.Duration) (*models.PosCommand, error) {
 	row, err := s.Get(ctx, commandID)
 	if err != nil {
 		return nil, err
@@ -292,7 +416,7 @@ func (s *PosCommandService) Cancel(ctx context.Context, commandID string, by Pos
 	if row.FinishedAt == nil && s.signer != nil {
 		// At once, and not through the queue, which may be waiting for this very
 		// command. If it fails, the queue tries again.
-		s.askCancel(context.WithoutCancel(ctx), row)
+		s.askCancel(context.WithoutCancel(ctx), row, wait)
 	}
 	return s.Get(ctx, commandID)
 }
@@ -301,7 +425,7 @@ func (s *PosCommandService) cancelRow(tx *gorm.DB, row *models.PosCommand, by Po
 	if err := s.audit(tx, "pos_command.cancel", row, by.AdminID, by.Name, by.IP); err != nil {
 		return err
 	}
-	if row.Status == models.PosCommandQueued {
+	if row.Status == models.PosCommandQueued || row.Status == models.PosCommandPlanned {
 		return s.finishIn(tx, row, posEnd{Status: models.PosCommandCancelled, Message: "Cancelled before it was sent."})
 	}
 	row.CancelBy, row.NextAt = by.Name, s.now()
@@ -336,7 +460,7 @@ func (s *PosCommandService) Stop(ctx context.Context, deviceID string, by PosCom
 			return err
 		}
 		var rows []models.PosCommand
-		if err := tx.Clauses(lockForUpdate()).Where("device_id = ? AND status IN ?", deviceID, models.PosCommandOpen).Order("id").Find(&rows).Error; err != nil {
+		if err := tx.Clauses(lockForUpdate()).Where("device_id = ? AND (status IN ? OR status = ?)", deviceID, models.PosCommandOpen, models.PosCommandPlanned).Order("id").Find(&rows).Error; err != nil {
 			return err
 		}
 		for i := range rows {
@@ -446,9 +570,10 @@ func (s *PosCommandService) askDevice(ctx context.Context, d *models.Device, req
 func (s *PosCommandService) runDue(ctx context.Context) *sync.WaitGroup {
 	var wg sync.WaitGroup
 	s.repeatStops(ctx, &wg)
+	s.dropOldPlans(ctx)
 	var rows []models.PosCommand
 	// Without the answers: they can be long, and nothing here needs them.
-	if err := s.db.WithContext(ctx).Omit("answer").Where("status IN ?", models.PosCommandOpen).Order("id").Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Omit("answer").Where("status IN ?", models.PosCommandOpen).Order("COALESCE(approved_at, created_at), id").Find(&rows).Error; err != nil {
 		log.Printf("[pos-command] queue lookup failed: %v", err)
 		return &wg
 	}
@@ -484,6 +609,18 @@ func (s *PosCommandService) runDue(ctx context.Context) *sync.WaitGroup {
 	return &wg
 }
 
+// dropOldPlans ends the plans that nobody approved in time.
+func (s *PosCommandService) dropOldPlans(ctx context.Context) {
+	var rows []models.PosCommand
+	if err := s.db.WithContext(ctx).Omit("answer").Where("status = ? AND expires_at <= ?", models.PosCommandPlanned, s.now()).Find(&rows).Error; err != nil {
+		log.Printf("[pos-command] plan lookup failed: %v", err)
+		return
+	}
+	for i := range rows {
+		s.finish(ctx, &rows[i], posEnd{Status: models.PosCommandExpired, Message: "Nobody at KDNY approved it in time. The command did not run."})
+	}
+}
+
 func (s *PosCommandService) claim(id uint) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -502,7 +639,7 @@ func (s *PosCommandService) release(id uint) {
 
 func (s *PosCommandService) step(ctx context.Context, row *models.PosCommand) {
 	if row.CancelBy != "" {
-		s.askCancel(ctx, row)
+		s.askCancel(ctx, row, posAskTimeout)
 		return
 	}
 	if row.Status == models.PosCommandQueued {
@@ -539,14 +676,17 @@ func (s *PosCommandService) step(ctx context.Context, row *models.PosCommand) {
 
 // start sends the command. a is the tablet's answer to the question before it.
 func (s *PosCommandService) start(ctx context.Context, row *models.PosCommand, a posAnswer, asked time.Time) {
-	now := s.now()
+	now, since := s.now(), row.CreatedAt
+	if row.ApprovedAt != nil {
+		since = *row.ApprovedAt
+	}
 	switch {
 	case a.time().Before(asked.Add(-posClockError)) || a.time().After(now.Add(posClockError)):
 		// A slow tablet would let an old request start later.
 		s.finish(ctx, row, posEnd{Status: models.PosCommandRejected, Error: "WRONG_CLOCK",
 			Message: fmt.Sprintf("The tablet's clock is wrong: it shows %s and it is %s. The command was not sent.", utc(a.time()), utc(now))})
 		return
-	case a.Error == "EXPIRED" && now.Before(row.CreatedAt.Add(posClockError+posLateMargin)):
+	case a.Error == "EXPIRED" && now.Before(since.Add(posClockError+posLateMargin)):
 		// The clock is right, so commands were turned on a moment ago by a tablet
 		// that is a little fast. That passes.
 		s.later(ctx, row, posRetry)
@@ -655,10 +795,12 @@ func (s *PosCommandService) waiting(ctx context.Context, row *models.PosCommand,
 	}
 }
 
-func (s *PosCommandService) askCancel(ctx context.Context, row *models.PosCommand) {
-	a, err := s.ask(ctx, row.DeviceID, posRequest{
+func (s *PosCommandService) askCancel(ctx context.Context, row *models.PosCommand, wait time.Duration) {
+	limited, done := context.WithTimeout(ctx, wait)
+	a, err := s.ask(limited, row.DeviceID, posRequest{
 		Request: "cancel", DeviceID: row.PosDeviceID, CommandID: row.CommandID, RequestedBy: row.CancelBy,
 	}, s.now().Add(posRequestLife))
+	done()
 	switch {
 	case err != nil || a.refused() || a.CommandID != row.CommandID || a.Cancelled == nil:
 		s.later(ctx, row, posRetry)
@@ -717,9 +859,9 @@ func (s *PosCommandService) finish(ctx context.Context, row *models.PosCommand, 
 func (s *PosCommandService) finishIn(tx *gorm.DB, row *models.PosCommand, end posEnd) error {
 	at := s.now()
 	open := tx.Model(&models.PosCommand{}).Where("id = ? AND status IN ?", row.ID, models.PosCommandOpen)
-	if row.Status == models.PosCommandQueued {
+	if row.Status == models.PosCommandQueued || row.Status == models.PosCommandPlanned {
 		// Decided while nothing had been sent; only true while that is so.
-		open = open.Where("status = ?", models.PosCommandQueued)
+		open = tx.Model(&models.PosCommand{}).Where("id = ? AND status = ?", row.ID, row.Status)
 	}
 	res := open.Select("status", "error_code", "message", "answer", "finished_at").Updates(&models.PosCommand{
 		Status: end.Status, ErrorCode: posCode(end.Error), Message: end.Message, Answer: string(end.Answer), FinishedAt: &at,
@@ -737,7 +879,7 @@ func (s *PosCommandService) audit(tx *gorm.DB, action string, row *models.PosCom
 		AdminID: adminID, AdminUsername: name, Action: action, ResourceType: "pos_command", ResourceID: row.CommandID,
 		Details: posDetails(map[string]interface{}{
 			"device_id": row.DeviceID, "business_id": row.BusinessID, "restaurant_id": row.RestaurantID, "pos_device_id": row.PosDeviceID,
-			"action": row.Action, "dry_run": row.DryRun, "requested_by": row.RequestedBy, "agent": row.Agent, "status": row.Status, "error": row.ErrorCode,
+			"action": row.Action, "dry_run": row.DryRun, "requested_by": row.RequestedBy, "agent": row.Agent, "agent_key_id": row.AgentKeyID, "approved_by": row.ApprovedBy, "status": row.Status, "error": row.ErrorCode,
 		}),
 		IP: ip, CreatedAt: s.now(),
 	}).Error

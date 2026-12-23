@@ -9,7 +9,8 @@ support server ──/v1/realtime/signal──► this app ──POST 127.0.0.1:
 ```
 
 No remote session, access code or screen sharing is involved. The device only has to be online as a host.
-Only a super admin of the server can send a command: see `SignalingServer/docs/user-api-docs.md` §8.7 for the API.
+Only a super admin of the server can send a command: see `SignalingServer/docs/user-api-docs.md` §8.7 for the API. AI agents
+have their own way in, where a super admin approves every change: [pos-mcp](pos-mcp.md).
 
 ## Where a command can go
 On a Main POS the heartbeat (`POST /v1/devices/:id/heartbeat`) has one more field:
@@ -43,6 +44,7 @@ make a new one and ship a DialPOS build without the old public key.
 ## What becomes of a command
 | Status | Meaning |
 |---|---|
+| `PLANNED` | An AI agent asks for it. It is not sent before a super admin approves it, and ends after an hour without that |
 | `QUEUED` | The POS does not have it. Sent as soon as the POS can be reached, in order |
 | `SENT` | The POS may have it. How it ended is not known yet |
 | `WAITING` | A manager of the store has to approve it on the tablet |

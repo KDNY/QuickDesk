@@ -2,10 +2,11 @@ package models
 
 import "time"
 
-// PosCommandStatus is where a command stands. The last five are final.
+// PosCommandStatus is where a command stands. The first four are not final.
 type PosCommandStatus string
 
 const (
+	PosCommandPlanned   PosCommandStatus = "PLANNED"   // an AI agent asks for it; an administrator has to approve it
 	PosCommandQueued    PosCommandStatus = "QUEUED"    // the POS does not have it
 	PosCommandSent      PosCommandStatus = "SENT"      // the POS may have it; how it ended is not known yet
 	PosCommandWaiting   PosCommandStatus = "WAITING"   // a manager of the store has to approve it on the tablet
@@ -16,7 +17,8 @@ const (
 	PosCommandUnknown   PosCommandStatus = "UNKNOWN"   // the tablet never told how it ended
 )
 
-// PosCommandOpen are the statuses that are not final.
+// PosCommandOpen are the statuses the queue works on. A planned command is not
+// final either, but nothing happens to it until somebody approves it.
 var PosCommandOpen = []PosCommandStatus{PosCommandQueued, PosCommandSent, PosCommandWaiting}
 
 // PosCommand is one command for the POS on a device: the queue and the history
@@ -43,6 +45,11 @@ type PosCommand struct {
 	AdminID     uint   `gorm:"not null"`
 	RequestedBy string `gorm:"size:100;not null"`
 	Agent       string `gorm:"size:100;not null;default:''"`
+	AgentKeyID  uint   `gorm:"not null;default:0"` // the PosAgentKey it came with; 0 = an administrator's own session
+
+	// Who approved a planned command, and when.
+	ApprovedBy string `gorm:"size:100;not null;default:''"`
+	ApprovedAt *time.Time
 
 	Status    PosCommandStatus `gorm:"size:20;not null;index"`
 	ErrorCode string           `gorm:"size:50;not null;default:''"`
