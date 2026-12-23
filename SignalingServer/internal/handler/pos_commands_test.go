@@ -54,10 +54,11 @@ func newSignalServer(t *testing.T) *signalServer {
 	check(err)
 	drop := func() { root.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE") }
 	drop()
-	t.Cleanup(drop)
+	t.Cleanup(func() { drop(); closeDB(root) })
 	check(root.Exec("CREATE SCHEMA " + schema).Error)
 	db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), &gorm.Config{})
 	check(err)
+	t.Cleanup(func() { closeDB(db) })
 	ddl, err := os.ReadFile("../../migrations/001_init.sql")
 	check(err)
 	check(db.Exec(string(ddl)).Error)
@@ -77,6 +78,13 @@ func newSignalServer(t *testing.T) *signalServer {
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	return &signalServer{T: t, db: db, tokens: tokens, h: h, url: "ws" + strings.TrimPrefix(server.URL, "http") + "/signal"}
+}
+
+// closeDB gives its connections back: the database has room for only so many.
+func closeDB(db *gorm.DB) {
+	if pool, err := db.DB(); err == nil {
+		_ = pool.Close()
+	}
 }
 
 type frame map[string]interface{}
@@ -102,7 +110,7 @@ func (s *signalServer) connect(role service.SignalRole) (*websocket.Conn, string
 		defer s.h.signalMu.RUnlock()
 		if role == service.SignalRoleHost {
 			sc := s.h.signalHosts["111111111"]
-			return sc != nil && sc.sessionID == hello["session_id"]
+			return sc != nil && sc.sessionID == hello["session_id"] && s.h.presence.IsOnline(context.Background(), "111111111")
 		}
 		return s.h.signalClient["111111111"]["cli-1"] != nil
 	})

@@ -39,17 +39,25 @@ func storageDB(t *testing.T) (*gorm.DB, *accesscode.Cipher) {
 	}
 	drop := func() { root.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE") }
 	drop()
-	t.Cleanup(drop)
+	t.Cleanup(func() { drop(); closeDB(root) })
 	must(t, root.Exec("CREATE SCHEMA "+schema).Error)
 	db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { closeDB(db) })
 	ddl, err := os.ReadFile("../../migrations/001_init.sql")
 	must(t, err)
 	must(t, db.Exec(string(ddl)).Error)
 	must(t, db.Exec(`INSERT INTO users (username, password) VALUES ('u1', 'x'), ('u2', 'x')`).Error)
 	return db, c
+}
+
+// closeDB gives its connections back: the database has room for only so many.
+func closeDB(db *gorm.DB) {
+	if pool, err := db.DB(); err == nil {
+		_ = pool.Close()
+	}
 }
 
 func must(t *testing.T, err error) {
