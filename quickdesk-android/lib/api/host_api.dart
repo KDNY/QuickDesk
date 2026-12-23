@@ -11,6 +11,7 @@
 /// 时返回一次，需本地持久化（见 HostCredentialStore）。
 library;
 
+import '../host/station_info.dart' show PosAddress;
 import 'business.dart';
 import 'signaling_http.dart';
 
@@ -60,6 +61,7 @@ class HostApi extends SignalingHttpBase {
     String appVersion = '',
     String restaurantName = '',
     String stationName = '',
+    PosAddress? pos,
   }) async {
     final json = await requestJson(
       'POST',
@@ -72,6 +74,7 @@ class HostApi extends SignalingHttpBase {
         if (restaurantName.isNotEmpty) 'restaurant_name': restaurantName,
         if (stationName.isNotEmpty) 'station_name': stationName,
         'follows_features': true,
+        if (pos != null) 'pos': pos.toJson(),
       },
     );
     return (json['turn_config_version'] as num?)?.toInt() ?? 0;

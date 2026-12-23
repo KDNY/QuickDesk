@@ -75,6 +75,25 @@ void main() {
     expect((await gone.load()).station, '');
   });
 
+  test('a Main POS says where commands can go, also when both names are typed', () async {
+    final body = {
+      'stationName': 'Main POS',
+      'restaurantId': 'r-1',
+      'deviceId': 'pos-1',
+      'remoteCommands': true,
+    };
+    final store = await _dialPos(200, jsonEncode(body));
+    await store.saveTyped(const StationInfo(restaurant: 'Mine', station: 'Bar POS'));
+    final info = await store.load();
+    expect(info.station, 'Bar POS');
+    expect(info.pos?.toJson(), {'restaurant_id': 'r-1', 'device_id': 'pos-1', 'remote_commands': true});
+
+    final off = await (await _dialPos(200, jsonEncode({...body}..remove('remoteCommands')))).load();
+    expect(off.pos?.remoteCommands, false);
+    final notMain = await (await _dialPos(200, jsonEncode({...body}..remove('deviceId')))).load();
+    expect(notMain.pos, null);
+  });
+
   testWidgets('the card shows DialPOS names as hints and saves typed ones',
       (tester) async {
     L10n.locale = AppLocale.en;

@@ -550,6 +550,9 @@ reported": the stored name stays.
 of its business (§8.6). The server remembers it; a device that never sent it is
 marked "Needs app update" in the admin pages. One heartbeat with it is enough.
 
+`pos` (Android, on a Main POS) says where a POS command can go: see
+[pos-commands](../../docs/pos-commands.md). The server ignores it for now.
+
 Response:
 
 ```json
