@@ -45,7 +45,7 @@ type PosCommand struct {
 	AdminID     uint   `gorm:"not null"`
 	RequestedBy string `gorm:"size:100;not null"`
 	Agent       string `gorm:"size:100;not null;default:''"`
-	AgentKeyID  uint   `gorm:"not null;default:0"` // the PosAgentKey it came with; 0 = an administrator's own session
+	AgentKeyID  uint   `gorm:"not null;default:0;index"` // the PosAgentKey it came with; 0 = an administrator's own session
 
 	// Who approved a planned command, and when.
 	ApprovedBy string `gorm:"size:100;not null;default:''"`

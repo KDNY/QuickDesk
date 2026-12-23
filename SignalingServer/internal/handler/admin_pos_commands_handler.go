@@ -90,6 +90,7 @@ func (h *AdminPosCommandsHandler) List(c *gin.Context) {
 	rows, total, err := h.commands.List(c.Request.Context(), service.PosCommandListParams{
 		AfterID: cur.OffsetID, Limit: p.Limit + 1,
 		BusinessID: parseUint(c.Query("business_id")), DeviceID: c.Query("device_id"), Status: c.Query("status"),
+		KeyID: parseUint(c.Query("agent_key_id")),
 	})
 	if err != nil {
 		ProblemInternal(c, err.Error())
@@ -100,13 +101,17 @@ func (h *AdminPosCommandsHandler) List(c *gin.Context) {
 		next = EncodeCursor(CursorPayload{OffsetID: rows[p.Limit-1].ID})
 		rows = rows[:p.Limit]
 	}
+	c.JSON(http.StatusOK, NewCursorPage(posCommandItems(rows), next, total))
+}
+
+func posCommandItems(rows []models.PosCommand) []gin.H {
 	items := make([]gin.H, 0, len(rows))
 	for i := range rows {
 		item := posCommandJSON(&rows[i])
 		delete(item, "answer") // can be long; ask for the command itself
 		items = append(items, item)
 	}
-	c.JSON(http.StatusOK, NewCursorPage(items, next, total))
+	return items
 }
 
 func (h *AdminPosCommandsHandler) Approve(c *gin.Context) {
@@ -147,12 +152,16 @@ func (h *AdminPosCommandsHandler) Catalog(c *gin.Context) {
 func writePosProblem(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		ProblemNotFound(c, ProblemCodeNotFound, "No such device, command or key")
+		ProblemNotFound(c, ProblemCodeNotFound, "No such device, command, key or conversation")
 	case errors.Is(err, service.ErrPosBadCommand):
 		ProblemBadRequest(c, ProblemCodeValidationFailed, err.Error())
 	case errors.Is(err, service.ErrPosTooMany):
 		ProblemTooManyRequests(c, ProblemCodeRateLimited, err.Error(), 0)
-	case errors.Is(err, service.ErrPosOff), errors.Is(err, service.ErrPosSwitchedOff), errors.Is(err, service.ErrPosBusinessOff):
+	case errors.Is(err, service.ErrPosChatOthers):
+		ProblemForbidden(c, ProblemCodeForbidden, err.Error())
+	case errors.Is(err, service.ErrPosChatBusy), errors.Is(err, service.ErrPosChatMany), errors.Is(err, service.ErrPosChatOver):
+		ProblemConflict(c, ProblemCodeConflict, err.Error())
+	case errors.Is(err, service.ErrPosChatOff), errors.Is(err, service.ErrPosOff), errors.Is(err, service.ErrPosSwitchedOff), errors.Is(err, service.ErrPosBusinessOff):
 		ProblemConflict(c, httpx.CodeFeatureOff, err.Error())
 	case errors.Is(err, service.ErrPosNoPos):
 		ProblemConflict(c, httpx.CodeNoPos, err.Error())
@@ -168,8 +177,16 @@ func writePosProblem(c *gin.Context, err error) {
 }
 
 func posCommandJSON(r *models.PosCommand) gin.H {
+	// An action this server doesn't know has no title, and counts as a change.
+	tool, _ := service.FindPosTool(r.Action)
+	var answer struct {
+		Warnings json.RawMessage `json:"warnings"`
+	}
+	_ = json.Unmarshal([]byte(r.Answer), &answer)
 	return gin.H{
-		"id": r.ID, "command_id": r.CommandID, "business_id": r.BusinessID, "device_id": r.DeviceID, "restaurant_id": r.RestaurantID,
+		"title": tool.Title, "changes_data": tool.ChangesData, "store_approval": tool.StoreApproval, "warnings": answer.Warnings,
+		"agent_key_id": r.AgentKeyID,
+		"id":           r.ID, "command_id": r.CommandID, "business_id": r.BusinessID, "device_id": r.DeviceID, "restaurant_id": r.RestaurantID,
 		"action": r.Action, "dry_run": r.DryRun, "parameters": rawJSON(r.Parameters),
 		"requested_by": r.RequestedBy, "agent": r.Agent, "approved_by": r.ApprovedBy,
 		"status": r.Status, "final": r.FinishedAt != nil, "error": r.ErrorCode, "message": r.Message, "answer": rawJSON(r.Answer),

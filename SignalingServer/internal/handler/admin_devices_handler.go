@@ -61,6 +61,7 @@ func (h *AdminDevicesHandler) List(c *gin.Context) {
 		OS:      c.Query("os"),
 
 		BusinessID: parseUint(c.Query("business_id")),
+		HasPos:     c.Query("has_pos") == "true",
 	}
 	if want := c.Query("online"); want == "true" || want == "false" {
 		all, err := h.devices.AllDeviceIDs(c.Request.Context())

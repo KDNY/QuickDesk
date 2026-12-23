@@ -105,7 +105,7 @@ func main() {
 			&models.DeviceGroupMember{},
 			&models.Webhook{},
 			&models.Preset{},
-			&models.PosCommand{}, &models.PosAgentKey{},
+			&models.PosCommand{}, &models.PosAgentKey{}, &models.PosChatTurn{},
 		); err != nil {
 			log.Printf("Warning: AutoMigrate error (continuing anyway): %v", err)
 		}
@@ -155,7 +155,7 @@ func main() {
 	// The newest columns: without them no device could register and no key could
 	// be made.
 	for _, probe := range []string{"SELECT follows_features FROM devices LIMIT 1", "SELECT secret FROM business_keys LIMIT 1",
-		"SELECT pos_device_id, pos_stop_at FROM devices LIMIT 1", "SELECT status, approved_at FROM pos_commands LIMIT 1", "SELECT id FROM pos_agent_keys LIMIT 1"} {
+		"SELECT pos_device_id, pos_stop_at FROM devices LIMIT 1", "SELECT status, approved_at FROM pos_commands LIMIT 1", "SELECT chat FROM pos_agent_keys LIMIT 1", "SELECT id FROM pos_chat_turns LIMIT 1"} {
 		if err := db.Exec(probe).Error; err != nil {
 			log.Fatalf("Check columns: %v (migrations/001_init.sql not applied?)", err)
 		}
@@ -238,6 +238,19 @@ func main() {
 	posCommandService := service.NewPosCommandService(db, businessService, posSigner, realtimeHandler)
 	go posCommandService.Run(context.Background())
 	posAgentKeyService := service.NewPosAgentKeyService(db, posCommandService, rateLimitService)
+	ai, err := service.NewOpenAI(cfg.OpenAI.APIKey, cfg.OpenAI.Model, cfg.OpenAI.BaseURL)
+	if err != nil {
+		log.Fatalf("Command Center: %v", err)
+	}
+	posChatService, err := service.NewPosChatService(posAgentKeyService, ai)
+	if err != nil {
+		log.Fatalf("Command Center: %v", err)
+	}
+	if name := posChatService.AI(); name != "" {
+		log.Printf("Command Center: on, with %s.", name)
+	} else {
+		log.Println("Command Center: no AI (needs POS_COMMAND_KEY and OPENAI_API_KEY).")
+	}
 	if posSigner == nil {
 		log.Println("POS commands: off (POS_COMMAND_KEY is not set).")
 	} else if public, err := posSigner.PublicKey(); err != nil {
@@ -254,6 +267,7 @@ func main() {
 		service.NewKeyEmailService(cfg.Email, settingsService))
 	adminDevicesHandler := handler.NewAdminDevicesHandler(deviceService, presenceService, bus, auditService, db)
 	adminPosCommandsHandler := handler.NewAdminPosCommandsHandler(posCommandService, posAgentKeyService)
+	adminPosChatsHandler := handler.NewAdminPosChatsHandler(posChatService)
 	adminSettingsHandler := handler.NewAdminSettingsHandler(settingsService, bus, auditService)
 	adminPresetHandler := handler.NewAdminPresetHandler(presetService, auditService)
 	adminAuditHandler := handler.NewAdminAuditHandler(auditService)
@@ -488,6 +502,10 @@ func main() {
 		adminGuarded.GET("/pos-commands/:command_id", superAdminOnly, adminPosCommandsHandler.Get)
 		adminGuarded.POST("/pos-commands/:command_id/approve", adminPosCommandsHandler.Approve)
 		adminGuarded.POST("/pos-commands/:command_id/cancel", adminPosCommandsHandler.Cancel)
+		adminGuarded.GET("/pos-chats", superAdminOnly, adminPosChatsHandler.List)
+		adminGuarded.POST("/pos-chats", adminPosChatsHandler.Start)
+		adminGuarded.GET("/pos-chats/:chat_id", superAdminOnly, adminPosChatsHandler.Get)
+		adminGuarded.POST("/pos-chats/:chat_id/questions", adminPosChatsHandler.Ask)
 		adminGuarded.GET("/pos-agent-keys", superAdminOnly, adminPosCommandsHandler.ListKeys)
 		adminGuarded.POST("/pos-agent-keys", adminPosCommandsHandler.CreateKey)
 		adminGuarded.POST("/pos-agent-keys/:key_id/revoke", adminPosCommandsHandler.RevokeKey)
@@ -568,7 +586,7 @@ func main() {
 	// MCP server for AI agents. Its own keys and nothing else: they open no
 	// other endpoint, and no other credential opens this one.
 	// -------------------------------------------------------------------
-	router.Any("/v1/mcp", handler.NewPosMCPHandler(posCommandService, posAgentKeyService, Version).Handle)
+	router.Any("/v1/mcp", handler.NewPosMCPHandler(posAgentKeyService, Version).Handle)
 
 	// -------------------------------------------------------------------
 	// Recording playback/download — also outside the v1 group. A top-level

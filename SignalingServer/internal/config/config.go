@@ -60,6 +60,13 @@ type SmsConfig struct {
 }
 
 // EmailConfig is for sending a business its key through Resend.
+// OpenAIConfig is the AI of the Command Center. No key: it is off.
+type OpenAIConfig struct {
+	APIKey  string
+	Model   string
+	BaseURL string
+}
+
 type EmailConfig struct {
 	ResendKey    string
 	From         string // "Name <address>" on a domain verified in Resend
@@ -79,6 +86,7 @@ type Config struct {
 	Recording RecordingConfig
 	Sms       SmsConfig
 	Email     EmailConfig
+	OpenAI    OpenAIConfig
 	Runtime   RuntimeConfig
 }
 
@@ -153,6 +161,9 @@ func Load() *Config {
 	viper.SetDefault("ACCESS_CODE_KEY", "")
 	viper.SetDefault("POS_COMMAND_KEY_ID", "k1")
 	viper.SetDefault("POS_COMMAND_KEY", "")
+	viper.SetDefault("OPENAI_API_KEY", "")
+	viper.SetDefault("OPENAI_MODEL", "gpt-6.2-sol")
+	viper.SetDefault("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
 	viper.SetDefault("RECORDING_DIR", "data/recordings")
 	viper.SetDefault("RECORDING_MAX_UPLOAD_MB", 2048)
@@ -226,9 +237,9 @@ func Load() *Config {
 		allowedOrigins = splitAndTrim(origins)
 	}
 	cfg.Security = SecurityConfig{
-		APIKey:         viper.GetString("API_KEY"),
-		AllowedOrigins: allowedOrigins,
-		AccessCodeKey:  viper.GetString("ACCESS_CODE_KEY"),
+		APIKey:          viper.GetString("API_KEY"),
+		AllowedOrigins:  allowedOrigins,
+		AccessCodeKey:   viper.GetString("ACCESS_CODE_KEY"),
 		PosCommandKeyID: viper.GetString("POS_COMMAND_KEY_ID"),
 		PosCommandKey:   viper.GetString("POS_COMMAND_KEY"),
 	}
@@ -261,6 +272,11 @@ func Load() *Config {
 		SignName:        smsSignName,
 		TemplateCode:    smsTemplate,
 		Enabled:         smsEnabled,
+	}
+	cfg.OpenAI = OpenAIConfig{
+		APIKey:  viper.GetString("OPENAI_API_KEY"),
+		Model:   viper.GetString("OPENAI_MODEL"),
+		BaseURL: viper.GetString("OPENAI_BASE_URL"),
 	}
 	cfg.Email = EmailConfig{
 		ResendKey:    strings.TrimSpace(viper.GetString("RESEND_API_KEY")),

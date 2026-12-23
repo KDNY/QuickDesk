@@ -3,6 +3,7 @@ import LoginPage from '../views/LoginPage.vue'
 import HomePage from '../views/HomePage.vue'
 import PresetPage from '../views/PresetPage.vue'
 import BusinessesPage from '../views/BusinessesPage.vue'
+import CommandCenterPage from '../views/CommandCenterPage.vue'
 import DeviceListPage from '../views/DeviceListPage.vue'
 import DeviceDetailPage from '../views/DeviceDetailPage.vue'
 import UsersPage from '../views/UsersPage.vue'
@@ -22,6 +23,7 @@ const routes = [
   { path: '/businesses', name: 'Businesses', component: BusinessesPage, meta: { title: 'nav.businesses' } },
   { path: '/devices', name: 'Devices', component: DeviceListPage, meta: { title: 'nav.devices' } },
   { path: '/devices/:deviceId', name: 'DeviceDetail', component: DeviceDetailPage, meta: { title: 'nav.devices' } },
+  { path: '/command-center', name: 'CommandCenter', component: CommandCenterPage, meta: { title: 'nav.commandCenter' } },
   { path: '/users', name: 'Users', component: UsersPage, meta: { title: 'nav.users' } },
   { path: '/users/:id', name: 'UserDetail', component: UserDetailPage, meta: { title: 'nav.users' } },
   { path: '/admin-users', name: 'AdminUsers', component: AdminUserPage, meta: { title: 'nav.adminUsers' } },

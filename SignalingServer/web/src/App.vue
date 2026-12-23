@@ -30,6 +30,10 @@
           <el-icon><Monitor /></el-icon>
           <span v-if="!isMobile">{{ t('nav.devices') }}</span>
         </el-menu-item>
+        <el-menu-item v-if="$canEdit()" index="/command-center" :route="{ path: '/command-center' }">
+          <el-icon><ChatDotRound /></el-icon>
+          <span v-if="!isMobile">{{ t('nav.commandCenter') }}</span>
+        </el-menu-item>
         <el-menu-item index="/preset" :route="{ path: '/preset' }">
           <el-icon><Setting /></el-icon>
           <span v-if="!isMobile">{{ t('nav.preset') }}</span>
@@ -113,7 +117,7 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings.js'
 import { logout, onSessionEnded } from './api/auth.js'
 import { setLocale, getLocale } from './i18n'
-import { House, Monitor, Setting, User, UserFilled, SwitchButton, Tools, Connection, Folder, Document, Files, Link as LinkIcon, OfficeBuilding } from '@element-plus/icons-vue'
+import { House, Monitor, Setting, User, UserFilled, SwitchButton, Tools, Connection, Folder, Document, Files, Link as LinkIcon, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
 const route = useRoute()
