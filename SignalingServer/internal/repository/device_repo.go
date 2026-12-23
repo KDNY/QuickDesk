@@ -141,6 +141,17 @@ func (r *DeviceRepository) SetFollowsFeatures(ctx context.Context, deviceID stri
 		Update("follows_features", true).Error
 }
 
+// UpdatePos stores what the device last said about its POS. A stop that is not
+// confirmed yet stays, whatever the tablet is paired with now.
+func (r *DeviceRepository) UpdatePos(ctx context.Context, deviceID, restaurantID, posDeviceID string, remoteCommands bool) error {
+	return r.db.WithContext(ctx).Model(&models.Device{}).
+		Where("device_id = ? AND (pos_restaurant_id <> ? OR pos_device_id <> ? OR pos_remote_commands <> ?)",
+			deviceID, restaurantID, posDeviceID, remoteCommands).
+		Updates(map[string]interface{}{
+			"pos_restaurant_id": restaurantID, "pos_device_id": posDeviceID, "pos_remote_commands": remoteCommands,
+		}).Error
+}
+
 func (r *DeviceRepository) SetLoggedIn(ctx context.Context, deviceID string, intent bool) error {
 	return r.db.WithContext(ctx).Model(&models.Device{}).
 		Where("device_id = ?", deviceID).

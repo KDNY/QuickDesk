@@ -301,7 +301,7 @@ func (s *BusinessService) Update(ctx context.Context, id uint, f BusinessForm) (
 }
 
 // Delete permanently removes a business that is turned off, with its keys,
-// accounts, devices and recordings. The audit log keeps its entries.
+// accounts, devices, recordings and POS commands. The audit log keeps its entries.
 func (s *BusinessService) Delete(ctx context.Context, id uint, typedName string) error {
 	if id == models.HomeBusinessID {
 		return ErrBusinessIsHome
@@ -333,7 +333,7 @@ func (s *BusinessService) Delete(ctx context.Context, id uint, typedName string)
 		if err := tx.Where("device_id IN (?)", devices).Delete(&models.DeviceGroupMember{}).Error; err != nil {
 			return err
 		}
-		for _, row := range []interface{}{&models.Device{}, &models.User{}, &models.BusinessKey{}} {
+		for _, row := range []interface{}{&models.PosCommand{}, &models.Device{}, &models.User{}, &models.BusinessKey{}} {
 			if err := tx.Where("business_id = ?", id).Delete(row).Error; err != nil {
 				return err
 			}

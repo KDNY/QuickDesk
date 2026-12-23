@@ -9,7 +9,7 @@ import "time"
 //     presence keys (`qd:presence:device:{id}:hb` +
 //     `qd:presence:device:{id}:ws:*`).
 //   - API-level `logged_in` returned to clients is DERIVED:
-//         logged_in = devices.logged_in AND (Redis online)
+//     logged_in = devices.logged_in AND (Redis online)
 //     The column itself stores the *user intent* (bound and not explicitly
 //     logged out); it flips only on explicit user actions (bind / unbind /
 //     session logout) and never on WS connect/disconnect.
@@ -39,6 +39,14 @@ type Device struct {
 	// Its app obeys the feature switches of its business. The app says so in a
 	// heartbeat; false means it needs the update.
 	FollowsFeatures bool `gorm:"not null;default:false" json:"follows_features"`
+	// The DialPOS Main POS on this device, as its app last reported it. All empty
+	// = it has none. See PosCommand.
+	PosRestaurantID   string `gorm:"size:128;not null;default:''" json:"-"`
+	PosDeviceID       string `gorm:"size:128;not null;default:''" json:"-"`
+	PosRemoteCommands bool   `gorm:"not null;default:false" json:"-"`
+	// An emergency stop that the POS has not confirmed yet, and who asked for it.
+	PosStopAt *time.Time `json:"-"`
+	PosStopBy string     `gorm:"size:100;not null;default:''" json:"-"`
 	// Encrypted in the database; see package accesscode.
 	AccessCode string `gorm:"type:text;serializer:accesscode" json:"access_code"`
 

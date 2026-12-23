@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -581,7 +582,11 @@ type signalConn struct {
 	role     service.SignalRole
 	deviceID string
 	clientID string // empty for host role
-	out      chan []byte
+	// Given to this connection in auth_ok. A host obeys a pos_command only with
+	// it, so it must never reach a viewer.
+	sessionID string
+	pos       posAnswers // host role only
+	out       chan []byte
 	done     chan struct{}
 	once     sync.Once
 }
@@ -684,9 +689,10 @@ func (h *RealtimeHandler) HandleSignal(c *gin.Context) {
 		// empty), and as a last resort assign a server-side UUID so we
 		// never have "" as a map key. For host role the field is
 		// ignored anyway.
-		clientID: firstNonEmpty(af.ClientID, payload.ClientID),
-		out:      make(chan []byte, 64),
-		done:     make(chan struct{}),
+		clientID:  firstNonEmpty(af.ClientID, payload.ClientID),
+		sessionID: sessionID,
+		out:       make(chan []byte, 64),
+		done:      make(chan struct{}),
 	}
 	log.Printf("[realtime/signal] auth_ok role=%s device=%s client_id=%s session=%s remote=%s",
 		sc.role, sc.deviceID, sc.clientID, sessionID, c.ClientIP())
@@ -909,11 +915,14 @@ func (sc *signalConn) writer() {
 	}
 }
 
-func (sc *signalConn) send(msg []byte) {
+// send is false when the frame was dropped because the queue is full.
+func (sc *signalConn) send(msg []byte) bool {
 	select {
 	case sc.out <- msg:
+		return true
 	default:
 		log.Printf("[realtime/signal] send queue overflow device=%s role=%s", sc.deviceID, sc.role)
+		return false
 	}
 }
 
@@ -941,6 +950,12 @@ func (h *RealtimeHandler) routeSignalMessage(from *signalConn, raw []byte) {
 			}))
 			return
 		case "pong":
+			return
+		case posCommandResultType:
+			// Only a host carries commands. From a viewer it means nothing.
+			if from.role == service.SignalRoleHost {
+				from.pos.take(raw)
+			}
 			return
 		}
 	}
@@ -1011,13 +1026,15 @@ func firstNonEmpty(candidates ...string) string {
 // injectClientID parses the JSON payload, ensures a client_id field exists
 // (overwriting any supplied value), and re-serialises. Keeps the wire
 // shape the host sees consistent even if the client forgets to set it.
+// Anything but an object is an error: without the client_id, a host could take
+// a viewer's frame for one of the server's own.
 func injectClientID(raw []byte, clientID string) ([]byte, error) {
-	if !strings.HasPrefix(strings.TrimSpace(string(raw)), "{") {
-		return raw, nil // not an object, pass through
-	}
 	var obj map[string]interface{}
 	if err := json.Unmarshal(raw, &obj); err != nil {
-		return raw, err
+		return nil, err
+	}
+	if obj == nil { // null
+		return nil, errors.New("not an object")
 	}
 	obj["client_id"] = clientID
 	return json.Marshal(obj)

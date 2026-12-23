@@ -135,6 +135,13 @@ type heartbeatReq struct {
 	StationName    string `json:"station_name"`
 	// The app obeys the feature switches of its business (§3.4).
 	FollowsFeatures bool `json:"follows_features"`
+	// Where a POS command can go; only from a device that runs a DialPOS Main
+	// POS. Not sent while DialPOS doesn't answer: the stored values stay.
+	Pos *struct {
+		RestaurantID   string `json:"restaurant_id"`
+		DeviceID       string `json:"device_id"`
+		RemoteCommands bool   `json:"remote_commands"`
+	} `json:"pos"`
 }
 
 type heartbeatResp struct {
@@ -180,6 +187,12 @@ func (h *HostHandler) Heartbeat(c *gin.Context) {
 	if req.FollowsFeatures {
 		if err := h.devices.SetFollowsFeatures(c.Request.Context(), deviceID); err != nil {
 			log.Printf("[Device] follows_features update failed device=%s: %v", deviceID, err)
+		}
+	}
+
+	if req.Pos != nil {
+		if err := h.devices.UpdatePos(c.Request.Context(), deviceID, req.Pos.RestaurantID, req.Pos.DeviceID, req.Pos.RemoteCommands); err != nil {
+			log.Printf("[Device] pos update failed device=%s: %v", deviceID, err)
 		}
 	}
 
