@@ -174,6 +174,14 @@ void main() {
     },
   );
 
+  testWidgets('no new accounts on an iPhone, sign-in stays', (tester) async {
+    final account = _Account();
+    addTearDown(account.dispose);
+    await mount(tester, account);
+    expect(find.byKey(const Key('account-submit')), findsOneWidget);
+    expect(find.text('Register'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('narrow large-text form remains scrollable without overflow', (
     tester,
   ) async {
