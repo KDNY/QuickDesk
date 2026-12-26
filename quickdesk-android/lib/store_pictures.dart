@@ -1,9 +1,10 @@
-/// Temporary: shows the real screens with made-up devices, for the App Store pictures. SHOT picks the screen.
+/// Temporary: shows the real screens with made-up devices, for the App Store pictures. The file tmp/shot picks the screen.
 library;
 
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,7 @@ import 'controller/connect_page.dart';
 import 'controller/home_page.dart';
 import 'controller/remote/remote_page.dart';
 import 'controller/wall/wall_preview.dart';
+import 'l10n/app_strings.dart';
 import 'theme/app_theme.dart';
 
 class DemoAccount extends AccountService {
@@ -92,6 +94,12 @@ Widget storePage(String shot, AccountHub hub) => switch (shot) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final shot = File('${Directory.systemTemp.path}/shot').readAsStringSync().trim();
+  L10n.locale = AppLocale.en;
+  if (shot == 'remote') {
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeRight]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
   await (await SharedPreferences.getInstance()).setString('last_device_id', '100 000 001');
   final account = DemoAccount();
   final hub = AccountHub(account: account, devices: DemoDevices(account));
@@ -99,6 +107,18 @@ Future<void> main() async {
     title: 'DialPOS Support',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
-    home: storePage(Platform.environment['SHOT'] ?? 'list', hub),
+    // An iPad simulator stays upright, so draw the wide layout sideways there.
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      if (shot != 'remote' || media.size.shortestSide < 600 || media.size.width > media.size.height) return child!;
+      return RotatedBox(
+        quarterTurns: 1,
+        child: MediaQuery(
+          data: media.copyWith(size: media.size.flipped, padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero),
+          child: child!,
+        ),
+      );
+    },
+    home: storePage(shot, hub),
   ));
 }

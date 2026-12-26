@@ -33,20 +33,21 @@ jobs:
           xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --cellularMode active
           take() {
             xcrun simctl terminate "$udid" "$id" 2>/dev/null || true
-            SIMCTL_CHILD_SHOT="$1" xcrun simctl launch "$udid" "$id"
+            data="$(xcrun simctl get_app_container "$udid" "$id" data)"; mkdir -p "$data/tmp"; echo "$1" > "$data/tmp/shot"
+            xcrun simctl launch "$udid" "$id"
             sleep "$2"
             xcrun simctl io "$udid" screenshot "$out/${KIND%% *}-$1.png"
             xcrun simctl spawn "$udid" launchctl list | grep -F "$id"
           }
           xcrun simctl install "$udid" "$app"
           take list 50; take wall 25; take connect 20
-          plist="$app/Info.plist"
-          for key in 'UISupportedInterfaceOrientations' 'UISupportedInterfaceOrientations~ipad'; do
+          if [ "${KIND%% *}" = iPhone ]; then
+            plist="$app/Info.plist"; key=UISupportedInterfaceOrientations
             /usr/libexec/PlistBuddy -c "Delete :$key" -c "Add :$key array" -c "Add :$key:0 string UIInterfaceOrientationLandscapeRight" "$plist"
-          done
-          codesign --force --sign - "$app"
-          xcrun simctl terminate "$udid" "$id" || true
-          xcrun simctl install "$udid" "$app"
+            codesign --force --sign - "$app"
+            xcrun simctl terminate "$udid" "$id" || true
+            xcrun simctl install "$udid" "$app"
+          fi
           take remote 40
       - if: always()
         uses: actions/upload-artifact@v4
