@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/business.dart';
+import '../core/platform_support.dart';
 import '../host/host_credential_store.dart';
 import '../l10n/app_strings.dart';
 import 'account_hub.dart';
@@ -628,7 +629,9 @@ class _AccountLoginFormState extends State<AccountLoginForm> {
                   onPressed: _busy ? null : () => _switch('login'),
                   child: Text(L10n.t('account.passwordLogin')),
                 ),
-              if (_mode != 'register' && widget.account.registerEnabled)
+              if (_mode != 'register' &&
+                  canCreateAccount &&
+                  widget.account.registerEnabled)
                 TextButton(
                   onPressed: _busy ? null : () => _switch('register'),
                   child: Text(L10n.t('account.register')),
