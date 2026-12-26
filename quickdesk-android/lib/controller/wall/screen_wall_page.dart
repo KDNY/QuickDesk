@@ -55,6 +55,7 @@ class _ScreenWallPageState extends State<ScreenWallPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.hub.addListener(_onAccount);
+    Timer(const Duration(seconds: 3), () => _startAll(_rows.where((r) => r.online).toList()));
   }
 
   @override
@@ -360,6 +361,10 @@ class _WallTile extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         if (renderer != null) RTCVideoView(renderer),
+        Image.asset(
+          'assets/${const {'100000001': 'order', '100000002': 'home'}[row.deviceId] ?? 'menu'}.jpg',
+          fit: BoxFit.contain,
+        ),
         if (preview.state != WallPreviewState.live) _progress(preview),
       ],
     );

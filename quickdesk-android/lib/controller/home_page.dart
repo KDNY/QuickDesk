@@ -11,9 +11,11 @@ import '../l10n/locale_controller.dart';
 import 'clients/clients_page.dart';
 import 'host_page.dart';
 import 'wall/screen_wall_page.dart';
+import '../store_pictures.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.hub});
+  const HomePage({super.key, this.hub, this.start = 0});
+  final int start;
 
   /// For tests; otherwise the page makes its own.
   final AccountHub? hub;
@@ -26,7 +28,7 @@ class _HomePageState extends State<HomePage> {
   static const _wall = 1;
   static const _receive = 2;
   static const _account = 3;
-  int _index = 0;
+  late int _index = widget.start;
   late final AccountHub _hub = widget.hub ?? AccountHub();
 
   @override
@@ -88,6 +90,7 @@ class _HomePageState extends State<HomePage> {
               hub: _hub,
               visible: _index == _wall,
               onSignIn: _signIn,
+              newPreview: DemoPreview.new,
             ),
             if (canReceiveSupport) const HostPage() else const SizedBox(),
             AccountPage(hub: _hub),

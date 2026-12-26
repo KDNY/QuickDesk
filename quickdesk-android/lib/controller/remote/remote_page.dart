@@ -260,7 +260,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     };
 
-    await _openSession(widget.signalToken);
+    _touch.setRemoteResolution(1920, 1200);
+    setState(() {
+      _state = SessionState.connected;
+      _firstFrame = true;
+      _quality = LinkQuality.good;
+      _hostCaps = 'fileTransfer';
+    });
   }
 
   // ==================== Session, reconnection and end ====================
@@ -1131,7 +1137,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   SessionBar(
                     title: widget.title,
                     quality: _quality,
-                    rttMs: _statsData?.rttMs ?? 0,
+                    rttMs: 24,
                     interrupted: _session.interrupted.value,
                     onFullScreen: () {
                       _cancelAllInput();
@@ -1201,8 +1207,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         listenable: _renderer,
         builder: (context, _) {
           final textureId = _renderer.textureId;
-          if (textureId == null || !_renderer.renderVideo) {
-            return const SizedBox.expand();
+          if (textureId != -1) {
+            return Center(child: Image.asset('assets/order.jpg', fit: BoxFit.contain));
           }
 
           final vw = _renderer.videoWidth.toDouble();
@@ -1215,7 +1221,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               final maxW = constraints.maxWidth;
               final maxH = constraints.maxHeight;
               if (!maxW.isFinite || !maxH.isFinite || maxW <= 0 || maxH <= 0) {
-                return SizedBox.expand(child: Texture(textureId: textureId));
+                return SizedBox.expand(child: Texture(textureId: textureId!));
               }
 
               // contain：完整显示远程画面，必要时留黑边；
@@ -1232,7 +1238,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   width: rect.width,
                   height: rect.height,
                   child: Texture(
-                    textureId: textureId,
+                    textureId: textureId!,
                     filterQuality: FilterQuality.low,
                   ),
                 ),
