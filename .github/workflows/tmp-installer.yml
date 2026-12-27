@@ -1,7 +1,7 @@
 name: TMP installer only
 on:
   push:
-    branches: [fix/windows-install-4402]
+    branches: [tmp/installer-4402]
 permissions:
   contents: read
   actions: read
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [Refuse, FailedNew, FailedUpdate, New, Update]
+        part: [Refuse, FailedNew, FailedUpdate, New, Update, OldDriver]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

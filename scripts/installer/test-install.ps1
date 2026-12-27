@@ -44,6 +44,7 @@ function Run-Setup([string]$Path) {
     $script:lastLog = $log
     $p.ExitCode
 }
+function Show-Reason { Get-Content $script:lastLog | Select-String 'Host service: |Rolling back|putting back|canceled' -CaseSensitive | Out-Host }
 function Break-Host {
     New-Item $ifeo -Force | Out-Null
     Set-ItemProperty $ifeo Debugger 'C:\does-not-exist.exe'
@@ -81,7 +82,7 @@ Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 desk.dialp
 if ($Part -eq 'Refuse') {
     Write-Host '== Windows is too old'
     Check 'setup refuses' ((Run-Setup $Setup) -ne 0)
-    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -match 'needs Windows 10 \(version 1809')
+    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -match 'needs 64-bit Windows 10 \(version 1809')
     Check 'nothing was installed' (-not (Test-Path $new) -and -not (Service))
 }
 
@@ -89,7 +90,8 @@ if ($Part -eq 'FailedNew') {
     Write-Host '== First installation when the host cannot start'
     Break-Host
     Check 'setup reports a failure' ((Run-Setup $Setup) -ne 0)
-    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -match 'Host service: ')
+    Show-Reason
+    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -cmatch 'Host service: Windows could not start')
     Check 'nothing is left' (-not (Test-Path $new) -and -not (Service) -and -not (Test-Path $desktop) -and -not (Test-Path $uninstallKey))
     Check 'no process is left' (-not (Leftovers))
 }
@@ -104,7 +106,7 @@ if ($Part -in 'FailedUpdate', 'Update') {
     # Another administrator installed it, so the host keeps this computer's identity in another folder.
     $elsewhere = 'C:\ProgramData\other admin\QuickDesk'
     New-Item -ItemType Directory $elsewhere -Force | Out-Null
-    & sc.exe config QuickDeskHost binPath= "\`"$old\quickdesk_host.exe\`" --type=service --log-dir=\`"$elsewhere\logs\`" --config-dir=\`"$elsewhere\`"" | Out-Host
+    Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\QuickDeskHost ImagePath "`"$old\quickdesk_host.exe`" --type=service --log-dir=`"$elsewhere\logs`" --config-dir=`"$elsewhere`""
     $oldPath = (Service).PathName
     Write-Host "  $oldPath"
     $shell = New-Object -ComObject WScript.Shell
@@ -118,6 +120,7 @@ if ($Part -eq 'FailedUpdate') {
     Write-Host '== Update when the new host cannot start'
     Break-Host
     Check 'setup reports a failure' ((Run-Setup $Setup) -ne 0)
+    Show-Reason
     Check 'the old program is back' ((Test-Path "$old\QuickDesk.exe") -and (Test-Path "$old\unins000.exe"))
     Check 'no new folder and no copy are left' (-not (Test-Path $new) -and -not (Test-Path "$old.old"))
     Check 'the old host service runs again' ((Service).State -eq 'Running' -and (Service).PathName -eq $oldPath)

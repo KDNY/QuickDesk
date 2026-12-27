@@ -62,8 +62,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
-english.WinVersionTooLowError=DialPOS Support needs Windows 10 (version 1809 or newer) or Windows 11, 64-bit.%n%nThis computer has an older Windows, so nothing was installed.
-english.WindowsVersionNotSupported=DialPOS Support needs 64-bit Windows 10 (version 1809 or newer) or Windows 11.%n%nThis computer has a 32-bit Windows, so nothing was installed.
+; Shown on Windows 7, 8, 32-bit Windows and a Windows 10 that is too old.
+english.WindowsVersionNotSupported=DialPOS Support needs 64-bit Windows 10 (version 1809 or newer) or Windows 11.%n%nThis computer has an older or 32-bit Windows, so nothing was installed.
+chinesesimplified.WindowsVersionNotSupported=DialPOS Support 需要 64 位 Windows 10（1809 或更高版本）或 Windows 11。%n%n此计算机的 Windows 版本过旧或为 32 位，因此未安装任何内容。
 english.WelcomeLabel2=This will install [name/ver] on your computer.%n%nPlease read the following important information before continuing.
 chinesesimplified.WelcomeLabel2=即将在您的计算机上安装 [name/ver]。%n%n请在继续之前阅读以下重要信息。
 
@@ -183,7 +184,7 @@ function CloseServiceHandle(Handle: THandle): BOOL;
 
 var
   OldDir, BackupDir, NewDir, OldImagePath, OldDisplayName: String;
-  Prepared, Moved, NewDirWasThere, Finished: Boolean;
+  Prepared, Moved, NewDirWasThere, LastFile, Finished: Boolean;
 
 // 0 when the service is not installed.
 function ServiceState: DWORD;
@@ -347,8 +348,9 @@ begin
   NewDirWasThere := DirExists(NewDir);
 end;
 
-// Runs after the last file. Setup must not finish without a working host: Abort undoes the copied files,
-// and DeinitializeSetup puts the old version back.
+// Setup must not finish without a working host: Abort undoes the copied files, and DeinitializeSetup puts
+// the old version back. Setup ignores an Abort in BeforeInstall, AfterInstall and CurStepChanged, but not one
+// in a target folder. So this runs when Setup asks for the folder of the last file, see LicensesDir.
 procedure InstallHostService;
 var
   Host, Arguments, Problem: String;
@@ -390,6 +392,26 @@ begin
   end;
 end;
 
+procedure LastFileIsNext;
+begin
+  LastFile := True;
+end;
+
+function LicensesDir(Param: String): String;
+begin
+  if LastFile then begin
+    LastFile := False;
+    InstallHostService;
+  end;
+  Result := ExpandConstant('{app}\licenses');
+end;
+
+// The tasks are off by default in an update, but a shortcut that is there has to open the new program.
+function WantShortcut(Task, Shortcut: String): Boolean;
+begin
+  Result := WizardIsTaskSelected(Task) or FileExists(Shortcut);
+end;
+
 // "Start with Windows" is a shortcut in each user's Startup folder. Old ones point to a program that is gone.
 procedure ReplaceStartupShortcuts(Uninstalling: Boolean);
 var
@@ -427,6 +449,9 @@ begin
     DeleteFile(ExpandConstant('{app}\quickdesk-mcp.exe'));
     DeleteFile(ExpandConstant('{app}\quickdesk-skill-host.exe'));
     ReplaceStartupShortcuts(False);
+    // Shortcuts of the versions that were still called QuickDesk.
+    DeleteFile(ExpandConstant('{autodesktop}\QuickDesk.lnk'));
+    DelTree(ExpandConstant('{autoprograms}\QuickDesk'), True, True, True);
   end;
 end;
 
@@ -464,17 +489,13 @@ Name: "startmenuicon"; Description: "{cm:CreateStartMenuShortcut}"; GroupDescrip
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\LICENSE"; DestDir: "{app}\licenses"; Flags: ignoreversion
-; Last on purpose: every file is there, and a failure from here on still undoes the installation.
-Source: "..\..\THIRD_PARTY_LICENSES"; DestDir: "{app}\licenses"; Flags: ignoreversion; AfterInstall: InstallHostService
+; Last on purpose: with every other file in place it starts the host service, and a failure there still undoes
+; the installation.
+Source: "..\..\THIRD_PARTY_LICENSES"; DestDir: "{code:LicensesDir}"; Flags: ignoreversion; BeforeInstall: LastFileIsNext
 
 ; File Manager opens both computers here. Kept on uninstall: it holds the user's files.
 [Dirs]
 Name: "{sd}\Downloads"; Flags: uninsneveruninstall
-
-; Shortcuts left by versions that were still called QuickDesk.
-[InstallDelete]
-Type: files; Name: "{autodesktop}\QuickDesk.lnk"
-Type: filesandordirs; Name: "{autoprograms}\QuickDesk"
 
 [UninstallDelete]
 Type: files; Name: "{app}\*.log"
@@ -487,9 +508,9 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#MyHostExeName}"; ValueType: dword; ValueName: "DumpCount"; ValueData: "3"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Tasks: startmenuicon
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('startmenuicon', '{group}\{#MyAppName}.lnk')
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Check: WantShortcut('startmenuicon', '{group}\Uninstall {#MyAppName}.lnk')
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('desktopicon', '{autodesktop}\{#MyAppName}.lnk')
 
 [Run]
 ; Launch the application.
