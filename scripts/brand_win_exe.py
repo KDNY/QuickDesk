@@ -98,5 +98,7 @@ def brand(path, version):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
     for file_name in FILES:
         brand(Path(sys.argv[1]) / file_name, sys.argv[2])
