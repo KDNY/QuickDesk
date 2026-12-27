@@ -7,8 +7,11 @@
 #   FailedUpdate  the host can't start in an update: the old version is back and works
 #   New           installation, app, the same version again, uninstall
 #   Update        update from -OldSetup, app, uninstall
+#   OldDriver     update from a version that had a virtual display driver
+#
+# Setup logs and a picture of the app go to the folder evidence.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update')][string]$Part,
+    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver')][string]$Part,
     [Parameter(Mandatory = $true)][string]$Setup,
     [string]$OldSetup,
     [switch]$SkipApp
@@ -24,13 +27,14 @@ $startup = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup"
 $uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7E3F2A1-8C4D-4E5F-9A6B-1D2E3F4A5B6C}_is1'
 $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DialPOS-Support-Host.exe'
 $server = 'ws://127.0.0.1:9/kept-by-the-update'
+$evidence = (New-Item -ItemType Directory evidence -Force).FullName
 $script:failed = 0
 
 function Check([string]$What, $Ok) {
     if ($Ok) { Write-Host "  ok    $What" } else { Write-Host "::error::FAILED: $What"; $script:failed++ }
 }
 function Run-Setup([string]$Path) {
-    $log = Join-Path $env:TEMP ("setup-" + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.log')
+    $log = Join-Path $evidence "setup-$(@(Get-ChildItem $evidence).Count + 1).log"
     $p = Start-Process $Path "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -PassThru
     if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "setup does not end, see $log" }
     Write-Host "  setup ended with $($p.ExitCode)"
@@ -135,6 +139,21 @@ if ($Part -eq 'Update') {
     Check 'Windows lists it once' (@(Get-ChildItem (Split-Path $uninstallKey) | Get-ItemProperty | Where-Object DisplayName -match 'DialPOS Support|QuickDesk').Count -eq 1)
 }
 
+if ($Part -eq 'OldDriver') {
+    Write-Host '== Update from a version that had the display driver'
+    $vdd = "$old\drivers\vdd"
+    New-Item -ItemType Directory $vdd | Out-Null
+    Copy-Item "$PSScriptRoot\..\..\quickdesk-virtual-display\prebuilt\x64\*" $vdd
+    Start-Process "$vdd\nefconw.exe" '--create-device-node --class-name Display --class-guid "{4D36E968-E325-11CE-BFC1-08002BE10318}" --hardware-id Root\QuickDesk\VDD --no-duplicates' -Wait
+    function Device { Get-PnpDevice | Where-Object HardwareID -contains 'Root\QuickDesk\VDD' }
+    if (-not (Device)) { throw 'the old device was not created, so this test proves nothing' }
+    Check 'installs' ((Run-Setup $Setup) -eq 0)
+    Check 'the display device is gone' (-not (Device))
+    Check 'the driver files are gone' (-not (Test-Path $old) -and -not (Test-Path "$old.old") -and -not (Test-Path "$new\drivers"))
+    Check 'no display driver was installed' (-not (pnputil /enum-drivers | Select-String quickdesk))
+    Check 'the host service runs' ((Service).State -eq 'Running')
+}
+
 if ($Part -eq 'New') {
     Write-Host '== First installation'
     Check 'installs' ((Run-Setup $Setup) -eq 0)
@@ -152,12 +171,19 @@ if ($Part -in 'New', 'Update') {
     $programs | ForEach-Object { $_.VersionInfo } | Format-Table OriginalFilename, FileDescription, ProductName, CompanyName, FileVersion | Out-Host
     Check 'no program is called QuickDesk' (-not ($programs | Where-Object { "$($_.Name) $($_.VersionInfo.FileDescription) $($_.VersionInfo.ProductName)" -match 'quick' }))
     Check 'every program has our version' (-not ($programs | Where-Object { $_.VersionInfo.FileVersion -ne (Get-ItemProperty $uninstallKey).DisplayVersion }))
+    Check 'every file is for 64-bit Windows 10' (-not (Get-ChildItem $new -Recurse -Include *.exe, *.dll | Where-Object Name -notmatch '^unins' | Where-Object {
+        $file = [IO.File]::OpenRead($_.FullName); $bytes = New-Object byte[] 1024; $file.Read($bytes, 0, 1024) | Out-Null; $file.Close()
+        $pe = [BitConverter]::ToInt32($bytes, 60)
+        $bad = [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664 -or [BitConverter]::ToUInt16($bytes, $pe + 72) -gt 10
+        if ($bad) { Write-Host "  $($_.FullName)" }
+        $bad
+    }))
     Check 'the licenses are there' ((Test-Path "$new\licenses\LICENSE") -and (Test-Path "$new\licenses\THIRD_PARTY_LICENSES"))
     Get-ChildItem $new -Recurse -Include *.exe, *.dll | Where-Object Name -match 'quick' | Where-Object Name -notmatch '^Qt6|^qtquick' | Select-Object Name | Out-Host
 
     if (-not $SkipApp) {
         Write-Host '== The app'
-        $app = Start-App "$new\DialPOS-Support.exe" "$env:TEMP\app.png"
+        $app = Start-App "$new\DialPOS-Support.exe" "$evidence\app.png"
         Check "its window is called DialPOS Support (is '$($script:title)')" ($script:title -eq 'DialPOS Support')
         $log = App-Log
         ($log -split "`n") | Select-String 'server URL|service|Host|\[error\]|\[critical\]' | Select-Object -Last 25 | Out-Host

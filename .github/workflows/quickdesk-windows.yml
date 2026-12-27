@@ -33,6 +33,8 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read     # the older installer that the update test starts from
+  id-token: write   # sign-in to Azure for the code signing
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -43,6 +45,10 @@ jobs:
     runs-on: windows-2022
     env:
       QT_VERSION: '6.8.3'
+      # Off until the company has a verified signing account, see docs/windows-signing.md.
+      SIGN: ${{ vars.ARTIFACT_SIGNING_ACCOUNT != '' && github.event_name != 'pull_request' }}
+    outputs:
+      ref-name: ${{ steps.version.outputs.ref-name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -117,6 +123,28 @@ jobs:
         shell: cmd
         run: call scripts\publish_qd_win.bat Release
 
+      - name: Sign in to the signing service
+        if: env.SIGN == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the programs
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\publish\Release
+          files-folder-filter: exe,dll
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
@@ -125,24 +153,48 @@ jobs:
         shell: cmd
         run: call scripts\package_qd_win.bat Release
 
-      - name: Install over a version that had the display driver
-        shell: pwsh
-        timeout-minutes: 5
-        run: |
-          $vdd = "$env:ProgramFiles\QuickDesk\drivers\vdd"
-          New-Item -ItemType Directory $vdd | Out-Null
-          Copy-Item quickdesk-virtual-display\prebuilt\x64\* $vdd
-          Start-Process "$vdd\nefconw.exe" '--create-device-node --class-name Display --class-guid "{4D36E968-E325-11CE-BFC1-08002BE10318}" --hardware-id Root\QuickDesk\VDD --no-duplicates' -Wait
-          function Device { Get-PnpDevice | Where-Object HardwareID -contains 'Root\QuickDesk\VDD' }
-          if (-not (Device)) { throw 'the old device was not created, so this test proves nothing' }
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\publish
+          files-folder-filter: exe
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
-          $setup = Start-Process publish\DialPOS-Support-win-x64-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "setup ended with $($setup.ExitCode)" }
-          if (Device) { throw 'the display device is still there' }
-          if (Test-Path "$env:ProgramFiles\QuickDesk\drivers") { throw 'driver files are still there' }
-          if (pnputil /enum-drivers | Select-String quickdesk) { throw 'a display driver was installed' }
-          Get-Service QuickDeskHost
-          Get-Item "$env:ProgramFiles\QuickDesk\QuickDesk.exe"
+      - name: Check the signatures
+        shell: pwsh
+        run: |
+          $setup = Get-Item publish\DialPOS-Support-win-x64-setup.exe
+          if ($env:SIGN -eq 'true') {
+            $bad = @($setup) + @(Get-ChildItem publish\Release -Recurse -Include *.exe, *.dll) | Get-AuthenticodeSignature |
+              Where-Object { $_.Status -ne 'Valid' -or -not $_.TimeStamperCertificate }
+            if ($bad) { $bad | Format-Table Status, Path; throw 'not signed, or without a time stamp' }
+            (Get-AuthenticodeSignature $setup).SignerCertificate.Subject
+          } else {
+            Write-Host '::warning::This installer is not signed. Windows shows "Unknown publisher".'
+          }
+          "SHA-256 ``$((Get-FileHash $setup).Hash.ToLower())``, $($setup.Length) bytes" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
+      - name: Package for a Windows that does not exist yet
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory toonew, small | Out-Null
+          Copy-Item LICENSE small
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DMyMinVersion=10.0.60000 "/DMyOutputDir=$PWD\toonew" "/DMyPublishDir=$PWD\small" scripts\installer\quickdesk.iss
+          exit $LASTEXITCODE
+
+      - name: Upload it for the installation test
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-for-a-newer-windows
+          path: toonew/DialPOS-Support-win-x64-setup.exe
+          retention-days: 1
 
       - name: Get version
         id: version
@@ -163,27 +215,79 @@ jobs:
           name: QuickDesk-WebClient-${{ steps.version.outputs.ref-name }}
           path: WebClient/dist/
 
+  # Every part gets its own clean Windows, so they run at the same time.
+  install:
+    name: Install (${{ matrix.part }})
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Refuse, FailedNew, FailedUpdate, New, Update, OldDriver]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.part == 'Refuse' && 'setup-for-a-newer-windows' || format('DialPOS-Support-win-x64-{0}', needs.build.outputs.ref-name) }}
+          path: setup
+
+      # The master build of 4.4.0.1. GitHub deletes it in March 2027: put the id of a newer master build here then.
+      - name: Get the version before
+        if: endsWith(matrix.part, 'Update')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 50873608539 -n DialPOS-Support-win-x64-master -D old
+
+      - name: Test
+        shell: pwsh
+        run: scripts\installer\test-install.ps1 -Part ${{ matrix.part }} -Setup setup\DialPOS-Support-win-x64-setup.exe -OldSetup old\DialPOS-Support-win-x64-setup.exe
+
+      - name: Keep the logs and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-test-${{ matrix.part }}
+          path: evidence/
+          retention-days: 14
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build, install]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DialPOS-Support-win-x64-${{ needs.build.outputs.ref-name }}
+          path: setup
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: QuickDesk-WebClient-${{ needs.build.outputs.ref-name }}
+          path: web
+
       - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: publish/DialPOS-Support-win-x64-setup.exe
-          asset_name: DialPOS-Support-win-x64-${{ steps.version.outputs.ref-name }}-setup.exe
+          file: setup/DialPOS-Support-win-x64-setup.exe
+          asset_name: DialPOS-Support-win-x64-${{ needs.build.outputs.ref-name }}-setup.exe
           tag: ${{ github.ref }}
           overwrite: true
 
       - name: Package WebClient
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
-        run: Compress-Archive -Path WebClient/dist/* -DestinationPath publish/QuickDesk-WebClient.zip
+        run: Compress-Archive -Path web/* -DestinationPath QuickDesk-WebClient.zip
 
       - name: Upload WebClient to release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: publish/QuickDesk-WebClient.zip
-          asset_name: QuickDesk-WebClient-${{ steps.version.outputs.ref-name }}.zip
+          file: QuickDesk-WebClient.zip
+          asset_name: QuickDesk-WebClient-${{ needs.build.outputs.ref-name }}.zip
           tag: ${{ github.ref }}
           overwrite: true

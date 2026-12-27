@@ -263,6 +263,14 @@ if not exist "%vcruntime_path%" (
     echo [*] VCRuntime DLLs copied
 )
 
+:: an installer without one of these installs fine and then does not start
+for %%f in (DialPOS-Support.exe DialPOS-Support-Host.exe DialPOS-Support-Client.exe DialPOS-Support-MCP.exe DialPOS-Support-Skill-Host.exe quickdesk_core.dll icudtl.dat Qt6Core.dll Qt6Multimedia.dll avcodec-61.dll msvcp140.dll vcruntime140.dll vcruntime140_1.dll) do (
+    if not exist "%publish_path%\%%f" (
+        echo [!] error: %%f is missing
+        goto return
+    )
+)
+
 :: our name in the file properties of the programs that are not compiled here
 echo [*] writing file properties...
 set /p app_version=<"%script_path%..\version"
