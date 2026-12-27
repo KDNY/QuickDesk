@@ -16,6 +16,8 @@ import 'account_service.dart';
 import 'device_service.dart';
 import 'server_settings_card.dart';
 
+const kPrivacyPolicyUrl = 'https://dialpos.com/privacy';
+
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key, required this.hub, this.hostStore});
   final AccountHub hub;
@@ -186,6 +188,15 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _openPrivacyPolicy() async {
+    if (!await launchUrl(
+      Uri.parse(kPrivacyPolicyUrl),
+      mode: LaunchMode.externalApplication,
+    )) {
+      throw Exception('Cannot open $kPrivacyPolicyUrl');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = _hub.account;
@@ -247,6 +258,13 @@ class _AccountPageState extends State<AccountPage> {
                 key: ValueKey((settings.signalingUrl, settings.apiKey)),
                 settings: settings,
               ),
+            const SizedBox(height: 12),
+            // Google Play wants the privacy policy reachable inside the app.
+            TextButton(
+              key: const Key('account-privacy'),
+              onPressed: () => _run(_openPrivacyPolicy),
+              child: Text(L10n.t('account.privacyPolicy')),
+            ),
           ],
         ),
       ),

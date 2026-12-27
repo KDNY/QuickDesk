@@ -18,6 +18,9 @@ flutter build appbundle --release --dart-define=SUPPORT_ONLY=true --build-name=<
 - The version is the first three numbers of the `version` file. Every upload needs a higher build number.
 - The file is `build/app/outputs/bundle/release/app-release.aab`, signed with the key in `android/key.properties`. For Play
   that is only the upload key: Google signs the app people install with its own key.
+- Low on memory? Set `GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx3g` first; the default asks for 8 GB.
+- Without the Android command-line tools, Flutter ends with "failed to strip debug symbols" although the file is good. A build
+  that really failed leaves the previous file in place, so check that the version code is the new one.
 
 ## Check before an upload
 
