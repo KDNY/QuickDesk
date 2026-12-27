@@ -97,6 +97,12 @@ int main(int argc, char *argv[])
     // 设置应用图标
     app.setWindowIcon(QIcon(":/QuickDesk.ico"));
 
+#ifdef Q_OS_WIN
+    // Settings, saved devices and this computer's identity live in %APPDATA%\QuickDesk. Windows takes that
+    // name from the program file, which is DialPOS-Support.exe now, so it is set here to keep using them.
+    app.setApplicationName("QuickDesk");
+#endif
+
     // infra
     infra::ApplicationContext::instance().init();
     infra::Log::instance().init(infra::ApplicationContext::instance().logPath());

@@ -1,0 +1,49 @@
+name: TMP installer only
+on:
+  push:
+    branches: [fix/windows-install-4402]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get 4.4.0.1
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 50873608539 -n DialPOS-Support-win-x64-master -D old
+      - name: Reuse its files under the new names
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Select-Object -Last 3
+          Start-Process old\DialPOS-Support-win-x64-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          New-Item -ItemType Directory publish | Out-Null
+          Copy-Item "$env:ProgramFiles\QuickDesk" publish\Release -Recurse
+          Start-Process "$env:ProgramFiles\QuickDesk\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Start-Sleep 5
+          Remove-Item "$env:ProgramFiles\QuickDesk" -Recurse -Force -ErrorAction SilentlyContinue
+          Set-Location publish\Release
+          Remove-Item unins*, *.log
+          Rename-Item QuickDesk.exe DialPOS-Support.exe
+          Rename-Item quickdesk_host.exe DialPOS-Support-Host.exe
+          Rename-Item quickdesk_client.exe DialPOS-Support-Client.exe
+          Rename-Item quickdesk-mcp.exe DialPOS-Support-MCP.exe
+          Rename-Item quickdesk-skill-host.exe DialPOS-Support-Skill-Host.exe
+          python ..\..\scripts\brand_win_exe.py . (Get-Content ..\..\version)
+      - name: Package
+        shell: cmd
+        run: call scripts\package_qd_win.bat Release
+      - name: Package for a Windows that does not exist
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory toonew, small | Out-Null
+          Copy-Item LICENSE small
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DMyMinVersion=10.0.99999 "/DMyOutputDir=$PWD\toonew" "/DMyPublishDir=$PWD\small" scripts\installer\quickdesk.iss
+          exit $LASTEXITCODE
+      - name: Test
+        shell: pwsh
+        run: scripts\installer\test-install.ps1 -Setup publish\DialPOS-Support-win-x64-setup.exe -OldSetup old\DialPOS-Support-win-x64-setup.exe -TooNewSetup toonew\DialPOS-Support-win-x64-setup.exe -SkipApp

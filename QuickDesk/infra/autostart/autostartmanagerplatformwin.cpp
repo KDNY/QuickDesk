@@ -34,8 +34,8 @@ QString getStartupLinkPath()
     if (startupFolder.isEmpty()) {
         return QString();
     }
-    QString appName = QCoreApplication::applicationName();
-    return startupFolder + QDir::separator() + appName + ".lnk";
+    // The installer uses the same name, see ReplaceStartupShortcuts in quickdesk.iss.
+    return startupFolder + QDir::separator() + "DialPOS Support.lnk";
 }
 
 bool createShortcut(const QString& linkPath, const QString& targetPath,

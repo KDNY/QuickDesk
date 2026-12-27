@@ -1438,7 +1438,7 @@ void MainController::stopMcpHttpProcess() {
 QString MainController::getMcpBinaryPath() const {
     auto appDir = QCoreApplication::applicationDirPath();
 #ifdef Q_OS_WIN
-    auto mcpPath = appDir + "/quickdesk-mcp.exe";
+    auto mcpPath = appDir + "/DialPOS-Support-MCP.exe";
 #elif defined(Q_OS_MAC)
     auto mcpPath = appDir + "/../../../quickdesk-mcp";
     QFileInfo fileInfo(mcpPath);
@@ -1458,7 +1458,7 @@ QString MainController::getMcpBinaryPath() const {
 QString MainController::getSkillHostBinaryPath() const {
     auto appDir = QCoreApplication::applicationDirPath();
 #ifdef Q_OS_WIN
-    auto skillHostPath = appDir + "/quickdesk-skill-host.exe";
+    auto skillHostPath = appDir + "/DialPOS-Support-Skill-Host.exe";
 #elif defined(Q_OS_MAC)
     auto skillHostPath = appDir + "/../../../quickdesk-skill-host";
     QFileInfo fileInfo(skillHostPath);

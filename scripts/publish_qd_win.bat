@@ -114,20 +114,20 @@ if exist "%src_out_path%\quickdesk_core.dll" (
 )
 
 if exist "%src_out_path%\quickdesk_host.exe" (
-    copy /Y "%src_out_path%\quickdesk_host.exe" "%publish_path%\" >nul
+    copy /Y "%src_out_path%\quickdesk_host.exe" "%publish_path%\DialPOS-Support-Host.exe" >nul
     echo [*] copied quickdesk_host.exe from src/out
 ) else if exist "%thirdparty_path%\quickdesk_host.exe" (
-    copy /Y "%thirdparty_path%\quickdesk_host.exe" "%publish_path%\" >nul
+    copy /Y "%thirdparty_path%\quickdesk_host.exe" "%publish_path%\DialPOS-Support-Host.exe" >nul
     echo [*] copied quickdesk_host.exe from 3rdparty
 ) else (
     echo [!] warning: quickdesk_host.exe not found
 )
 
 if exist "%src_out_path%\quickdesk_client.exe" (
-    copy /Y "%src_out_path%\quickdesk_client.exe" "%publish_path%\" >nul
+    copy /Y "%src_out_path%\quickdesk_client.exe" "%publish_path%\DialPOS-Support-Client.exe" >nul
     echo [*] copied quickdesk_client.exe from src/out
 ) else if exist "%thirdparty_path%\quickdesk_client.exe" (
-    copy /Y "%thirdparty_path%\quickdesk_client.exe" "%publish_path%\" >nul
+    copy /Y "%thirdparty_path%\quickdesk_client.exe" "%publish_path%\DialPOS-Support-Client.exe" >nul
     echo [*] copied quickdesk_client.exe from 3rdparty
 ) else (
     echo [!] warning: quickdesk_client.exe not found
@@ -145,11 +145,11 @@ if exist "%src_out_path%\icudtl.dat" (
 
 :: copy MCP bridge
 echo [*] copying quickdesk-mcp...
-if exist "%release_path%\quickdesk-mcp.exe" (
-    copy /Y "%release_path%\quickdesk-mcp.exe" "%publish_path%\" >nul
-    echo [*] copied quickdesk-mcp.exe from output
+if exist "%release_path%\DialPOS-Support-MCP.exe" (
+    copy /Y "%release_path%\DialPOS-Support-MCP.exe" "%publish_path%\" >nul
+    echo [*] copied DialPOS-Support-MCP.exe from output
 ) else (
-    echo [!] warning: quickdesk-mcp.exe not found (run build_mcp_win.bat first)
+    echo [!] warning: DialPOS-Support-MCP.exe not found (run build_mcp_win.bat first)
 )
 echo=
 
@@ -174,7 +174,7 @@ echo=
 
 :: add Qt dependencies (specify qml path)
 echo [*] running windeployqt to add Qt dependencies...
-windeployqt --qmldir "%script_path%..\QuickDesk\qml" "%publish_path%\QuickDesk.exe"
+windeployqt --qmldir "%script_path%..\QuickDesk\qml" "%publish_path%\DialPOS-Support.exe"
 
 :: remove unnecessary Qt dependencies
 echo [*] cleaning unnecessary Qt dependencies...
@@ -227,7 +227,7 @@ if exist "%publish_path%\sqldrivers" (
 :: remove unnecessary dlls and files
 echo [*] removing unnecessary files...
 del /q "%publish_path%\Qt6VirtualKeyboard.dll" 2>nul
-del /q "%publish_path%\QuickDesk.exe.manifest" 2>nul
+del /q "%publish_path%\DialPOS-Support.exe.manifest" 2>nul
 del /q "%publish_path%\*.exp" 2>nul
 del /q "%publish_path%\*.lib" 2>nul
 
@@ -261,6 +261,15 @@ if not exist "%vcruntime_path%" (
     copy /Y "%vcruntime_path%\vcruntime140.dll" "%publish_path%\" >nul
     copy /Y "%vcruntime_path%\vcruntime140_1.dll" "%publish_path%\" >nul
     echo [*] VCRuntime DLLs copied
+)
+
+:: our name in the file properties of the programs that are not compiled here
+echo [*] writing file properties...
+set /p app_version=<"%script_path%..\version"
+python "%script_path%brand_win_exe.py" "%publish_path%." "%app_version%"
+if not %errorlevel%==0 (
+    echo [!] error: could not write the file properties
+    goto return
 )
 
 echo=

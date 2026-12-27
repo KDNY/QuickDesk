@@ -291,8 +291,15 @@ QString ProcessManager::clientExePath() const
 
 bool ProcessManager::autoDetectPaths()
 {
-    QString hostPath = findExecutable("quickdesk_host");
-    QString clientPath = findExecutable("quickdesk_client");
+    // Installed on Windows under our name, elsewhere and in a development tree under the original one.
+    QString hostPath = findExecutable("DialPOS-Support-Host");
+    if (hostPath.isEmpty()) {
+        hostPath = findExecutable("quickdesk_host");
+    }
+    QString clientPath = findExecutable("DialPOS-Support-Client");
+    if (clientPath.isEmpty()) {
+        clientPath = findExecutable("quickdesk_client");
+    }
 
     if (!hostPath.isEmpty()) {
         m_hostExePath = hostPath;
