@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -70,6 +71,43 @@ void main() {
       ),
     );
   }
+
+  testWidgets('signed out, the privacy policy opens in the browser', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final opened = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') opened.add((call.arguments as Map)['url']);
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final account = _Account();
+    final hub = AccountHub(account: account);
+    addTearDown(account.dispose);
+    addTearDown(hub.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: AccountPage(hub: hub))),
+    );
+    await tester.pumpAndSettle();
+
+    final link = find.byKey(const Key('account-privacy'));
+    await tester.scrollUntilVisible(
+      link,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(opened, ['https://dialpos.com/privacy']);
+  });
 
   for (final (status, body, message) in [
     (403, '{"code":"FORBIDDEN"}', 'The API key is missing or wrong.'),
