@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -13,6 +14,12 @@ val releaseKey: Properties? = rootProject.file("key.properties").takeIf { it.exi
     Properties().apply { f.inputStream().use { load(it) } }
 }
 
+// The Google Play app only gives support: `flutter build appbundle --release --dart-define=SUPPORT_ONLY=true`.
+// Then src/play replaces the Kotlin code and the manifest of src/main, so the accessibility service, screen capture,
+// AI tools and updates are not in the app at all. See docs/android-play-release.md.
+val supportOnly = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
+    .any { String(Base64.getDecoder().decode(it)) == "SUPPORT_ONLY=true" }
+
 android {
     namespace = "com.quickcoder.quickdesk_android"
     // 部分插件（flutter_plugin_android_lifecycle 等）要求 compileSdk >= 36
@@ -26,11 +33,19 @@ android {
 
     // 被控端用到 GestureDescription（API 24）、MotionEvent 注入与 Shizuku。
     buildFeatures {
-        aidl = true
+        aidl = !supportOnly
+    }
+
+    if (supportOnly) {
+        sourceSets.getByName("main") {
+            manifest.srcFile("src/play/AndroidManifest.xml")
+            // src/main/java holds only the plugin list Flutter writes.
+            java.setSrcDirs(listOf("src/main/java"))
+        }
     }
 
     defaultConfig {
-        applicationId = "com.quickcoder.quickdesk_android"
+        applicationId = if (supportOnly) "com.dialpos.support" else "com.quickcoder.quickdesk_android"
         // 被控输入（无障碍手势 / Shizuku 注入）要求 API 24+
         minSdk = maxOf(24, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
@@ -65,13 +80,17 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+    // Kotlin keeps its own list of source folders.
+    if (supportOnly) sourceSets.named("main") { kotlin.setSrcDirs(listOf("src/play/kotlin")) }
 }
 
 dependencies {
     // Shizuku 增强档：通过 shell(adb) 权限的 UserService 注入真实输入事件
-    val shizukuVersion = "13.1.5"
-    implementation("dev.rikka.shizuku:api:$shizukuVersion")
-    implementation("dev.rikka.shizuku:provider:$shizukuVersion")
+    if (!supportOnly) {
+        val shizukuVersion = "13.1.5"
+        implementation("dev.rikka.shizuku:api:$shizukuVersion")
+        implementation("dev.rikka.shizuku:provider:$shizukuVersion")
+    }
 
     // 仅编译期依赖 org.webrtc（PeerConnectionFactory.initializeFieldTrials）。
     // 运行时使用 flutter_webrtc 插件自带的 libwebrtc，compileOnly 避免打进

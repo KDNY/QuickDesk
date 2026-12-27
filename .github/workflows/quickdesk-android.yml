@@ -63,6 +63,9 @@ jobs:
       - name: Run protocol tests
         run: flutter test
 
+      - name: Test the Google Play app (gives support only)
+        run: flutter test --dart-define=SUPPORT_ONLY=true test/support_only_test.dart
+
       # 注意：release 构建当前按 app/build.gradle.kts 配置使用 debug 签名，
       # 接入正式签名后在此注入 keystore（secrets）并移除该说明。
       - name: Build APK (arm64 + arm32)
