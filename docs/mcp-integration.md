@@ -1,10 +1,10 @@
-# QuickDesk MCP Integration Guide
+# DialPOS Support MCP Integration Guide
 
-QuickDesk includes a built-in [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server that allows AI agents to see and control remote desktops programmatically.
+DialPOS Support includes a built-in [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server that allows AI agents to see and control remote desktops programmatically.
 
 ## Architecture
 
-QuickDesk MCP supports two transport modes:
+DialPOS Support MCP supports two transport modes:
 
 ### stdio mode (default)
 
@@ -15,7 +15,7 @@ AI Agent (Claude / Cursor / GPT)
 quickdesk-mcp (Rust binary)          ← spawned by AI client
     │  WebSocket
     ▼
-QuickDesk GUI (Qt 6)
+DialPOS Support GUI (Qt 6)
     │  Native Messaging + Shared Memory
     ▼
 Remote Desktop (Chromium Remoting / WebRTC)
@@ -29,22 +29,22 @@ The AI client spawns `quickdesk-mcp` as a child process and communicates via std
 AI Agent (Claude / Cursor / GPT)
     │  HTTP (Streamable HTTP / SSE)
     ▼
-quickdesk-mcp (Rust binary, HTTP server)  ← spawned by QuickDesk
+quickdesk-mcp (Rust binary, HTTP server)  ← spawned by DialPOS Support
     │  WebSocket
     ▼
-QuickDesk GUI (Qt 6)
+DialPOS Support GUI (Qt 6)
     │  Native Messaging + Shared Memory
     ▼
 Remote Desktop (Chromium Remoting / WebRTC)
 ```
 
-QuickDesk launches `quickdesk-mcp` as a managed HTTP server bound to `0.0.0.0`. Local AI clients connect via `http://127.0.0.1:18080/mcp`; remote clients should replace `127.0.0.1` with the QuickDesk machine's reachable IP address. This mode supports multiple simultaneous AI clients and network-accessible endpoints.
+DialPOS Support launches `quickdesk-mcp` as a managed HTTP server bound to `0.0.0.0`. Local AI clients connect via `http://127.0.0.1:18080/mcp`; remote clients should replace `127.0.0.1` with the DialPOS Support machine's reachable IP address. This mode supports multiple simultaneous AI clients and network-accessible endpoints.
 
 ## Quick Start
 
-### 1. Start QuickDesk
+### 1. Start DialPOS Support
 
-Launch QuickDesk normally. The WebSocket API server listens on all IPv4 interfaces and is locally reachable at `ws://127.0.0.1:9600`.
+Launch DialPOS Support normally. The WebSocket API server listens on all IPv4 interfaces and is locally reachable at `ws://127.0.0.1:9600`.
 
 ### 2. Configure Your AI Client
 
@@ -57,7 +57,7 @@ Create or edit `.cursor/mcp.json` in your project root:
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "/path/to/quickdesk-mcp",
       "args": [],
       "env": {}
@@ -76,7 +76,7 @@ Edit `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "C:\\path\\to\\DialPOS-Support-MCP.exe",
       "args": []
     }
@@ -91,7 +91,7 @@ Create or edit `.vscode/mcp.json` in your project root:
 ```json
 {
   "servers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "stdio",
       "command": "/path/to/quickdesk-mcp",
       "args": []
@@ -102,14 +102,14 @@ Create or edit `.vscode/mcp.json` in your project root:
 
 #### Option B: HTTP/SSE mode (supports multiple AI clients)
 
-In QuickDesk, open MCP settings → switch to **HTTP/SSE** mode → toggle the MCP HTTP Service **ON**. QuickDesk will launch the `quickdesk-mcp` HTTP server automatically.
+In DialPOS Support, open MCP settings → switch to **HTTP/SSE** mode → toggle the MCP HTTP Service **ON**. DialPOS Support will launch the `quickdesk-mcp` HTTP server automatically.
 
 ##### Cursor IDE
 
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "sse",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -122,7 +122,7 @@ In QuickDesk, open MCP settings → switch to **HTTP/SSE** mode → toggle the M
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "sse",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -135,7 +135,7 @@ In QuickDesk, open MCP settings → switch to **HTTP/SSE** mode → toggle the M
 ```json
 {
   "servers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "http",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -157,7 +157,7 @@ quickdesk-mcp [--ws-url ws://127.0.0.1:9600] [--token YOUR_TOKEN]
 
 | Argument | Default | Env Variable | Description |
 |----------|---------|--------------|-------------|
-| `--ws-url` | `ws://127.0.0.1:9600` | `QUICKDESK_WS_URL` | QuickDesk WebSocket API URL |
+| `--ws-url` | `ws://127.0.0.1:9600` | `QUICKDESK_WS_URL` | DialPOS Support WebSocket API URL |
 | `--token` | (none) | `QUICKDESK_TOKEN` | Full-control auth token |
 | `--readonly-token` | (none) | `QUICKDESK_READONLY_TOKEN` | Read-only auth token |
 | `--allowed-devices` | (none) | `QUICKDESK_ALLOWED_DEVICES` | Comma-separated device ID whitelist |
@@ -171,7 +171,7 @@ quickdesk-mcp [--ws-url ws://127.0.0.1:9600] [--token YOUR_TOKEN]
 
 ### 3. Use It
 
-Once configured, your AI agent can use QuickDesk tools directly. Example conversation:
+Once configured, your AI agent can use DialPOS Support tools directly. Example conversation:
 
 > **You**: Connect to my remote server (device ID: 123456789, access code: 888888) and check what's on screen.
 >
@@ -179,7 +179,7 @@ Once configured, your AI agent can use QuickDesk tools directly. Example convers
 
 ## MCP Tools Reference
 
-**Single identifier — `deviceId` / `device_id`:** QuickDesk’s WebSocket API and MCP tools use one external identifier: the remote **device ID** (the stable id you pass to `connect_device` or read from `get_host_info`). After `connect_device`, the returned `device_id` is what you pass to every subsequent tool call. There is no separate connection/session id in the public API.
+**Single identifier — `deviceId` / `device_id`:** DialPOS Support’s WebSocket API and MCP tools use one external identifier: the remote **device ID** (the stable id you pass to `connect_device` or read from `get_host_info`). After `connect_device`, the returned `device_id` is what you pass to every subsequent tool call. There is no separate connection/session id in the public API.
 
 ### Connection Management
 
@@ -491,7 +491,7 @@ assert_text_present(device_id=dev_id, text="Are you sure")
 
 ### Remote Skill Host (Host-Side Skills)
 
-These tools invoke skills running on the remote host machine via the QuickDesk skill host. The skill host starts automatically when the host launches and reports its available tools when a client connects. Use `skill_list_tools` to discover available tools before calling `skill_exec`.
+These tools invoke skills running on the remote host machine via the DialPOS Support skill host. The skill host starts automatically when the host launches and reports its available tools when a client connects. Use `skill_list_tools` to discover available tools before calling `skill_exec`.
 
 | Tool | Description |
 |------|-------------|
@@ -500,7 +500,7 @@ These tools invoke skills running on the remote host machine via the QuickDesk s
 
 #### Built-in Skill Host Tools
 
-The following tools are provided by built-in skills that ship with QuickDesk (zero external dependencies):
+The following tools are provided by built-in skills that ship with DialPOS Support (zero external dependencies):
 
 **sys-info** — Remote host system information
 
@@ -635,9 +635,9 @@ Resources provide read-only real-time data about system state.
 
 | URI | Description |
 |-----|-------------|
-| `quickdesk://host` | Local device ID, access code, signaling state |
-| `quickdesk://status` | Overall system status |
-| `quickdesk://device/{deviceId}` | Detailed info for a specific remote device |
+| `dialpos-support://host` | Local device ID, access code, signaling state |
+| `dialpos-support://status` | Overall system status |
+| `dialpos-support://device/{deviceId}` | Detailed info for a specific remote device |
 
 ## MCP Prompts
 
@@ -873,12 +873,12 @@ All dependencies are managed by Cargo. Key crates:
 
 ### "Connection refused" on startup
 
-Make sure QuickDesk is running. The WebSocket API server must be active at `ws://127.0.0.1:9600`.
+Make sure DialPOS Support is running. The WebSocket API server must be active at `ws://127.0.0.1:9600`.
 
 ### HTTP/SSE mode: "Cannot connect to MCP server"
 
-1. Check that QuickDesk has the MCP HTTP Service toggled **ON** (in HTTP/SSE mode)
-2. Verify the URL matches the endpoint shown in QuickDesk MCP settings (default local URL: `http://127.0.0.1:18080/mcp`)
+1. Check that DialPOS Support has the MCP HTTP Service toggled **ON** (in HTTP/SSE mode)
+2. Verify the URL matches the endpoint shown in DialPOS Support MCP settings (default local URL: `http://127.0.0.1:18080/mcp`)
 3. Ensure no firewall is blocking the HTTP port
 4. For remote access, the `--host` must be `0.0.0.0` (not `127.0.0.1`)
 
@@ -911,7 +911,7 @@ Logs are written to stderr and won't interfere with the stdio MCP transport.
 
 ## Security
 
-QuickDesk MCP includes a comprehensive security system.
+DialPOS Support MCP includes a comprehensive security system.
 
 ### Permission Levels
 
@@ -976,7 +976,7 @@ All API operations are logged to `logs/quickdesk_audit.log` (rotating, 10MB x 5 
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "quickdesk-mcp",
       "args": [
         "--rate-limit", "120",
@@ -995,7 +995,7 @@ All API operations are logged to `logs/quickdesk_audit.log` (rotating, 10MB x 5 
 
 ## Host-Side Skill Host
 
-QuickDesk includes a host-side skill host (`quickdesk-skill-host`) that runs structured tools directly on the remote machine, complementing the screen-based MCP tools.
+DialPOS Support includes a host-side skill host (`quickdesk-skill-host`) that runs structured tools directly on the remote machine, complementing the screen-based MCP tools.
 
 ### Built-in Skills
 
@@ -1053,7 +1053,7 @@ The skill host can be enabled or disabled in **Settings > AI > AI Agent**. This 
 
 ## Device Memory & History
 
-QuickDesk MCP includes a persistent device memory system (SQLite) that automatically records operation history and device profiles.
+DialPOS Support MCP includes a persistent device memory system (SQLite) that automatically records operation history and device profiles.
 
 ### Device Profile Tools
 

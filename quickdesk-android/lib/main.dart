@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'controller/home_page.dart';
 import 'core/platform_support.dart';
+import 'core/third_party_licenses.dart';
 import 'host/host_runtime.dart';
 import 'l10n/app_strings.dart';
 import 'l10n/locale_controller.dart';
@@ -12,6 +13,7 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerThirdPartyLicenses();
   if (canReceiveSupport) {
     await _initializeWebRtc();
   } else if (defaultTargetPlatform == TargetPlatform.iOS) {

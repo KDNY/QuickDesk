@@ -2,11 +2,11 @@
 ; Version placeholders are replaced by package_qd_win.bat before compilation
 
 #define MyAppName "DialPOS Support"
-#define MyAppPublisher "KDNY SYSTEMS"
+#define MyAppPublisher "KDNY"
 #define MyAppURL "https://desk.dialpos.com"
 #define MyAppExeName "DialPOS-Support.exe"
 #define MyHostExeName "DialPOS-Support-Host.exe"
-#define MyAppCopyright "Copyright (C) QuickCoder 2018-2038. All rights reserved."
+#define MyAppCopyright "Copyright (c) 2026 KDNY and its licensors. See Third-Party Licenses."
 
 ; These are set via /D command line options from package_qd_win.bat
 #ifndef MyAppVersion
@@ -46,6 +46,10 @@ DisableProgramGroupPage=no
 OutputDir={#MyOutputDir}
 OutputBaseFilename=DialPOS-Support-win-x64-setup
 SetupIconFile={#MyIconPath}
+; For signed releases. The first run writes the uninstaller to MyOutputDir and stops, the second one takes the signed file.
+#ifdef MySignedUninstaller
+SignedUninstaller=yes
+#endif
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
@@ -449,6 +453,7 @@ begin
     DeleteFile(ExpandConstant('{app}\quickdesk_client.exe'));
     DeleteFile(ExpandConstant('{app}\quickdesk-mcp.exe'));
     DeleteFile(ExpandConstant('{app}\quickdesk-skill-host.exe'));
+    DeleteFile(ExpandConstant('{app}\quickdesk_core.dll'));
     ReplaceStartupShortcuts(False);
     // Shortcuts of the versions that were still called QuickDesk.
     DeleteFile(ExpandConstant('{autodesktop}\QuickDesk.lnk'));

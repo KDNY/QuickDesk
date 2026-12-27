@@ -20,10 +20,10 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "KDNY SYSTEMS"
+            VALUE "CompanyName", "KDNY"
             VALUE "FileDescription", "DialPOS Support"
             VALUE "FileVersion", VERSION_RC_STR
-            VALUE "LegalCopyright", "Copyright (C) QuickCoder 2018-2038. All rights reserved."
+            VALUE "LegalCopyright", "Copyright (c) 2026 KDNY and its licensors. See Third-Party Licenses."
             VALUE "OriginalFilename", "DialPOS-Support.exe"
             VALUE "ProductName", "DialPOS Support"
             VALUE "ProductVersion", VERSION_RC_STR

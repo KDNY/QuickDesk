@@ -1,6 +1,6 @@
 ---
 name: sys-info
-description: "Retrieve system information and list running processes on a remote host via QuickDesk. Use when the user asks to check server health, monitor CPU or memory usage, view disk space, list running processes, or query OS and uptime details on a remote machine."
+description: "Retrieve system information and list running processes on a remote host via DialPOS Support. Use when the user asks to check server health, monitor CPU or memory usage, view disk space, list running processes, or query OS and uptime details on a remote machine."
 metadata:
   openclaw:
     os: ["win32", "darwin", "linux"]
@@ -12,7 +12,7 @@ metadata:
 
 # sys-info
 
-Query system health and running processes on a remote host connected through QuickDesk.
+Query system health and running processes on a remote host connected through DialPOS Support.
 
 ## Tools
 

@@ -208,6 +208,7 @@ public:
 
     // Returns: 0 = success, 1 = client not installed, 2 = write failed
     Q_INVOKABLE int writeMcpConfig(const QString& clientType);
+    void repairMcpConfigs() const;
 
 signals:
     void initializationFailed(const QString& error);

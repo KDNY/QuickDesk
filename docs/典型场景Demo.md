@@ -1,6 +1,6 @@
-# QuickDesk MCP — 典型场景 Demo
+# DialPOS Support MCP — 典型场景 Demo
 
-本文档展示 AI Agent 使用 QuickDesk MCP 工具的典型工作流。每个场景展示完整的工具调用序列和预期行为。
+本文档展示 AI Agent 使用 DialPOS Support MCP 工具的典型工作流。每个场景展示完整的工具调用序列和预期行为。
 
 > **模式升级说明**：本文档已更新为 Phase 5A 事件驱动写法，不再依赖重复截图轮询。核心替换规则：
 > - `connect_device` 后 → `wait_for_connection_state`，不截图

@@ -1,6 +1,17 @@
 # DialPOS Support for Windows
 
-What changed in 4.4.0.2, which Windows it runs on, how an update works, and how to test and release it.
+What changed, which Windows it runs on, how an update works, and how to test and release it.
+
+## Release notes 4.4.0.3
+
+- About page of DialPOS Support: published by KDNY, our links, and Third-Party Licenses with the notices of everything in it.
+- The publisher in Windows' list of apps and in the file properties is KDNY.
+- The host library is called `dialpos_engine.dll`. No installed file is called QuickDesk any more.
+- AI apps see the connector as `dialpos-support`. Connections that were set up before keep working: the app corrects the path
+  of the connector in their settings when it starts.
+- Files that are deleted through a session go to `.dialpos-trash`. An older `.quickdesk-trash` folder stays where it is.
+- The licenses folder now has all notices: before, Qt, FFmpeg, the text recognition and the Rust libraries were missing.
+- Not in this version: a digital signature. See [windows-signing.md](windows-signing.md).
 
 ## Release notes 4.4.0.2
 
@@ -11,7 +22,6 @@ What changed in 4.4.0.2, which Windows it runs on, how an update works, and how 
   device ID and access stay as they were.
 - Windows keeps the last three small crash reports of the app and the host in `%LOCALAPPDATA%\CrashDumps` (for the service:
   `C:\Windows\System32\config\systemprofile\AppData\Local\CrashDumps`).
-- Not in this version: a digital signature. Windows still shows "Unknown publisher". See [windows-signing.md](windows-signing.md).
 
 ## Root cause of the two errors in 4.4.0.1
 
@@ -42,7 +52,7 @@ from on it. Nobody has tested on a real Windows 7.
 
 ## Which Windows works
 
-| Windows | 4.4.0.2 | Why |
+| Windows | 4.4.0.2 and newer | Why |
 |---|---|---|
 | Windows 11, 64-bit | Yes | |
 | Windows 10 22H2, 21H2, 64-bit | Yes | Microsoft's free updates for 22H2 ended in October 2025 |
@@ -81,18 +91,32 @@ overwritten ones back.
 | Stays | Device ID, access codes and permissions, sign-in, server address, saved devices, history, "start with Windows" |
 | Pinned to the taskbar | Unpin and pin again. Windows does not let setup change it |
 | Windows Firewall | May ask once more, because the program has a new name |
-| AI tools set up by hand | Change the path to `C:\Program Files\DialPOS-Support\DialPOS-Support-MCP.exe` |
-| Left over on Windows 7 | Remove 4.4.0.1 in the Control Panel. 4.4.0.2 can't be installed there |
+| AI apps | The app corrects the path for Claude, Cursor, Windsurf and VS Code. In others, change it by hand to `C:\Program Files\DialPOS-Support\DialPOS-Support-MCP.exe` |
+| Left over on Windows 7 | Remove 4.4.0.1 in the Control Panel. Newer versions can't be installed there |
 
 ### Names that stay on purpose
 
-Changing them would break updates or lose data. Customers don't see them in normal use.
+"QuickDesk" is still in the project in three kinds of places. Nothing else that a customer sees should say it.
 
-- The installer's AppId and the service key `QuickDeskHost` (shown as "DialPOS Support Host Service").
-- `%APPDATA%\QuickDesk`: settings, sign-in and the device identity.
-- `quickdesk_core.dll`: the host loads it by this name.
-- The names of pipes, the MCP server key `quickdesk`, the Android package and the code itself.
-- The credit to QuickDesk and Chromium on the About page and in `licenses`. Their licenses ask for it.
+**Required by licenses.** Never remove these:
+
+- `LICENSE`, `THIRD_PARTY_LICENSES`, the licenses folder of the program, and Third-Party Licenses in the apps
+- the copyright lines at the top of source files, and the credit in the README
+
+**Needed so that installed devices keep working:**
+
+| Name | What would break |
+|---|---|
+| Installer AppId, service key `QuickDeskHost` (shown as "DialPOS Support Host Service") | Updates would install a second copy |
+| `%APPDATA%\QuickDesk`, and `%USERPROFILE%\.quickdesk` for the AI memory | Device ID, sign-in, permissions, saved devices |
+| The fixed text in the encryption of saved passwords, and the names of pipes and shared memory | Saved passwords, the connection between app and host |
+| `@quickdesk.local` and `chromoting_ftl_quickdesk_host` inside the connection | Connections between old and new versions |
+| Android package `com.quickcoder.quickdesk_android` and its signing key | Updates of the tablets, and permission to update them |
+| `quickdesk_…` keys in the browser's storage, `quickdesk://` addresses in the connector (accepted, no longer shown) | Sign-in in the browser, AI apps set up before |
+| Environment variables `QUICKDESK_…`, `https://quickdesk.io/problems/…` in server errors | Existing settings and programs that read them |
+
+**Technical, not shown:** folder and class names in the code, the repository, the names of the build steps, log lines of the
+prebuilt remote programs, the program names inside the Mac app, and the developer notes in `docs/dev`.
 
 ## Tests
 
@@ -104,8 +128,8 @@ machines. A release waits for all of them.
 | Refuse | On a Windows that is too old nothing gets installed |
 | FailedNew | The host can't start: setup fails and leaves nothing behind |
 | FailedUpdate | The host can't start: 4.4.0.1 is back, with its service running |
-| New | Install, service, names, app start, the same version again, uninstall |
-| Update | From the real 4.4.0.1 with the app open: one service, same settings and identity, shortcuts work, uninstall |
+| New | Install, service, names, publisher, license notices, app start, the same version again, uninstall |
+| Update | From the real 4.4.0.1 with the app open: one service, same settings and identity, shortcuts and AI apps work, uninstall |
 | OldDriver | The virtual display of old versions is removed |
 
 By hand on a test computer before restaurants get it:

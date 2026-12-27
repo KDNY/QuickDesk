@@ -30,7 +30,7 @@ impl std::fmt::Display for TransportMode {
 }
 
 #[derive(Parser, Clone)]
-#[command(name = "quickdesk-mcp", about = "MCP bridge for DialPOS Support")]
+#[command(name = "DialPOS-Support-MCP", about = "MCP bridge for DialPOS Support")]
 pub struct AppConfig {
     /// Transport mode: "stdio" (default) or "http"
     #[arg(long, default_value = "stdio", env = "QUICKDESK_TRANSPORT")]

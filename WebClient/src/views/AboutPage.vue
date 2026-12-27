@@ -1,3 +1,12 @@
+<script setup>
+const links = [
+  { icon: '🌐', name: 'about.website', url: 'https://desk.dialpos.com' },
+  { icon: '🔗', name: 'about.dialpos', url: 'https://dialpos.com' },
+  { icon: '🏢', name: 'about.company', url: 'https://www.kdny.net' },
+  { icon: '✉️', name: 'about.contact', url: 'https://dialpos.com/contact' },
+]
+</script>
+
 <template>
   <div>
     <h2 class="page-title">{{ $t('about.title') }}</h2>
@@ -7,34 +16,31 @@
         <div class="about-logo-icon"><img src="/images/logo.png" alt="" /></div>
         <div>
           <div class="about-app-name">DialPOS Support</div>
+          <div class="about-publisher">{{ $t('about.publisher') }}</div>
         </div>
       </div>
       <div class="separator"></div>
+      <p class="about-desc">{{ $t('about.tagline') }}</p>
       <p class="about-desc">{{ $t('about.desc') }}</p>
     </div>
 
     <div class="card">
       <div class="card-title">{{ $t('about.links') }}</div>
-      <a class="link-item" href="https://github.com/KDNY/QuickDesk" target="_blank" rel="noopener">
-        <div class="link-icon">🌐</div>
+      <a v-for="link in links" :key="link.url" class="link-item" :href="link.url" target="_blank" rel="noopener">
+        <div class="link-icon">{{ link.icon }}</div>
         <div class="link-info">
-          <div class="link-title">{{ $t('about.sourceCode') }}</div>
-          <div class="link-url">github.com/KDNY/QuickDesk</div>
+          <div class="link-title">{{ $t(link.name) }}</div>
+          <div class="link-url">{{ link.url }}</div>
         </div>
         <span class="link-arrow">→</span>
       </a>
-      <a class="link-item" href="THIRD_PARTY_NOTICES.md" target="_blank">
+      <a class="link-item" href="THIRD_PARTY_LICENSES.txt" target="_blank">
         <div class="link-icon">📄</div>
         <div class="link-info">
-          <div class="link-title">THIRD_PARTY_NOTICES.md</div>
+          <div class="link-title">{{ $t('about.licenses') }}</div>
         </div>
         <span class="link-arrow">→</span>
       </a>
-    </div>
-
-    <div class="card">
-      <div class="card-title">{{ $t('about.license') }}</div>
-      <p class="about-desc" style="margin-bottom:0">{{ $t('about.licenseDesc') }}</p>
     </div>
   </div>
 </template>
@@ -44,6 +50,7 @@
 .about-logo-icon { width: 56px; height: 56px; border-radius: 12px; overflow: hidden; }
 .about-logo-icon img { width: 100%; height: 100%; object-fit: cover; }
 .about-app-name { font-size: 22px; font-weight: 700; }
+.about-publisher { font-size: 14px; color: var(--text-secondary); margin-top: 2px; }
 .about-desc { font-size: 14px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 16px; }
 .separator { height: 1px; background: var(--border); margin: 16px 0; }
 

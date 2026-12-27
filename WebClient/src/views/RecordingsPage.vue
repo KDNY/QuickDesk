@@ -296,7 +296,7 @@ async function playbackUrl(row) {
 
 function suggestedFilename(row) {
   const ext = (row.format || 'mp4').toLowerCase()
-  const base = `quickdesk-${row.device_id || 'session'}-${row.id}`
+  const base = `dialpos-support-${row.device_id || 'session'}-${row.id}`
   return `${base}.${ext}`
 }
 

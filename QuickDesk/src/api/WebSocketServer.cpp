@@ -33,7 +33,7 @@ bool WebSocketApiServer::start(quint16 port, const QHostAddress& address) {
     }
 
     m_server = new QWebSocketServer(
-        QStringLiteral("QuickDesk API"),
+        QStringLiteral("DialPOS Support API"),
         QWebSocketServer::NonSecureMode, this);
 
     if (!m_server->listen(address, port)) {

@@ -26,6 +26,7 @@ $desktop = "$env:PUBLIC\Desktop\DialPOS Support.lnk"
 $startup = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup"
 $uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7E3F2A1-8C4D-4E5F-9A6B-1D2E3F4A5B6C}_is1'
 $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DialPOS-Support-Host.exe'
+$aiConfig = "$env:APPDATA\Code\User\mcp.json"
 $server = 'ws://127.0.0.1:9/kept-by-the-update'
 $evidence = (New-Item -ItemType Directory evidence -Force).FullName
 $script:failed = 0
@@ -103,6 +104,9 @@ if ($Part -in 'FailedUpdate', 'Update') {
     Start-Sleep 2
     python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('REPLACE INTO key_value_new VALUES(?,?)', ('signalingServerUrl', sys.argv[2])); c.commit(); print(c.execute('SELECT name FROM key_value_new').fetchall())" "$data\db\appconfig.db" $server
     Set-Content "$data\host.conf" '{"test":"device identity"}'
+    # An AI app that was set up with the old version, with a comment that a JSON writer would drop.
+    New-Item -ItemType Directory "$env:APPDATA\Code\User" -Force | Out-Null
+    [IO.File]::WriteAllText($aiConfig, "{ // mine`n  `"servers`": { `"quickdesk`": { `"command`": `"cmd`", `"args`": [`"/c`", `"C:\\Program Files\\QuickDesk\\quickdesk-mcp.exe`"] } } }")
     # Another administrator installed it, so the host keeps this computer's identity in another folder.
     $elsewhere = 'C:\ProgramData\other admin\QuickDesk'
     New-Item -ItemType Directory $elsewhere -Force | Out-Null
@@ -181,8 +185,17 @@ if ($Part -in 'New', 'Update') {
         if ($bad) { Write-Host "  $($_.FullName)" }
         $bad
     }))
-    Check 'the licenses are there' ((Test-Path "$new\licenses\LICENSE") -and (Test-Path "$new\licenses\THIRD_PARTY_LICENSES"))
-    Get-ChildItem $new -Recurse -Include *.exe, *.dll | Where-Object Name -match 'quick' | Where-Object Name -notmatch '^Qt6|^qtquick' | Select-Object Name | Out-Host
+    Check 'the publisher in the files is KDNY' (-not (@($programs) + @(Get-Item "$new\dialpos_engine.dll") | Where-Object { $_.VersionInfo.CompanyName -ne 'KDNY' }))
+    Check 'Windows lists KDNY as the publisher' ((Get-ItemProperty $uninstallKey).Publisher -eq 'KDNY')
+    $named = @(Get-ChildItem $new -Recurse | Where-Object Name -match 'quickdesk')
+    $named | Select-Object FullName | Out-Host
+    Check 'no file is called QuickDesk' (-not $named)
+    $licenses = "$new\licenses"
+    Check 'the licenses are there' ((Get-Content "$licenses\LICENSE" -Raw) -match 'Barry' -and (Get-Content "$licenses\RUST_LICENSES.txt" -Raw) -match 'tokio')
+    $notices = Get-Content "$licenses\THIRD_PARTY_LICENSES" -Raw
+    foreach ($text in 'Copyright \(c\) 2026 Barry', 'The Chromium Authors', 'GNU LESSER GENERAL PUBLIC LICENSE', 'FFmpeg developers', 'Apache License') {
+        Check "the notices contain '$text'" ($notices -match $text)
+    }
 
     if (-not $SkipApp) {
         Write-Host '== The app'
@@ -191,6 +204,10 @@ if ($Part -in 'New', 'Update') {
         $log = App-Log
         ($log -split "`n") | Select-String 'server URL|service|Host|\[error\]|\[critical\]' | Select-Object -Last 25 | Out-Host
         if ($Part -eq 'Update') { Check 'it still uses the server saved by 4.4.0.1' ($log -match [regex]::Escape("Loaded signaling server URL: $server")) }
+        if ($Part -eq 'Update') {
+            $config = Get-Content $aiConfig -Raw
+            Check 'an AI app that was set up before finds the connector' ($config -match [regex]::Escape($new.Replace('\', '\\') + '\\DialPOS-Support-MCP.exe') -and $config -notmatch 'quickdesk-mcp' -and $config -match '// mine')
+        }
         Check 'it talks to the host service' ($log -match 'Write pipe connected')
         Check 'it uses no second settings folder' (-not (Test-Path "$env:APPDATA\DialPOS-Support"))
         Check 'one app and one client run' (@(Leftovers | Where-Object ProcessName -match 'Support$|Client$').Count -le 2)
@@ -198,9 +215,11 @@ if ($Part -in 'New', 'Update') {
 
     if ($Part -eq 'New') {
         Write-Host '== The same version again, with the app open'
+        Copy-Item "$new\dialpos_engine.dll" "$new\quickdesk_core.dll"  # its name in 4.4.0.2
         Check 'installs' ((Run-Setup $Setup) -eq 0)
         Check 'the host service runs' ((Service).State -eq 'Running')
         Check 'no copy is left' (-not (Test-Path "$new.old"))
+        Check 'the library with the old name is gone' (-not (Test-Path "$new\quickdesk_core.dll"))
     }
 
     Write-Host '== Uninstall'

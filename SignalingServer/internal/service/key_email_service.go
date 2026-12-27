@@ -97,7 +97,7 @@ func (s *KeyEmailService) Send(ctx context.Context, to, business, key string) er
 	}
 	req.Header.Set("Authorization", "Bearer "+s.cfg.ResendKey)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "quickdesk-signaling")
+	req.Header.Set("User-Agent", "dialpos-support")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w, or Resend did not confirm it: %v", ErrEmailFailed, err)

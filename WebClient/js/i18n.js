@@ -14,7 +14,7 @@ const zh = {
     'files.transferUnavailable': '文件传输不可用、队列已满或文件无效',
     'files.transfer.queued': '排队中',
     // ========== index.html ==========
-    'app.title': 'QuickDesk Web Client',
+    'app.title': 'DialPOS Support',
     'nav.remote': '远程控制',
     'nav.settings': '设置',
     'nav.about': '关于',
@@ -65,7 +65,6 @@ const zh = {
     'about.sourceCode': '源代码',
     'about.basedOn': '基于 Chromium Remoting',
     'about.license': '开源协议',
-    'about.licenseDesc': 'QuickDesk 采用 MIT License 开源协议。其中 quickdesk-remoting 组件基于 Chromium，采用 BSD 3-Clause License 开源协议。',
 
     // ========== remote.html ==========
     'remote.connecting': '连接中...',
@@ -160,7 +159,7 @@ const zh = {
     'files.created': '已创建 {name}',
     'files.renamePrompt': '新名称',
     'files.renamed': '已重命名为 {name}',
-    'files.deleteConfirm': '将“{name}”移到 .quickdesk-trash？',
+    'files.deleteConfirm': '将“{name}”移到 .dialpos-trash？',
     'files.trashed': '已将 {name} 移到回收目录',
     'files.previewTruncated': '仅显示文件开头部分。请下载后查看完整内容。',
     'files.downloaded': '已下载 {name}',
@@ -343,7 +342,7 @@ const en = {
     'files.transferUnavailable': 'File transfer unavailable, queue full or invalid file',
     'files.transfer.queued': 'Queued',
     // ========== index.html ==========
-    'app.title': 'QuickDesk Web Client',
+    'app.title': 'DialPOS Support',
     'nav.remote': 'Remote',
     'nav.settings': 'Settings',
     'nav.about': 'About',
@@ -394,7 +393,6 @@ const en = {
     'about.sourceCode': 'Source Code',
     'about.basedOn': 'Based on Chromium Remoting',
     'about.license': 'License',
-    'about.licenseDesc': 'QuickDesk is open-sourced under the MIT License. The quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.',
 
     // ========== remote.html ==========
     'remote.connecting': 'Connecting...',
@@ -489,7 +487,7 @@ const en = {
     'files.created': 'Created {name}',
     'files.renamePrompt': 'New name',
     'files.renamed': 'Renamed to {name}',
-    'files.deleteConfirm': 'Move "{name}" to .quickdesk-trash?',
+    'files.deleteConfirm': 'Move "{name}" to .dialpos-trash?',
     'files.trashed': 'Moved {name} to the trash directory',
     'files.previewTruncated': 'Only the beginning of the file is shown. Download it for the full content.',
     'files.downloaded': 'Downloaded {name}',

@@ -1,12 +1,18 @@
-# Third-party notices
+Third-Party Licenses of DialPOS Support in the browser
+======================================================
+
+DialPOS Support is published by KDNY. It is based on QuickDesk and contains other software made by third parties.
+The rights of these authors are not affected by the DialPOS Support name.
 
 Mobile toolbar SVGs: Google Material Design Icons.
 Source: https://github.com/google/material-design-icons
-License: Apache License 2.0 (licenses/material-icons-LICENSE).
+License: Apache License 2.0 (see licenses/material-icons-LICENSE).
 SVG attributes are adjusted for accessibility and application styling.
 
-## Bundled packages (MIT License)
+Under the MIT License
+---------------------
 
+- QuickDesk (https://github.com/barry-ran/QuickDesk), modified: Copyright (c) 2026 Barry
 - vue: Copyright (c) 2018-present, Yuxi (Evan) You
 - vue-i18n: Copyright (c) 2020 kazuya kawaguchi
 - vue-router: Copyright (c) 2019-present Eduardo San Martin Morote

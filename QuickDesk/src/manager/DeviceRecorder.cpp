@@ -89,7 +89,7 @@ bool DeviceRecorder::startRecording(const QString& deviceId) {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     QDir().mkpath(dir);
     m_outputPath = QDir(dir).filePath(
-        QStringLiteral("quickdesk-rec-%1.mp4").arg(QDateTime::currentMSecsSinceEpoch()));
+        QStringLiteral("dialpos-support-rec-%1.mp4").arg(QDateTime::currentMSecsSinceEpoch()));
     QFile::remove(m_outputPath);
     // The poster lives beside the capture so it shares the temp-file lifetime
     // and is never mistaken for a recording artifact.

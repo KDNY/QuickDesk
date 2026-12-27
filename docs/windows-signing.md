@@ -1,11 +1,21 @@
 # Signing the Windows installer
 
-**Release blocker:** there is no Windows certificate yet, so Windows shows "Unknown publisher" and SmartScreen warns. The
-build is ready to sign, but these steps have never run with a real account.
+**Release blocker:** there is no Windows certificate yet. Windows shows "Unknown publisher" and SmartScreen warns. No text in
+the installer changes that: Windows takes the name only from a certificate that an authority has issued after checking the
+company. The build is ready to sign, but the real signing has never run.
+
+## Which name Windows will show
+
+The certificate carries the **registered legal name** of the company. The rules for all public certificates ask for that, and
+Azure does not offer another name. Windows shows exactly this name.
+
+- If the company is registered as "KDNY SYSTEMS INC", Windows shows "KDNY SYSTEMS INC", not "KDNY".
+- A trade name (DBA) alone is not documented as enough. Ask the authority before ordering if only "KDNY" is acceptable.
+- The app, the file properties and "Installed apps" say KDNY. That is allowed: it is the brand, the certificate is the proof.
 
 ## What the company has to do
 
-A certificate is issued to a checked legal identity, so only the owner can order it.
+Only the owner can do this, because the company's identity is checked.
 
 | | Azure Artifact Signing | Certificate from an authority |
 |---|---|---|
@@ -16,26 +26,34 @@ A certificate is issued to a checked legal identity, so only the owner can order
 
 Recommended: Azure Artifact Signing. More expensive "EV" certificates no longer skip the SmartScreen warning.
 
-A signature shows the company name at once. The SmartScreen warning fades only after enough people have downloaded signed
-versions. Never ask customers to turn SmartScreen, UAC or antivirus off.
-
-1. Create an Azure account and an Artifact Signing account in it. Pass the identity check with the exact legal company name.
-2. Create a certificate profile of the type Public Trust.
-3. Create an app registration with a federated credential for this repository (branch `master` and tags). Give it the role
+1. Have ready: the registered legal name and address, the tax number or D-U-N-S number, and an email address of the company's
+   own domain.
+2. Create an Azure account with a paid subscription, and an Artifact Signing account in it. Pass the identity check.
+3. Create a certificate profile of the type Public Trust.
+4. Create an app registration with a federated credential for this repository (branch `master` and tags). Give it the role
    "Artifact Signing Certificate Profile Signer".
-4. In GitHub, repository settings, Actions:
+5. In GitHub, repository settings, Actions:
    - secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
    - variables `ARTIFACT_SIGNING_ENDPOINT` (for example `https://eus.codesigning.azure.net/`), `ARTIFACT_SIGNING_ACCOUNT`,
      `ARTIFACT_SIGNING_PROFILE`
-5. `MyAppPublisher` in `scripts/installer/quickdesk.iss` and `CompanyName` in `QuickDesk/res/QuickDesk.rc` and
-   `scripts/brand_win_exe.py` say "KDNY SYSTEMS". Make them the same as the name on the certificate.
+
+A signature shows the company name at once. The SmartScreen warning fades only after enough people have downloaded signed
+versions. Never ask customers to turn SmartScreen, UAC or antivirus off.
 
 ## What the build then does
 
-As soon as `ARTIFACT_SIGNING_ACCOUNT` exists, builds of `master` and of tags (not of pull requests):
+As soon as `ARTIFACT_SIGNING_ACCOUNT` exists, builds of `master` and of tags (not of pull requests) sign with SHA-256 and a
+time stamp, so the signature stays valid after the certificate ends:
 
-1. sign all `.exe` and `.dll` files, with a time stamp, so the signature stays valid after the certificate ends
-2. build the installer from them and sign it too
-3. stop if one signature is not valid or has no time stamp
+1. The programs, the host service and the libraries. Files that already have a valid signature, such as Microsoft's, keep it.
+   Libraries of others without one (Qt, FFmpeg) get ours: it says who ships them, their copyright notices stay.
+2. The uninstaller. Inno Setup writes it in a first run, and the second run puts the signed one into the installer.
+3. The installer.
+4. The build stops if one signature is not valid, has no time stamp, or if our files have different signers. The name is in
+   the summary of the build.
 
-Still open then: `unins000.exe`, which Inno Setup makes itself, needs `SignedUninstaller`.
+Every build tries the order of these steps for the uninstaller with a test certificate that nobody trusts, on a copy that is
+thrown away.
+
+After the first signed build: install it on a clean Windows and check that the question "Do you want to allow this app to make
+changes" names the company.

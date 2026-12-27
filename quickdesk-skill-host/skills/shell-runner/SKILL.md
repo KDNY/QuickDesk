@@ -1,6 +1,6 @@
 ---
 name: shell-runner
-description: "Execute shell commands on a remote host via QuickDesk and return stdout, stderr, and exit code. Use when the user asks to run a command, script, or terminal operation on a remote machine — supports configurable timeout and working directory."
+description: "Execute shell commands on a remote host via DialPOS Support and return stdout, stderr, and exit code. Use when the user asks to run a command, script, or terminal operation on a remote machine — supports configurable timeout and working directory."
 metadata:
   openclaw:
     os: ["win32", "darwin", "linux"]
@@ -12,7 +12,7 @@ metadata:
 
 # shell-runner
 
-Run shell commands on a remote host connected through QuickDesk. Commands execute via `cmd /C` on Windows or `sh -c` on Unix.
+Run shell commands on a remote host connected through DialPOS Support. Commands execute via `cmd /C` on Windows or `sh -c` on Unix.
 
 ## Tools
 

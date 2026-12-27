@@ -675,7 +675,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       final ext = await getExternalStorageDirectory();
       if (ext != null) {
         final downloads = Directory(
-          '${ext.path}${Platform.pathSeparator}QuickDesk',
+          '${ext.path}${Platform.pathSeparator}DialPOS Support',
         );
         if (!downloads.existsSync()) downloads.createSync(recursive: true);
         return downloads.path;

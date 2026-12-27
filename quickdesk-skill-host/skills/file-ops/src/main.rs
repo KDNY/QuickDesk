@@ -158,7 +158,7 @@ impl ToolHandler for FileOpsHandler {
             },
             ToolDef {
                 name: "trash_path",
-                description: "Move a file or directory into .quickdesk-trash without overwriting older deleted versions",
+                description: "Move a file or directory into .dialpos-trash without overwriting older deleted versions",
                 input_schema: json!({
                     "type": "object",
                     "properties": {
@@ -432,7 +432,7 @@ fn trash_path(args: Value) -> Result<Value> {
     let parent = source
         .parent()
         .ok_or_else(|| anyhow::anyhow!("cannot trash a path without a parent"))?;
-    let trash_dir = parent.join(".quickdesk-trash");
+    let trash_dir = parent.join(".dialpos-trash");
     if source == trash_dir {
         anyhow::bail!("the trash directory cannot trash itself");
     }
@@ -575,7 +575,7 @@ mod tests {
 
         let first = trash_path(json!({"path": original.to_string_lossy()})).unwrap();
         let first_trash = Path::new(first["trash_path"].as_str().unwrap());
-        assert!(first_trash.starts_with(dir.join(".quickdesk-trash")));
+        assert!(first_trash.starts_with(dir.join(".dialpos-trash")));
         assert_eq!(fs::read(first_trash).unwrap(), b"first");
         assert!(!original.exists());
 

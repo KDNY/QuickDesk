@@ -8,6 +8,9 @@ on:
     paths:
       - 'QuickDesk/**'
       - 'quickdesk-mcp/**'
+      - 'quickdesk-skill-host/**'
+      - 'THIRD_PARTY_LICENSES'
+      - 'version'
       - 'cmake/**'
       - 'scripts/**'
       - 'WebClient/**'
@@ -18,6 +21,9 @@ on:
     paths:
       - 'QuickDesk/**'
       - 'quickdesk-mcp/**'
+      - 'quickdesk-skill-host/**'
+      - 'THIRD_PARTY_LICENSES'
+      - 'version'
       - 'cmake/**'
       - 'scripts/**'
       - 'WebClient/**'
@@ -131,6 +137,16 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # Files with a valid signature of their own, like Microsoft's, keep it.
+      - name: Find the files without a signature
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem publish\Release -Recurse -Include *.exe, *.dll |
+            Where-Object { (Get-AuthenticodeSignature $_).Status -ne 'Valid' } |
+            ForEach-Object { './' + [IO.Path]::GetRelativePath($PWD, $_.FullName).Replace('\', '/') } |
+            Tee-Object -FilePath to-sign.txt
+
       - name: Sign the programs
         if: env.SIGN == 'true'
         uses: azure/artifact-signing-action@v2
@@ -138,9 +154,9 @@ jobs:
           endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\publish\Release
-          files-folder-filter: exe,dll
-          files-folder-recurse: true
+          files-catalog: ${{ github.workspace }}\to-sign.txt
+          description: DialPOS Support
+          description-url: https://desk.dialpos.com
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -149,8 +165,37 @@ jobs:
         shell: pwsh
         run: choco install innosetup -y --no-progress
 
+      # Inno Setup makes the uninstaller. Its first run writes it down and stops, so that it can be signed.
+      - name: Write the uninstaller
+        if: env.SIGN == 'true'
+        shell: pwsh
+        env:
+          ISCC_OPTIONS: /DMySignedUninstaller
+        run: |
+          cmd /c scripts\package_qd_win.bat Release
+          if (-not (Test-Path publish\*.e32)) { throw 'no uninstaller to sign' }
+          exit 0
+
+      - name: Sign the uninstaller
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\publish
+          files-folder-filter: e32
+          files-folder-recurse: false
+          description: DialPOS Support
+          description-url: https://desk.dialpos.com
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
       - name: Package installer
         shell: cmd
+        env:
+          ISCC_OPTIONS: ${{ env.SIGN == 'true' && '/DMySignedUninstaller' || '' }}
         run: call scripts\package_qd_win.bat Release
 
       - name: Sign the installer
@@ -163,6 +208,8 @@ jobs:
           files-folder: ${{ github.workspace }}\publish
           files-folder-filter: exe
           files-folder-recurse: false
+          description: DialPOS Support
+          description-url: https://desk.dialpos.com
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -175,11 +222,32 @@ jobs:
             $bad = @($setup) + @(Get-ChildItem publish\Release -Recurse -Include *.exe, *.dll) | Get-AuthenticodeSignature |
               Where-Object { $_.Status -ne 'Valid' -or -not $_.TimeStamperCertificate }
             if ($bad) { $bad | Format-Table Status, Path; throw 'not signed, or without a time stamp' }
-            (Get-AuthenticodeSignature $setup).SignerCertificate.Subject
+            $name = (Get-AuthenticodeSignature $setup).SignerCertificate.Subject
+            $ours = @(Get-Item publish\Release\DialPOS-*.exe, publish\Release\dialpos_engine.dll, publish\*.e32)
+            if ($ours | Get-AuthenticodeSignature | Where-Object { $_.SignerCertificate.Subject -ne $name }) { throw 'our files have different signers' }
+            "Signed by $name" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           } else {
             Write-Host '::warning::This installer is not signed. Windows shows "Unknown publisher".'
           }
           "SHA-256 ``$((Get-FileHash $setup).Hash.ToLower())``, $($setup.Length) bytes" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
+      # The real signing only runs with the company's account. This tries its order of steps with a certificate that
+      # nobody trusts, on a copy that is thrown away.
+      - name: Try the signed uninstaller
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory signtest, signtest\files | Out-Null
+          Copy-Item LICENSE signtest\files
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $options = '/Q', '/DMySignedUninstaller', "/DMyOutputDir=$PWD\signtest", "/DMyPublishDir=$PWD\signtest\files", 'scripts\installer\quickdesk.iss'
+          & $iscc @options
+          $uninstaller = Get-Item signtest\*.e32
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Test only' -CertStoreLocation Cert:\CurrentUser\My
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /fd SHA256 /sha1 $certificate.Thumbprint $uninstaller
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $iscc @options
+          exit $LASTEXITCODE
 
       - name: Package for a Windows that does not exist yet
         shell: pwsh
@@ -212,7 +280,7 @@ jobs:
       - name: Upload WebClient artifact
         uses: actions/upload-artifact@v4
         with:
-          name: QuickDesk-WebClient-${{ steps.version.outputs.ref-name }}
+          name: DialPOS-Support-WebClient-${{ steps.version.outputs.ref-name }}
           path: WebClient/dist/
 
   # Every part gets its own clean Windows, so they run at the same time.
@@ -267,7 +335,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: QuickDesk-WebClient-${{ needs.build.outputs.ref-name }}
+          name: DialPOS-Support-WebClient-${{ needs.build.outputs.ref-name }}
           path: web
 
       - name: Upload to release
@@ -281,13 +349,13 @@ jobs:
 
       - name: Package WebClient
         shell: pwsh
-        run: Compress-Archive -Path web/* -DestinationPath QuickDesk-WebClient.zip
+        run: Compress-Archive -Path web/* -DestinationPath DialPOS-Support-WebClient.zip
 
       - name: Upload WebClient to release
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: QuickDesk-WebClient.zip
-          asset_name: QuickDesk-WebClient-${{ needs.build.outputs.ref-name }}.zip
+          file: DialPOS-Support-WebClient.zip
+          asset_name: DialPOS-Support-WebClient-${{ needs.build.outputs.ref-name }}.zip
           tag: ${{ github.ref }}
           overwrite: true

@@ -4,44 +4,64 @@
 <context>
     <name>AboutPage</name>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="30"/>
+        <location filename="../../qml/pages/AboutPage.qml" line="46"/>
         <source>About</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="73"/>
+        <location filename="../../qml/pages/AboutPage.qml" line="89"/>
         <source>Version</source>
         <translation>Version</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="84"/>
-        <source>The first AI-native remote desktop. Built-in MCP Server lets any AI agent see and control remote computers. Built on Chromium Remoting — industrial-grade performance, security, and stability refined by Google for over a decade.</source>
-        <translation>The first AI-native remote desktop. Built-in MCP Server lets any AI agent see and control remote computers. Built on Chromium Remoting — industrial-grade performance, security, and stability refined by Google for over a decade.</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="95"/>
+        <source>Published by KDNY</source>
+        <translation>Published by KDNY</translation>
     </message>
     <message>
         <location filename="../../qml/pages/AboutPage.qml" line="106"/>
+        <source>Intelligent remote support and AI-powered business management.</source>
+        <translation>Intelligent remote support and AI-powered business management.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="115"/>
+        <source>Manage connected devices, provide remote technical assistance, and integrate authorized AI agents with your business operations.</source>
+        <translation>Manage connected devices, provide remote technical assistance, and integrate authorized AI agents with your business operations.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="137"/>
         <source>Links</source>
         <translation>Links</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="139"/>
-        <source>Source Code</source>
-        <translation>Source Code</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="147"/>
+        <source>Official Website</source>
+        <translation>Official Website</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="193"/>
-        <source>Based on Chromium Remoting</source>
-        <translation>Based on Chromium Remoting</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="149"/>
+        <source>Company Website</source>
+        <translation>Company Website</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="239"/>
-        <source>License</source>
-        <translation>License</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="150"/>
+        <source>Contact Support</source>
+        <translation>Contact Support</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="249"/>
-        <source>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
-        <translation>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="151"/>
+        <source>Third-Party Licenses</source>
+        <translation>Third-Party Licenses</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="161"/>
+        <source>Software by others in this app</source>
+        <translation>Software by others in this app</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="207"/>
+        <source>DialPOS Support contains software by others. Select an entry to read its copyright notice and license. The same texts are in the licenses folder of the program.</source>
+        <translation>DialPOS Support contains software by others. Select an entry to read its copyright notice and license. The same texts are in the licenses folder of the program.</translation>
     </message>
 </context>
 <context>

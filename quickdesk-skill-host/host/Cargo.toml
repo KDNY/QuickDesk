@@ -2,7 +2,7 @@
 name = "quickdesk-skill-host"
 version.workspace = true
 edition.workspace = true
-description = "QuickDesk host-side skill host — manages skill MCP servers and bridges tool calls"
+description = "DialPOS Support host-side skill host — manages skill MCP servers and bridges tool calls"
 
 [[bin]]
 name = "quickdesk-skill-host"

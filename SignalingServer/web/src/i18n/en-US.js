@@ -246,7 +246,7 @@ export default {
     noticePlaceholderZh: "Supports HTML, e.g.: Maintenance <a href='https://...'>Details</a>",
     noticePlaceholderEn: "Supports HTML, e.g.: Maintenance <a href='https://...'>Details</a>",
     webclientUrl: 'WebClient URL',
-    webclientUrlPlaceholder: 'https://web.quickdesk.cc',
+    webclientUrlPlaceholder: 'https://desk.dialpos.com/connect',
     webclientUrlTip: 'Set the WebClient deployment URL. The native client will display this link in its UI for quick access to the WebClient.'
   },
   userMgmt: {

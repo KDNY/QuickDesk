@@ -330,7 +330,7 @@ CREATE INDEX IF NOT EXISTS idx_pos_chat_turns_status      ON pos_chat_turns(stat
 CREATE TABLE IF NOT EXISTS settings (
     id                    BIGSERIAL PRIMARY KEY,
     site_enabled          BOOLEAN      NOT NULL DEFAULT TRUE,
-    site_name             VARCHAR(100) NOT NULL DEFAULT 'QuickDesk',
+    site_name             VARCHAR(100) NOT NULL DEFAULT 'DialPOS Support',
     login_logo            VARCHAR(500),
     small_logo            VARCHAR(500),
     favicon               VARCHAR(500),

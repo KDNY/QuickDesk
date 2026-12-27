@@ -118,7 +118,7 @@ int main(int argc, char *argv[])
     // 设置 Qt Quick Controls 使用 Basic 样式（允许完全自定义）
     QQuickStyle::setStyle("Basic");
     
-    LOG_INFO("QuickDesk starting...");
+    LOG_INFO("DialPOS Support starting...");
     LOG_INFO("Qt version: {}", qVersion());
 
     core::LocalConfigCenter::instance().init();
@@ -184,6 +184,12 @@ int main(int argc, char *argv[])
     
     // Expose version to QML
     engine.rootContext()->setContextProperty("APP_VERSION", APP_VERSION_STR);
+
+    // Shown on the About page
+    QFile licenses(":/THIRD_PARTY_LICENSES");
+    if (licenses.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        engine.rootContext()->setContextProperty("THIRD_PARTY_LICENSES", QString::fromUtf8(licenses.readAll()));
+    }
     
     QFontDatabase::addApplicationFont(":/font/SegoeFluentIcons.ttf");
 
@@ -197,7 +203,7 @@ int main(int argc, char *argv[])
 
     // Load main QML
     engine.loadFromModule("QuickDesk", "MainWindow");
-    LOG_INFO("QuickDesk started successfully");
+    LOG_INFO("DialPOS Support started successfully");
 
     QLocalServer instanceServer;
     QObject::connect(&instanceServer, &QLocalServer::newConnection, &app, [&instanceServer]() {
@@ -219,7 +225,7 @@ int main(int argc, char *argv[])
 
     quickdesk::OcrEngine::instance().uninitialize();
 
-    LOG_INFO("QuickDesk exiting with code {}", runRet);
+    LOG_INFO("DialPOS Support exiting with code {}", runRet);
 
     return runRet;
 }

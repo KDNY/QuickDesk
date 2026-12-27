@@ -2,7 +2,7 @@
 name = "mcp-server-common"
 version.workspace = true
 edition.workspace = true
-description = "Shared MCP stdio server framework for QuickDesk built-in skills"
+description = "Shared MCP stdio server framework for DialPOS Support built-in skills"
 
 [dependencies]
 tokio = { workspace = true }
