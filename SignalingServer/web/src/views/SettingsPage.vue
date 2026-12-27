@@ -186,7 +186,7 @@ const saving = ref(false)
 
 const form = reactive({
   site_enabled: true,
-  site_name: 'QuickDesk',
+  site_name: 'DialPOS Support',
   login_logo: '',
   small_logo: '',
   favicon: '',

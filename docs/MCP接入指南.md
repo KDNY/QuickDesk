@@ -77,7 +77,7 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 {
   "mcpServers": {
     "quickdesk": {
-      "command": "C:\\path\\to\\quickdesk-mcp.exe",
+      "command": "C:\\path\\to\\DialPOS-Support-MCP.exe",
       "args": []
     }
   }

@@ -2,7 +2,7 @@
   "mcpServers": {
     "quickdesk": {
       "command": "cmd",
-      "args": ["/c", "C:\\Program Files\\QuickDesk\\quickdesk-mcp.exe"]
+      "args": ["/c", "C:\\Program Files\\DialPOS-Support\\DialPOS-Support-MCP.exe"]
     }
   }
 }

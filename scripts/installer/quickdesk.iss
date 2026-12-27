@@ -215,8 +215,8 @@ end;
 procedure SetServiceProgram(ImagePath, DisplayName: String);
 begin
   StringChangeEx(ImagePath, '"', '\"', True);
-  RunHidden('sc.exe', Format('config %s start= auto binPath= "%s" DisplayName= "%s"',
-    [ServiceName, ImagePath, DisplayName]));
+  RunHidden('sc.exe', Format('config %s start= auto binPath= "%s" DisplayName= "%s"', [
+    ServiceName, ImagePath, DisplayName]));
 end;
 
 // Empty when the service runs and keeps running, otherwise what went wrong.

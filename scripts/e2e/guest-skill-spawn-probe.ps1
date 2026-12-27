@@ -1,9 +1,9 @@
 # Spawn a skill binary exactly the way quickdesk-skill-host does - with real
 # pipes, not file redirection - and report what it does with an MCP initialize.
 #
-#   guest-skill-spawn-probe.ps1 -Exe "C:\Program Files\QuickDesk\skills\file-ops\file-ops.exe"
+#   guest-skill-spawn-probe.ps1 -Exe "C:\Program Files\DialPOS-Support\skills\file-ops\file-ops.exe"
 param(
-    [string]$Exe = 'C:\Program Files\QuickDesk\skills\file-ops\file-ops.exe'
+    [string]$Exe = 'C:\Program Files\DialPOS-Support\skills\file-ops\file-ops.exe'
 )
 
 $ErrorActionPreference = 'Stop'

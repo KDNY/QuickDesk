@@ -30,13 +30,13 @@ impl std::fmt::Display for TransportMode {
 }
 
 #[derive(Parser, Clone)]
-#[command(name = "quickdesk-mcp", about = "MCP bridge for QuickDesk remote desktop")]
+#[command(name = "quickdesk-mcp", about = "MCP bridge for DialPOS Support")]
 pub struct AppConfig {
     /// Transport mode: "stdio" (default) or "http"
     #[arg(long, default_value = "stdio", env = "QUICKDESK_TRANSPORT")]
     pub transport: TransportMode,
 
-    /// QuickDesk WebSocket server URL
+    /// DialPOS Support WebSocket server URL
     #[arg(long, default_value = "ws://127.0.0.1:9600")]
     pub ws_url: String,
 

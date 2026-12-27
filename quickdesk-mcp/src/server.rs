@@ -60,7 +60,7 @@ struct ConnectDeviceParam {
     access_code: String,
     /// Signaling server URL (optional, uses default if empty)
     server_url: Option<String>,
-    /// Whether to show the remote desktop viewer window in QuickDesk UI. Defaults to true so the user can observe AI operations. Set to false for background/batch automation.
+    /// Whether to show the remote desktop viewer window in the DialPOS Support window. Defaults to true so the user can observe AI operations. Set to false for background/batch automation.
     show_window: Option<bool>,
 }
 
@@ -1626,7 +1626,7 @@ recorded steps.")]
     }
 
     #[tool(description = "Replay a saved workflow on a connected device. Executes each step sequentially \
-via the QuickDesk WebSocket API. Supports argument overrides for parameterized steps.")]
+via the DialPOS Support WebSocket API. Supports argument overrides for parameterized steps.")]
     async fn replay_workflow(&self, params: Parameters<ReplayWorkflowParam>) -> String {
         let p = params.0;
         let overrides = p.overrides.unwrap_or_default();
@@ -1826,7 +1826,7 @@ impl QuickDeskMcpServer {
     async fn operate_remote_desktop(&self) -> Result<Vec<PromptMessage>, ErrorData> {
         Ok(vec![PromptMessage::new_text(
             PromptMessageRole::User,
-            "You are controlling a remote desktop through QuickDesk MCP tools. Follow this workflow:\n\
+            "You are controlling a remote desktop through DialPOS Support tools. Follow this workflow:\n\
             \n\
             ## Core Loop: Screenshot → Analyze → Act → Verify\n\
             \n\
@@ -2311,12 +2311,12 @@ impl ServerHandler for QuickDeskMcpServer {
                 ..Default::default()
             },
             instructions: Some(
-                "QuickDesk MCP Server - Control remote desktops via QuickDesk. \
+                "DialPOS Support - Control remote desktops. \
                  Use get_host_info to get the local device credentials, then \
                  connect_device to establish a remote session. After connecting, \
                  use screenshot, mouse_click, keyboard_type, etc. to interact \
                  with the remote desktop. \
-                 QuickDesk is a desktop application with a GUI. When you connect \
+                 DialPOS Support is a desktop application with a GUI. When you connect \
                  to a device, a remote desktop viewer window is shown by default \
                  so the user can observe your operations in real time. You can \
                  set show_window=false in connect_device for silent batch automation."

@@ -77,7 +77,7 @@ Edit `claude_desktop_config.json`:
 {
   "mcpServers": {
     "quickdesk": {
-      "command": "C:\\path\\to\\quickdesk-mcp.exe",
+      "command": "C:\\path\\to\\DialPOS-Support-MCP.exe",
       "args": []
     }
   }

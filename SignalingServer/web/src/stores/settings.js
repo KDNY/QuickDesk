@@ -14,7 +14,7 @@ export const useSettingsStore = defineStore('settings', () => {
       // The store keeps camelCase variable names because JS convention
       // is camelCase, only the wire field names changed.
       const data = await getSettings()
-      siteName.value = data.site_name || 'QuickDesk'
+      siteName.value = data.site_name || 'DialPOS Support'
       siteEnabled.value = data.site_enabled !== false
     } catch (e) {
       console.error('加载设置失败:', e)
