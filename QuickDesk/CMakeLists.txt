@@ -196,7 +196,6 @@ qt_add_qml_module(QuickDesk
         qml/views/FileBrowserWindow.qml
         qml/views/WallPreview.qml
         qml/views/WorkspaceDialog.qml
-        qml/views/Example.qml
         qml/pages/RemoteControlPage.qml
         qml/pages/SettingsPage.qml
         qml/pages/AboutPage.qml
