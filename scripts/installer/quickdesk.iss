@@ -420,6 +420,12 @@ begin
     Finished := True;
     if Moved then
       DelTree(BackupDir, True, True, True);
+    // Only still there when the old version was in a folder of the user's own choice, which is never moved.
+    DeleteFile(ExpandConstant('{app}\QuickDesk.exe'));
+    DeleteFile(ExpandConstant('{app}\quickdesk_host.exe'));
+    DeleteFile(ExpandConstant('{app}\quickdesk_client.exe'));
+    DeleteFile(ExpandConstant('{app}\quickdesk-mcp.exe'));
+    DeleteFile(ExpandConstant('{app}\quickdesk-skill-host.exe'));
     ReplaceStartupShortcuts(False);
   end;
 end;

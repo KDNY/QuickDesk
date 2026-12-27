@@ -278,13 +278,13 @@ Windows 安装程序由 **Inno Setup** 生成（`scripts/installer/quickdesk.iss
 
 ```bat
 REM 使用安装程序默认勾选的任务
-QuickDesk-win-x64-setup.exe /VERYSILENT
+DialPOS-Support-win-x64-setup.exe /VERYSILENT
 
 REM 显式指定任务
-QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
+DialPOS-Support-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
 
 REM 指定安装目录
-QuickDesk-win-x64-setup.exe /VERYSILENT /DIR="D:\QuickDesk"
+DialPOS-Support-win-x64-setup.exe /VERYSILENT /DIR="D:\DialPOS-Support"
 ```
 
 静默安装完成后，**不会自动启动 QuickDesk 主界面**（安装脚本中为 `skipifsilent`），但 **`QuickDeskHost` Windows 服务**仍按 `[Run]` 段配置执行安装与启动。

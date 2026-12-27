@@ -284,16 +284,16 @@ Examples:
 
 ```bat
 REM Default tasks
-QuickDesk-win-x64-setup.exe /VERYSILENT
+DialPOS-Support-win-x64-setup.exe /VERYSILENT
 
 REM Explicit tasks
-QuickDesk-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
+DialPOS-Support-win-x64-setup.exe /VERYSILENT /TASKS="desktopicon,startmenuicon"
 
 REM Custom install path
-QuickDesk-win-x64-setup.exe /VERYSILENT /DIR="D:\QuickDesk"
+DialPOS-Support-win-x64-setup.exe /VERYSILENT /DIR="D:\DialPOS-Support"
 ```
 
-After a silent install, **QuickDesk.exe is not auto-launched** (`skipifsilent` in the installer script), but the **QuickDeskHost** Windows service is still installed and started when configured in `[Run]`.
+After a silent install, **DialPOS-Support.exe is not auto-launched** (`skipifsilent` in the installer script), but the **QuickDeskHost** Windows service is installed and started. If the service does not run, setup ends with a nonzero exit code and undoes everything.
 
 Administrator rights are required (`PrivilegesRequired=admin` in the script).
 

@@ -1,13 +1,16 @@
 # Installs, updates and removes DialPOS Support on a throwaway Windows (a GitHub runner or a test VM).
 # Never run it on a computer that is in use: it removes the installed DialPOS Support.
 #
-#   test-install.ps1 -Setup <new setup.exe> [-OldSetup <4.4.0.1 setup.exe>] [-TooNewSetup <setup.exe>] [-SkipApp]
-#
-# -TooNewSetup is the same installer compiled to need a Windows that doesn't exist yet (/DMyMinVersion=10.0.99999).
+# Each part starts on a Windows without DialPOS Support, so the parts can run at the same time on different ones.
+#   Refuse        Windows too old (-Setup compiled with /DMyMinVersion=10.0.60000): nothing gets installed
+#   FailedNew     the host can't start on a first installation: everything is removed again
+#   FailedUpdate  the host can't start in an update: the old version is back and works
+#   New           installation, app, the same version again, uninstall
+#   Update        update from -OldSetup, app, uninstall
 param(
+    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update')][string]$Part,
     [Parameter(Mandatory = $true)][string]$Setup,
     [string]$OldSetup,
-    [string]$TooNewSetup,
     [switch]$SkipApp
 )
 $ErrorActionPreference = 'Stop'
@@ -36,6 +39,10 @@ function Run-Setup([string]$Path) {
     }
     $script:lastLog = $log
     $p.ExitCode
+}
+function Break-Host {
+    New-Item $ifeo -Force | Out-Null
+    Set-ItemProperty $ifeo Debugger 'C:\does-not-exist.exe'
 }
 function Service { Get-CimInstance Win32_Service -Filter "Name='QuickDeskHost'" }
 function Target([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath }
@@ -67,14 +74,23 @@ function App-Log { Get-ChildItem "$data\logs\app_*.log" | Sort-Object LastWriteT
 # The app must not reach the real server from a test.
 Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 desk.dialpos.com"
 
-if ($TooNewSetup) {
+if ($Part -eq 'Refuse') {
     Write-Host '== Windows is too old'
-    Check 'setup refuses' ((Run-Setup $TooNewSetup) -ne 0)
+    Check 'setup refuses' ((Run-Setup $Setup) -ne 0)
     Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -match 'needs Windows 10 \(version 1809')
     Check 'nothing was installed' (-not (Test-Path $new) -and -not (Service))
 }
 
-if ($OldSetup) {
+if ($Part -eq 'FailedNew') {
+    Write-Host '== First installation when the host cannot start'
+    Break-Host
+    Check 'setup reports a failure' ((Run-Setup $Setup) -ne 0)
+    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -match 'Host service: ')
+    Check 'nothing is left' (-not (Test-Path $new) -and -not (Service) -and -not (Test-Path $desktop) -and -not (Test-Path $uninstallKey))
+    Check 'no process is left' (-not (Leftovers))
+}
+
+if ($Part -in 'FailedUpdate', 'Update') {
     Write-Host '== 4.4.0.1, the version that is out there'
     Check 'installs' ((Run-Setup $OldSetup) -eq 0)
     (Start-App "$old\QuickDesk.exe") | Stop-Process -Force
@@ -92,17 +108,20 @@ if ($OldSetup) {
     $link = $shell.CreateShortcut("$startup\QuickDesk.lnk"); $link.TargetPath = "$old\QuickDesk.exe"; $link.Save()
     $before = Get-ChildItem $data -Recurse -File | Where-Object FullName -notmatch '\\logs\\' | Get-FileHash
 
+}
+
+if ($Part -eq 'FailedUpdate') {
     Write-Host '== Update when the new host cannot start'
-    New-Item $ifeo -Force | Out-Null
-    Set-ItemProperty $ifeo Debugger 'C:\does-not-exist.exe'
+    Break-Host
     Check 'setup reports a failure' ((Run-Setup $Setup) -ne 0)
-    Remove-Item $ifeo -Recurse
     Check 'the old program is back' ((Test-Path "$old\QuickDesk.exe") -and (Test-Path "$old\unins000.exe"))
     Check 'no new folder and no copy are left' (-not (Test-Path $new) -and -not (Test-Path "$old.old"))
     Check 'the old host service runs again' ((Service).State -eq 'Running' -and (Service).PathName -eq $oldPath)
     Check 'the shortcut opens the old program' ((Target $desktop) -eq "$old\QuickDesk.exe")
     Check 'Windows still lists 4.4.0.1' ((Get-ItemProperty $uninstallKey).DisplayVersion -eq '4.4.0.1')
+}
 
+if ($Part -eq 'Update') {
     Write-Host '== Update'
     Start-Process "$old\QuickDesk.exe"
     Start-Sleep 5
@@ -114,53 +133,59 @@ if ($OldSetup) {
     Check 'settings, devices and identity are unchanged' (-not (Compare-Object $before $after -Property Path, Hash))
     Check 'start with Windows opens the new program' ((Target "$startup\DialPOS Support.lnk") -eq "$new\DialPOS-Support.exe" -and -not (Test-Path "$startup\QuickDesk.lnk"))
     Check 'Windows lists it once' (@(Get-ChildItem (Split-Path $uninstallKey) | Get-ItemProperty | Where-Object DisplayName -match 'DialPOS Support|QuickDesk').Count -eq 1)
-} else {
-    Write-Host '::warning::No 4.4.0.1 installer, so the update from it was not tested.'
+}
+
+if ($Part -eq 'New') {
+    Write-Host '== First installation'
     Check 'installs' ((Run-Setup $Setup) -eq 0)
 }
 
-Write-Host '== Installed'
-$service = Service
-$service | Format-List Name, DisplayName, Description, State, StartMode, StartName, PathName | Out-Host
-Check 'the host service runs' ($service.State -eq 'Running')
-Check 'it starts with Windows' ($service.StartMode -eq 'Auto')
-Check 'its name is DialPOS Support Host Service' ($service.DisplayName -eq 'DialPOS Support Host Service')
-Check 'the desktop shortcut opens DialPOS-Support.exe' ((Target $desktop) -eq "$new\DialPOS-Support.exe")
-$programs = Get-ChildItem $new -Filter *.exe | Where-Object Name -notmatch '^unins'
-$programs | ForEach-Object { $_.VersionInfo } | Format-Table OriginalFilename, FileDescription, ProductName, CompanyName, FileVersion | Out-Host
-Check 'no program is called QuickDesk' (-not ($programs | Where-Object { "$($_.Name) $($_.VersionInfo.FileDescription) $($_.VersionInfo.ProductName)" -match 'quick' }))
-Check 'every program has our version' (-not ($programs | Where-Object { $_.VersionInfo.FileVersion -ne (Get-ItemProperty $uninstallKey).DisplayVersion }))
-Check 'the licenses are there' ((Test-Path "$new\licenses\LICENSE") -and (Test-Path "$new\licenses\THIRD_PARTY_LICENSES"))
-Get-ChildItem $new -Recurse -Include *.exe, *.dll | Where-Object Name -match 'quick' | Where-Object Name -notmatch '^Qt6|^qtquick' | Select-Object Name | Out-Host
+if ($Part -in 'New', 'Update') {
+    Write-Host '== Installed'
+    $service = Service
+    $service | Format-List Name, DisplayName, Description, State, StartMode, StartName, PathName | Out-Host
+    Check 'the host service runs' ($service.State -eq 'Running')
+    Check 'it starts with Windows' ($service.StartMode -eq 'Auto')
+    Check 'its name is DialPOS Support Host Service' ($service.DisplayName -eq 'DialPOS Support Host Service')
+    Check 'the desktop shortcut opens DialPOS-Support.exe' ((Target $desktop) -eq "$new\DialPOS-Support.exe")
+    $programs = Get-ChildItem $new -Filter *.exe | Where-Object Name -notmatch '^unins'
+    $programs | ForEach-Object { $_.VersionInfo } | Format-Table OriginalFilename, FileDescription, ProductName, CompanyName, FileVersion | Out-Host
+    Check 'no program is called QuickDesk' (-not ($programs | Where-Object { "$($_.Name) $($_.VersionInfo.FileDescription) $($_.VersionInfo.ProductName)" -match 'quick' }))
+    Check 'every program has our version' (-not ($programs | Where-Object { $_.VersionInfo.FileVersion -ne (Get-ItemProperty $uninstallKey).DisplayVersion }))
+    Check 'the licenses are there' ((Test-Path "$new\licenses\LICENSE") -and (Test-Path "$new\licenses\THIRD_PARTY_LICENSES"))
+    Get-ChildItem $new -Recurse -Include *.exe, *.dll | Where-Object Name -match 'quick' | Where-Object Name -notmatch '^Qt6|^qtquick' | Select-Object Name | Out-Host
 
-if (-not $SkipApp) {
-    Write-Host '== The app'
-    $app = Start-App "$new\DialPOS-Support.exe" "$env:TEMP\app.png"
-    Check "its window is called DialPOS Support (is '$($script:title)')" ($script:title -eq 'DialPOS Support')
-    $log = App-Log
-    ($log -split "`n") | Select-String 'server URL|service|Host|\[error\]|\[critical\]' | Select-Object -Last 25 | Out-Host
-    if ($OldSetup) { Check 'it still uses the server saved by 4.4.0.1' ($log -match [regex]::Escape("Loaded signaling server URL: $server")) }
-    Check 'it talks to the host service' ($log -match 'Write pipe connected')
-    Check 'it uses no second settings folder' (-not (Test-Path "$env:APPDATA\DialPOS-Support"))
-    Check 'one app and one client run' (@(Leftovers | Where-Object ProcessName -match 'Support$|Client$').Count -le 2)
+    if (-not $SkipApp) {
+        Write-Host '== The app'
+        $app = Start-App "$new\DialPOS-Support.exe" "$env:TEMP\app.png"
+        Check "its window is called DialPOS Support (is '$($script:title)')" ($script:title -eq 'DialPOS Support')
+        $log = App-Log
+        ($log -split "`n") | Select-String 'server URL|service|Host|\[error\]|\[critical\]' | Select-Object -Last 25 | Out-Host
+        if ($Part -eq 'Update') { Check 'it still uses the server saved by 4.4.0.1' ($log -match [regex]::Escape("Loaded signaling server URL: $server")) }
+        Check 'it talks to the host service' ($log -match 'Write pipe connected')
+        Check 'it uses no second settings folder' (-not (Test-Path "$env:APPDATA\DialPOS-Support"))
+        Check 'one app and one client run' (@(Leftovers | Where-Object ProcessName -match 'Support$|Client$').Count -le 2)
+    }
+
+    if ($Part -eq 'New') {
+        Write-Host '== The same version again, with the app open'
+        Check 'installs' ((Run-Setup $Setup) -eq 0)
+        Check 'the host service runs' ((Service).State -eq 'Running')
+        Check 'no copy is left' (-not (Test-Path "$new.old"))
+    }
+
+    Write-Host '== Uninstall'
+    $p = Start-Process "$new\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
+    $p.WaitForExit(120000) | Out-Null
+    for ($i = 0; $i -lt 30 -and (Test-Path $new); $i++) { Start-Sleep 1 }
+    if (Test-Path $new) { Get-ChildItem $new -Recurse | Select-Object FullName | Out-Host }
+    Check 'the folder is gone' (-not (Test-Path $new))
+    Check 'the host service is gone' (-not (Service))
+    Check 'no process is left' (-not (Leftovers))
+    Check 'the shortcuts are gone' (-not (Test-Path $desktop) -and -not (Test-Path "$startup\DialPOS Support.lnk"))
+    Check 'Windows no longer lists it' (-not (Test-Path $uninstallKey))
+    if ($Part -eq 'Update') { Check 'the user data is kept' (Test-Path "$data\db\appconfig.db") }
 }
-
-Write-Host '== The same version again, with the app open'
-Check 'installs' ((Run-Setup $Setup) -eq 0)
-Check 'the host service runs' ((Service).State -eq 'Running')
-Check 'no copy is left' (-not (Test-Path "$new.old"))
-
-Write-Host '== Uninstall'
-$p = Start-Process "$new\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
-$p.WaitForExit(120000) | Out-Null
-for ($i = 0; $i -lt 30 -and (Test-Path $new); $i++) { Start-Sleep 1 }
-if (Test-Path $new) { Get-ChildItem $new -Recurse | Select-Object FullName | Out-Host }
-Check 'the folder is gone' (-not (Test-Path $new))
-Check 'the host service is gone' (-not (Service))
-Check 'no process is left' (-not (Leftovers))
-Check 'the shortcuts are gone' (-not (Test-Path $desktop) -and -not (Test-Path "$startup\DialPOS Support.lnk"))
-Check 'Windows no longer lists it' (-not (Test-Path $uninstallKey))
-if ($OldSetup) { Check 'the user data is kept' (Test-Path "$data\db\appconfig.db") }
 
 if ($script:failed) { throw "$($script:failed) checks failed" }
 Write-Host 'All checks passed.'

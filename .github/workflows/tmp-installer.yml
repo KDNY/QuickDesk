@@ -42,8 +42,31 @@ jobs:
         run: |
           New-Item -ItemType Directory toonew, small | Out-Null
           Copy-Item LICENSE small
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DMyMinVersion=10.0.99999 "/DMyOutputDir=$PWD\toonew" "/DMyPublishDir=$PWD\small" scripts\installer\quickdesk.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DMyMinVersion=10.0.60000 "/DMyOutputDir=$PWD\toonew" "/DMyPublishDir=$PWD\small" scripts\installer\quickdesk.iss
           exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setups
+          compression-level: 0
+          path: |
+            publish/DialPOS-Support-win-x64-setup.exe
+            toonew/DialPOS-Support-win-x64-setup.exe
+            old/DialPOS-Support-win-x64-setup.exe
+  test:
+    needs: installer
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Refuse, FailedNew, FailedUpdate, New, Update]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setups
       - name: Test
         shell: pwsh
-        run: scripts\installer\test-install.ps1 -Setup publish\DialPOS-Support-win-x64-setup.exe -OldSetup old\DialPOS-Support-win-x64-setup.exe -TooNewSetup toonew\DialPOS-Support-win-x64-setup.exe -SkipApp
+        run: |
+          $setup = if ('${{ matrix.part }}' -eq 'Refuse') { 'toonew' } else { 'publish' }
+          scripts\installer\test-install.ps1 -Part ${{ matrix.part }} -Setup $setup\DialPOS-Support-win-x64-setup.exe -OldSetup old\DialPOS-Support-win-x64-setup.exe -SkipApp
