@@ -139,6 +139,13 @@ fi
 echo
 
 # Copy skill-host and built-in skills
+echo "[*] copying the licenses..."
+licenses_dir="$app_path/Contents/Resources/licenses"
+mkdir -p "$licenses_dir"
+cp "$script_path/../LICENSE" "$script_path/../THIRD_PARTY_LICENSES" "$licenses_dir/"
+python3 "$script_path/rust_licenses.py" "$licenses_dir/RUST_LICENSES.txt" \
+    "$script_path/../quickdesk-mcp/Cargo.toml" "$script_path/../quickdesk-skill-host/Cargo.toml" || exit 1
+
 echo "[*] copying quickdesk-skill-host..."
 skill_host_output="$script_path/../output/$arch/$build_mode/quickdesk-skill-host"
 if [ -f "$skill_host_output" ]; then

@@ -32,7 +32,7 @@ func (s *SettingsService) Reload() {
 		if err == gorm.ErrRecordNotFound {
 			settings = models.Settings{
 				SiteEnabled:       true,
-				SiteName:          "QuickDesk",
+				SiteName:          "DialPOS Support",
 				TurnCredentialTTL: 86400,
 			}
 		} else {
@@ -50,7 +50,7 @@ func (s *SettingsService) Get() models.Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.cache == nil {
-		return models.Settings{SiteEnabled: true, SiteName: "QuickDesk", TurnCredentialTTL: 86400}
+		return models.Settings{SiteEnabled: true, SiteName: "DialPOS Support", TurnCredentialTTL: 86400}
 	}
 	return *s.cache
 }
@@ -98,7 +98,7 @@ func (s *SettingsService) SeedFromEnv(seed EnvSeed) {
 		log.Println("Seeding settings from .env configuration...")
 		settings := &models.Settings{
 			SiteEnabled:        true,
-			SiteName:           "QuickDesk",
+			SiteName:           "DialPOS Support",
 			TurnURLs:           seed.TurnURLs,
 			TurnAuthSecret:     seed.TurnAuthSecret,
 			TurnCredentialTTL:  seed.TurnTTL,

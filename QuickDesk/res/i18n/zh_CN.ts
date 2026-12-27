@@ -4,44 +4,64 @@
 <context>
     <name>AboutPage</name>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="30"/>
+        <location filename="../../qml/pages/AboutPage.qml" line="46"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="73"/>
+        <location filename="../../qml/pages/AboutPage.qml" line="89"/>
         <source>Version</source>
         <translation>版本</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="84"/>
-        <source>The first AI-native remote desktop. Built-in MCP Server lets any AI agent see and control remote computers. Built on Chromium Remoting — industrial-grade performance, security, and stability refined by Google for over a decade.</source>
-        <translation>首个原生AI远程桌面。内置MCP服务器，让任何AI代理都能查看和控制远程计算机。基于Chromium Remoting构建——经过谷歌十多年的优化，具备工业级的性能、安全性和稳定性。</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="95"/>
+        <source>Published by KDNY</source>
+        <translation>KDNY 发布</translation>
     </message>
     <message>
         <location filename="../../qml/pages/AboutPage.qml" line="106"/>
+        <source>Intelligent remote support and AI-powered business management.</source>
+        <translation>智能远程支持与 AI 驱动的业务管理。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="115"/>
+        <source>Manage connected devices, provide remote technical assistance, and integrate authorized AI agents with your business operations.</source>
+        <translation>管理已连接的设备，提供远程技术协助，并将获得授权的 AI 代理接入您的业务运营。</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="137"/>
         <source>Links</source>
         <translation>相关链接</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="139"/>
-        <source>Source Code</source>
-        <translation>源代码</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="147"/>
+        <source>Official Website</source>
+        <translation>官方网站</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="193"/>
-        <source>Based on Chromium Remoting</source>
-        <translation>基于 Chromium Remoting</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="149"/>
+        <source>Company Website</source>
+        <translation>公司网站</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="239"/>
-        <source>License</source>
-        <translation>开源许可</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="150"/>
+        <source>Contact Support</source>
+        <translation>联系支持</translation>
     </message>
     <message>
-        <location filename="../../qml/pages/AboutPage.qml" line="249"/>
-        <source>DialPOS Support is based on QuickDesk (Copyright (c) 2026 Barry), licensed under the MIT License. The bundled quickdesk-remoting component is based on Chromium and licensed under the BSD 3-Clause License.</source>
-        <translation>DialPOS Support 基于 QuickDesk（Copyright (c) 2026 Barry），遵循MIT许可证。其附带的quickdesk-remoting组件基于Chromium，并遵循BSD 3-条款许可证。</translation>
+        <location filename="../../qml/pages/AboutPage.qml" line="151"/>
+        <source>Third-Party Licenses</source>
+        <translation>第三方许可</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="161"/>
+        <source>Software by others in this app</source>
+        <translation>本应用中的第三方软件</translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/AboutPage.qml" line="207"/>
+        <source>DialPOS Support contains software by others. Select an entry to read its copyright notice and license. The same texts are in the licenses folder of the program.</source>
+        <translation>DialPOS Support 包含第三方软件。选择一项即可查看其版权声明和许可证。程序的 licenses 文件夹中有相同的文本。</translation>
     </message>
 </context>
 <context>

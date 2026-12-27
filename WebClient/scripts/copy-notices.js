@@ -13,5 +13,5 @@ if (!existsSync(dist)) {
 }
 
 cpSync(resolve(root, 'licenses'), resolve(dist, 'licenses'), { recursive: true });
-cpSync(resolve(root, 'THIRD_PARTY_NOTICES.md'), resolve(dist, 'THIRD_PARTY_NOTICES.md'));
+cpSync(resolve(root, 'THIRD_PARTY_LICENSES.txt'), resolve(dist, 'THIRD_PARTY_LICENSES.txt'));
 console.log('Copied third-party notices to dist/');

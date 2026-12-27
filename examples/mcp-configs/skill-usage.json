@@ -1,5 +1,5 @@
 {
-  "_comment": "Example: Using QuickDesk Skill tools via MCP",
+  "_comment": "Example: Using DialPOS Support Skill tools via MCP",
   "_note": "These are example MCP tool call payloads, not client config files",
 
   "list_skill_tools": {

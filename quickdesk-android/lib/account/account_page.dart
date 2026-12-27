@@ -265,6 +265,15 @@ class _AccountPageState extends State<AccountPage> {
               onPressed: () => _run(_openPrivacyPolicy),
               child: Text(L10n.t('account.privacyPolicy')),
             ),
+            TextButton(
+              key: const Key('account-licenses'),
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'DialPOS Support',
+                applicationLegalese: L10n.t('account.publisher'),
+              ),
+              child: Text(L10n.t('account.licenses')),
+            ),
           ],
         ),
       ),

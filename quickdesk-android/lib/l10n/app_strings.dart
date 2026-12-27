@@ -106,6 +106,8 @@ class L10n {
     'account.bindConfirm': '将设备 {id} 绑定到 {server} 的账户 {account}？如果设备已有归属，此操作会将所有权从原账户转移到当前账户。登录不会自动执行此操作。',
     'account.forgotPassword': '忘记密码？',
     'account.privacyPolicy': '隐私政策',
+    'account.licenses': '第三方许可',
+    'account.publisher': 'KDNY 发布',
     'account.resetExternal':
         '将在外部浏览器打开服务器配置的页面：\n{url}\n请确认地址可信；HTTP 地址不加密。不会向浏览器传递账户令牌。',
     'account.error.RESET_UNAVAILABLE': '服务器未配置有效的 WebClient 地址，或无法打开浏览器。',
@@ -414,6 +416,8 @@ class L10n {
     'account.bindConfirm': 'Bind device {id} to {account} on {server}? If it already belongs to another account, this transfers ownership to this account. Signing in never does this automatically.',
     'account.forgotPassword': 'Forgot password?',
     'account.privacyPolicy': 'Privacy policy',
+    'account.licenses': 'Third-party licenses',
+    'account.publisher': 'Published by KDNY',
     'account.resetExternal': 'Open this server-configured page in your browser:\n{url}\nCheck that you trust the address. HTTP is unencrypted. No account token is sent to the browser.',
     'account.error.RESET_UNAVAILABLE': 'The server has no valid WebClient URL, or the browser could not open it.',
     'quality.title': 'Quality and audio',

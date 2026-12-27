@@ -222,7 +222,7 @@ func (h *AdminTOTPHandler) Setup(c *gin.Context) {
 		ProblemNotFound(c, ProblemCodeNotFound, "Admin not found")
 		return
 	}
-	key, err := totp.Generate(totp.GenerateOpts{Issuer: "QuickDesk", AccountName: u.Username})
+	key, err := totp.Generate(totp.GenerateOpts{Issuer: "DialPOS Support", AccountName: u.Username})
 	if err != nil {
 		ProblemInternal(c, err.Error())
 		return

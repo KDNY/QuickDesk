@@ -5,5 +5,6 @@
         <file>image/tray/logo.png</file>
         <file>QuickDesk.ico</file>
         <file>font/SegoeFluentIcons.ttf</file>
+        <file alias="THIRD_PARTY_LICENSES">../../THIRD_PARTY_LICENSES</file>
     </qresource>
 </RCC>

@@ -1,6 +1,6 @@
 ---
 name: file-ops
-description: "Read, write, list, move, and inspect files and directories on a remote host via QuickDesk. Use when the user needs to browse folders, view file contents, create or edit files, rename or relocate files, or check file metadata (size, permissions, modification time) on a remote machine."
+description: "Read, write, list, move, and inspect files and directories on a remote host via DialPOS Support. Use when the user needs to browse folders, view file contents, create or edit files, rename or relocate files, or check file metadata (size, permissions, modification time) on a remote machine."
 metadata:
   openclaw:
     os: ["win32", "darwin", "linux"]
@@ -12,7 +12,7 @@ metadata:
 
 # file-ops
 
-Manage files and directories on a remote host connected through QuickDesk.
+Manage files and directories on a remote host connected through DialPOS Support.
 
 ## Tools
 
@@ -97,7 +97,7 @@ Returns `{ "path", "offset", "bytes_written", "next_offset" }`.
 
 ### trash_path
 
-Move a file or directory into `<parent>/.quickdesk-trash` without overwriting an
+Move a file or directory into `<parent>/.dialpos-trash` without overwriting an
 older deleted version. The operation is reversible and works across filesystems
 inside the same parent directory.
 

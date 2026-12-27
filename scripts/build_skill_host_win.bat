@@ -69,8 +69,8 @@ if /i "%build_mode%"=="debug" (
 
 :: copy skill-host binary to output directory
 if not exist "!dest_dir!" mkdir "!dest_dir!"
-copy /Y "!cargo_out!\quickdesk-skill-host.exe" "!dest_dir!\" >nul
-echo [*] copied quickdesk-skill-host.exe to !dest_dir!
+copy /Y "!cargo_out!\quickdesk-skill-host.exe" "!dest_dir!\DialPOS-Support-Skill-Host.exe" >nul
+echo [*] copied DialPOS-Support-Skill-Host.exe to !dest_dir!
 
 :: copy skill binaries and SKILL.md into per-skill subdirectories
 set skills_src=%skill_host_dir%\skills

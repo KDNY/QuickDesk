@@ -244,7 +244,7 @@ object SkillRegistry {
             val ok = set || run {
                 // Paste fallback for fields that ignore ACTION_SET_TEXT.
                 val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("quickdesk", text))
+                cm.setPrimaryClip(ClipData.newPlainText("DialPOS Support", text))
                 node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
             }
@@ -310,7 +310,7 @@ object SkillRegistry {
     private fun guard(app: Context) {
         val svc = service()
         // QuickDesk's own screen shows the device's access code: never readable or tappable by the AI.
-        if (app.packageName in visiblePackages(svc)) throw SkillError("refused: QuickDesk's own screen is in front")
+        if (app.packageName in visiblePackages(svc)) throw SkillError("refused: DialPOS Support's own screen is in front")
         val denied = PaymentGuard.deniedPackage(visiblePackages(svc), denyList(app))
         if (denied != null) throw SkillError("refused: payment screen in front ($denied)")
     }
@@ -520,7 +520,7 @@ object SkillRegistry {
     private const val MAX_APK_BYTES = 300L * 1024 * 1024
 
     private fun requireDeviceTools(app: Context) {
-        if (!OemPlatform.isDeviceOwner(app)) throw SkillError("refused: QuickDesk is not Device Owner on this device")
+        if (!OemPlatform.isDeviceOwner(app)) throw SkillError("refused: DialPOS Support is not Device Owner on this device")
         if (!HostPrefs.deviceToolsEnabled(app)) {
             throw SkillError("refused: \"Allow updates and restart\" is switched off on this device")
         }
@@ -559,7 +559,7 @@ object SkillRegistry {
                 .put("package", pkg)
                 .put("version", "${info.versionName} ($newVersion)")
                 .put("installed_before", installed ?: JSONObject.NULL)
-                .put("signer", if (pkg == app.packageName) "QuickDesk key" else "DialPOS release key")
+                .put("signer", if (pkg == app.packageName) "DialPOS Support key" else "DialPOS release key")
             val platform = OemPlatform.current(app)
             if (pkg == app.packageName) {
                 // Installing ourselves ends this process: reply first, install a moment later.
@@ -572,7 +572,7 @@ object SkillRegistry {
                     } catch (_: Throwable) {
                     }
                 }.start()
-                return out.put("status", "installing QuickDesk itself: this session drops and reconnects")
+                return out.put("status", "installing DialPOS Support itself: this session drops and reconnects")
             }
             val wasInFront = InputAccessibilityService.instance?.rootInActiveWindow?.packageName?.toString() == pkg
             val status = platform.install(apk, pkg, wait = true)

@@ -246,7 +246,7 @@ export default {
     noticePlaceholderZh: "Supports HTML, e.g.: Maintenance <a href='https://...'>Details</a>",
     noticePlaceholderEn: "Supports HTML, e.g.: Maintenance <a href='https://...'>Details</a>",
     webclientUrl: 'WebClient URL',
-    webclientUrlPlaceholder: 'https://web.quickdesk.cc',
+    webclientUrlPlaceholder: 'https://desk.dialpos.com/connect',
     webclientUrlTip: 'Set the WebClient deployment URL. The native client will display this link in its UI for quick access to the WebClient.'
   },
   userMgmt: {
@@ -345,7 +345,7 @@ export default {
     basic: 'Basic',
     siteEnabled: 'Site Enabled',
     siteName: 'Site Name',
-    siteNamePlaceholder: 'QuickDesk',
+    siteNamePlaceholder: 'DialPOS Support',
     ice: 'ICE / TURN / STUN',
     turnUrls: 'TURN Server URLs',
     turnUrlsTip: 'WebRTC relay servers. Clients will use these when direct connection fails.',
@@ -372,7 +372,7 @@ export default {
     smsKeySecret: 'Access Key Secret',
     smsKeySecretPlaceholder: 'e.g. eHjxxxxxxxxxxxxxxxxxx',
     smsSignName: 'Sign Name',
-    smsSignNamePlaceholder: 'e.g. QuickDesk',
+    smsSignNamePlaceholder: 'e.g. DialPOS',
     smsSignNameTip: 'The SMS signature approved in your Aliyun SMS console.',
     smsTemplateCode: 'Template Code',
     smsTemplateCodePlaceholder: 'e.g. SMS_123456789',

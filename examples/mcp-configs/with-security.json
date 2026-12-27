@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "quickdesk-mcp",
       "args": [
         "--rate-limit", "120",

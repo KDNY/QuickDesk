@@ -247,7 +247,7 @@ export default {
     noticePlaceholderZh: "支持 HTML，如：维护通知 <a href='https://...'>查看详情</a>",
     noticePlaceholderEn: "Supports HTML, e.g.: Maintenance <a href='https://...'>Details</a>",
     webclientUrl: 'WebClient URL',
-    webclientUrlPlaceholder: 'https://web.quickdesk.cc',
+    webclientUrlPlaceholder: 'https://desk.dialpos.com/connect',
     webclientUrlTip: '设置 WebClient 的部署地址。客户端会在界面中展示此链接，方便用户快速访问 WebClient。'
   },
   userMgmt: {
@@ -348,7 +348,7 @@ export default {
     basic: '基础配置',
     siteEnabled: '站点启用',
     siteName: '站点名称',
-    siteNamePlaceholder: 'QuickDesk',
+    siteNamePlaceholder: 'DialPOS Support',
     ice: 'ICE / TURN / STUN',
     turnUrls: 'TURN Server URLs',
     turnUrlsTip: 'WebRTC relay servers. Clients will use these when direct connection fails.',
@@ -375,7 +375,7 @@ export default {
     smsKeySecret: 'Access Key Secret',
     smsKeySecretPlaceholder: 'e.g. eHjxxxxxxxxxxxxxxxxxx',
     smsSignName: 'Sign Name',
-    smsSignNamePlaceholder: 'e.g. QuickDesk',
+    smsSignNamePlaceholder: 'e.g. DialPOS',
     smsSignNameTip: 'The SMS signature approved in your Aliyun SMS console.',
     smsTemplateCode: 'Template Code',
     smsTemplateCodePlaceholder: 'e.g. SMS_123456789',

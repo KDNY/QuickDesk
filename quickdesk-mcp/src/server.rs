@@ -60,7 +60,7 @@ struct ConnectDeviceParam {
     access_code: String,
     /// Signaling server URL (optional, uses default if empty)
     server_url: Option<String>,
-    /// Whether to show the remote desktop viewer window in QuickDesk UI. Defaults to true so the user can observe AI operations. Set to false for background/batch automation.
+    /// Whether to show the remote desktop viewer window in the DialPOS Support window. Defaults to true so the user can observe AI operations. Set to false for background/batch automation.
     show_window: Option<bool>,
 }
 
@@ -1626,7 +1626,7 @@ recorded steps.")]
     }
 
     #[tool(description = "Replay a saved workflow on a connected device. Executes each step sequentially \
-via the QuickDesk WebSocket API. Supports argument overrides for parameterized steps.")]
+via the DialPOS Support WebSocket API. Supports argument overrides for parameterized steps.")]
     async fn replay_workflow(&self, params: Parameters<ReplayWorkflowParam>) -> String {
         let p = params.0;
         let overrides = p.overrides.unwrap_or_default();
@@ -1820,13 +1820,13 @@ Used to approve or reject high-risk operations.")]
 
 #[prompt_router]
 impl QuickDeskMcpServer {
-    /// System prompt for AI agents operating a remote desktop via QuickDesk.
+    /// System prompt for AI agents operating a remote desktop via DialPOS Support.
     /// Explains the screenshot-analyze-act loop, coordinate system, best practices, and available tools.
     #[prompt(name = "operate_remote_desktop")]
     async fn operate_remote_desktop(&self) -> Result<Vec<PromptMessage>, ErrorData> {
         Ok(vec![PromptMessage::new_text(
             PromptMessageRole::User,
-            "You are controlling a remote desktop through QuickDesk MCP tools. Follow this workflow:\n\
+            "You are controlling a remote desktop through DialPOS Support tools. Follow this workflow:\n\
             \n\
             ## Core Loop: Screenshot → Analyze → Act → Verify\n\
             \n\
@@ -2306,17 +2306,17 @@ impl ServerHandler for QuickDeskMcpServer {
                 .enable_prompts()
                 .build(),
             server_info: Implementation {
-                name: "quickdesk-mcp".to_string(),
+                name: "dialpos-support".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 ..Default::default()
             },
             instructions: Some(
-                "QuickDesk MCP Server - Control remote desktops via QuickDesk. \
+                "DialPOS Support - Control remote desktops. \
                  Use get_host_info to get the local device credentials, then \
                  connect_device to establish a remote session. After connecting, \
                  use screenshot, mouse_click, keyboard_type, etc. to interact \
                  with the remote desktop. \
-                 QuickDesk is a desktop application with a GUI. When you connect \
+                 DialPOS Support is a desktop application with a GUI. When you connect \
                  to a device, a remote desktop viewer window is shown by default \
                  so the user can observe your operations in real time. You can \
                  set show_window=false in connect_device for silent batch automation."
@@ -2333,12 +2333,12 @@ impl ServerHandler for QuickDeskMcpServer {
     ) -> Result<ListResourcesResult, ErrorData> {
         let mut resources = vec![
             make_resource(
-                "quickdesk://host",
+                "dialpos-support://host",
                 "Host Info",
                 "Local device ID, access code, signaling state and connected client count",
             ),
             make_resource(
-                "quickdesk://status",
+                "dialpos-support://status",
                 "System Status",
                 "Overall status of host process, client process and signaling server",
             ),
@@ -2352,7 +2352,7 @@ impl ServerHandler for QuickDeskMcpServer {
                         .and_then(|v| v.as_str())
                         .unwrap_or("unknown");
                     resources.push(make_resource(
-                        &format!("quickdesk://device/{id}"),
+                        &format!("dialpos-support://device/{id}"),
                         &format!("Remote session {id}"),
                         &format!("Connection info for remote session {id}"),
                     ));
@@ -2375,7 +2375,7 @@ impl ServerHandler for QuickDeskMcpServer {
         Ok(ListResourceTemplatesResult {
             resource_templates: vec![Annotated {
                 raw: RawResourceTemplate {
-                    uri_template: "quickdesk://device/{deviceId}".to_string(),
+                    uri_template: "dialpos-support://device/{deviceId}".to_string(),
                     name: "Remote session info".to_string(),
                     title: None,
                     description: Some(
@@ -2397,19 +2397,24 @@ impl ServerHandler for QuickDeskMcpServer {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResult, ErrorData> {
-        let uri = &request.uri;
+        // "quickdesk://" is what the resources were called before 4.4.0.3.
+        let uri = request
+            .uri
+            .strip_prefix("dialpos-support://")
+            .or_else(|| request.uri.strip_prefix("quickdesk://"))
+            .unwrap_or_default();
 
-        let result = if uri == "quickdesk://host" {
+        let result = if uri == "host" {
             self.ws.request("getHostInfo", json!({})).await
-        } else if uri == "quickdesk://status" {
+        } else if uri == "status" {
             self.ws.request("getStatus", json!({})).await
-        } else if let Some(device_id) = uri.strip_prefix("quickdesk://device/") {
+        } else if let Some(device_id) = uri.strip_prefix("device/") {
             self.ws
                 .request("getConnectionInfo", json!({ "deviceId": device_id }))
                 .await
         } else {
             return Err(ErrorData::invalid_params(
-                format!("Unknown resource URI: {uri}"),
+                format!("Unknown resource URI: {}", request.uri),
                 None,
             ));
         };

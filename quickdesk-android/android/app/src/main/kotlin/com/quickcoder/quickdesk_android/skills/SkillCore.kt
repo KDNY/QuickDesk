@@ -188,7 +188,7 @@ object ApkPolicy {
         val expected = when {
             packageName == selfPackage -> QUICKDESK_CERT
             packageName.startsWith("com.dialpos.") -> DIALPOS_CERT
-            else -> return "refused: only DialPOS apps and QuickDesk can be installed (APK is $packageName)"
+            else -> return "refused: only DialPOS apps and DialPOS Support can be installed (APK is $packageName)"
         }
         return when {
             signerSha256.isEmpty() -> "refused: the APK is not signed"
@@ -229,10 +229,10 @@ object SkillSchemas {
             listOf(
                 tool(
                     "install_app",
-                    "Android (Device Owner): silently install or update a DialPOS app or QuickDesk from an APK URL " +
+                    "Android (Device Owner): silently install or update a DialPOS app or DialPOS Support from an APK URL " +
                         "(https, or http://127.0.0.1 on the device). Only APKs signed with our certificates, never an " +
                         "older version. The app restarts: ask staff first, never during service or a payment. " +
-                        "Updating QuickDesk itself drops this session; it reconnects.",
+                        "Updating DialPOS Support itself drops this session; it reconnects.",
                     mapOf(
                         "url" to prop("string", "APK download URL"),
                         "sha256" to prop("string", "expected SHA-256 of the APK file, 64 hex characters"),

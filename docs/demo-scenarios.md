@@ -1,6 +1,6 @@
-# QuickDesk MCP — Demo Scenarios
+# DialPOS Support MCP — Demo Scenarios
 
-This document demonstrates typical AI agent workflows using QuickDesk MCP tools.
+This document demonstrates typical AI agent workflows using DialPOS Support MCP tools.
 Each scenario shows the exact sequence of tool calls and their expected results,
 following the **event-driven** pattern introduced in Phase 5A.
 

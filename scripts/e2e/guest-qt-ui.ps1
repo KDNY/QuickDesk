@@ -24,10 +24,10 @@ function Write-Result {
 }
 
 function Get-QdWindowElement {
-    # Match by process first: the Qt window is created by QuickDesk.exe and this
+    # Match by process first: the Qt window is created by DialPOS-Support.exe and this
     # is the same lookup shape the Notepad helper uses reliably.
     $uiRoot = [System.Windows.Automation.AutomationElement]::RootElement
-    foreach ($process in @(Get-Process -Name QuickDesk -ErrorAction SilentlyContinue |
+    foreach ($process in @(Get-Process -Name DialPOS-Support, QuickDesk -ErrorAction SilentlyContinue |
                            Where-Object { $_.MainWindowHandle -ne 0 })) {
         $processCondition = New-Object System.Windows.Automation.PropertyCondition(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
@@ -69,7 +69,7 @@ if ($Action -eq 'shortcut') {
     }
     $remoteProcessId = $remoteElement.Current.ProcessId
     if ($remoteProcessId -le 0) {
-        $live = @(Get-Process -Name QuickDesk -ErrorAction SilentlyContinue |
+        $live = @(Get-Process -Name DialPOS-Support, QuickDesk -ErrorAction SilentlyContinue |
                   Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1)
         if ($live) { $remoteProcessId = $live.Id }
     }
@@ -120,7 +120,7 @@ if ($Action -eq 'focus') {
     # Resolve the pid from the live process list: it is always current, while a
     # cached UIA element can go stale when the window is recreated.
     $targetPid = 0
-    $live = @(Get-Process -Name QuickDesk -ErrorAction SilentlyContinue |
+    $live = @(Get-Process -Name DialPOS-Support, QuickDesk -ErrorAction SilentlyContinue |
               Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1)
     if ($live) { $targetPid = $live.Id }
     if ($targetPid -le 0) { $targetPid = $qdWindow.Current.ProcessId }

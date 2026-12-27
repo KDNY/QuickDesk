@@ -1,10 +1,10 @@
-# QuickDesk MCP 接入指南
+# DialPOS Support MCP 接入指南
 
-QuickDesk 内置 [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) Server，让 AI Agent 能够以编程方式查看和控制远程桌面。
+DialPOS Support 内置 [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) Server，让 AI Agent 能够以编程方式查看和控制远程桌面。
 
 ## 架构
 
-QuickDesk MCP 支持两种传输模式：
+DialPOS Support MCP 支持两种传输模式：
 
 ### stdio 模式（默认）
 
@@ -15,7 +15,7 @@ AI Agent (Claude / Cursor / GPT)
 quickdesk-mcp (Rust 桥接程序)          ← 由 AI 客户端启动
     │  WebSocket
     ▼
-QuickDesk GUI (Qt 6)
+DialPOS Support GUI (Qt 6)
     │  Native Messaging + 共享内存
     ▼
 远程桌面 (Chromium Remoting / WebRTC)
@@ -29,22 +29,22 @@ AI 客户端将 `quickdesk-mcp` 作为子进程启动，通过 stdin/stdout 通�
 AI Agent (Claude / Cursor / GPT)
     │  HTTP (Streamable HTTP / SSE)
     ▼
-quickdesk-mcp (Rust HTTP 服务器)       ← 由 QuickDesk 启动和管理
+quickdesk-mcp (Rust HTTP 服务器)       ← 由 DialPOS Support 启动和管理
     │  WebSocket
     ▼
-QuickDesk GUI (Qt 6)
+DialPOS Support GUI (Qt 6)
     │  Native Messaging + 共享内存
     ▼
 远程桌面 (Chromium Remoting / WebRTC)
 ```
 
-QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0.0.0.0`。本机 AI 客户端通过 `http://127.0.0.1:18080/mcp` 连接；远程客户端应将 `127.0.0.1` 替换为 QuickDesk 所在机器可访问的 IP 地址。此模式支持多个 AI 客户端同时连接，也支持网络远程访问。
+DialPOS Support 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0.0.0.0`。本机 AI 客户端通过 `http://127.0.0.1:18080/mcp` 连接；远程客户端应将 `127.0.0.1` 替换为 DialPOS Support 所在机器可访问的 IP 地址。此模式支持多个 AI 客户端同时连接，也支持网络远程访问。
 
 ## 快速开始
 
-### 1. 启动 QuickDesk
+### 1. 启动 DialPOS Support
 
-正常启动 QuickDesk，WebSocket API 服务器会监听所有 IPv4 网卡，本机可通过 `ws://127.0.0.1:9600` 访问。
+正常启动 DialPOS Support，WebSocket API 服务器会监听所有 IPv4 网卡，本机可通过 `ws://127.0.0.1:9600` 访问。
 
 ### 2. 配置 AI 客户端
 
@@ -57,7 +57,7 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "/path/to/quickdesk-mcp",
       "args": [],
       "env": {}
@@ -76,8 +76,8 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
-      "command": "C:\\path\\to\\quickdesk-mcp.exe",
+    "dialpos-support": {
+      "command": "C:\\path\\to\\DialPOS-Support-MCP.exe",
       "args": []
     }
   }
@@ -91,7 +91,7 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 ```json
 {
   "servers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "stdio",
       "command": "/path/to/quickdesk-mcp",
       "args": []
@@ -102,14 +102,14 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 
 #### 方式 B：HTTP/SSE 模式（支持多客户端同时连接）
 
-在 QuickDesk 中打开 MCP 设置 → 切换到 **HTTP/SSE** 模式 → 打开 MCP HTTP 服务开关。QuickDesk 会自动启动 `quickdesk-mcp` HTTP 服务器。
+在 DialPOS Support 中打开 MCP 设置 → 切换到 **HTTP/SSE** 模式 → 打开 MCP HTTP 服务开关。DialPOS Support 会自动启动 `quickdesk-mcp` HTTP 服务器。
 
 ##### Cursor IDE
 
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "sse",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -122,7 +122,7 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "sse",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -135,7 +135,7 @@ QuickDesk 启动并管理 `quickdesk-mcp` HTTP 服务器进程，并绑定到 `0
 ```json
 {
   "servers": {
-    "quickdesk": {
+    "dialpos-support": {
       "type": "http",
       "url": "http://127.0.0.1:18080/mcp"
     }
@@ -157,7 +157,7 @@ quickdesk-mcp [--ws-url ws://127.0.0.1:9600] [--token YOUR_TOKEN]
 
 | 参数 | 默认值 | 环境变量 | 说明 |
 |------|--------|----------|------|
-| `--ws-url` | `ws://127.0.0.1:9600` | `QUICKDESK_WS_URL` | QuickDesk WebSocket API 地址 |
+| `--ws-url` | `ws://127.0.0.1:9600` | `QUICKDESK_WS_URL` | DialPOS Support WebSocket API 地址 |
 | `--token` | （空） | `QUICKDESK_TOKEN` | 完全控制权限的认证 Token |
 | `--readonly-token` | （空） | `QUICKDESK_READONLY_TOKEN` | 只读权限的认证 Token |
 | `--allowed-devices` | （空） | `QUICKDESK_ALLOWED_DEVICES` | 允许连接的设备 ID 白名单（逗号分隔） |
@@ -171,7 +171,7 @@ quickdesk-mcp [--ws-url ws://127.0.0.1:9600] [--token YOUR_TOKEN]
 
 ### 3. 开始使用
 
-配置完成后，AI Agent 可以直接使用 QuickDesk 工具。示例对话：
+配置完成后，AI Agent 可以直接使用 DialPOS Support 工具。示例对话：
 
 > **你**：连接我的远程服务器（设备 ID：123456789，访问码：888888），看看屏幕上有什么。
 >
@@ -179,7 +179,7 @@ quickdesk-mcp [--ws-url ws://127.0.0.1:9600] [--token YOUR_TOKEN]
 
 ## MCP 工具参考
 
-**统一标识 `deviceId` / `device_id`：** QuickDesk 的 WebSocket API 与 MCP 工具对外只使用一种标识——远程**设备 ID**（`connect_device` 传入的 id，或 `get_host_info` 读本机）。`connect_device` 返回的 `device_id` 即为后续所有工具调用要传入的同一标识，**不再区分**单独的 connection/session id。
+**统一标识 `deviceId` / `device_id`：** DialPOS Support 的 WebSocket API 与 MCP 工具对外只使用一种标识——远程**设备 ID**（`connect_device` 传入的 id，或 `get_host_info` 读本机）。`connect_device` 返回的 `device_id` 即为后续所有工具调用要传入的同一标识，**不再区分**单独的 connection/session id。
 
 ### 连接管理
 
@@ -489,7 +489,7 @@ assert_text_present(device_id=dev_id, text="确认删除")
 
 ### 远程技能宿主（被控端 Skills）
 
-这些工具通过 QuickDesk 技能宿主在远程主机上执行技能。技能宿主在被控端启动时自动运行并加载 skills，客户端连接后自动上报可用工具。使用 `skill_list_tools` 发现可用工具，再通过 `skill_exec` 调用。
+这些工具通过 DialPOS Support 技能宿主在远程主机上执行技能。技能宿主在被控端启动时自动运行并加载 skills，客户端连接后自动上报可用工具。使用 `skill_list_tools` 发现可用工具，再通过 `skill_exec` 调用。
 
 | 工具 | 说明 |
 |------|------|
@@ -498,7 +498,7 @@ assert_text_present(device_id=dev_id, text="确认删除")
 
 #### 内置技能宿主工具
 
-以下工具由 QuickDesk 内置 skill 提供，零外部依赖，随 QuickDesk 一起分发：
+以下工具由 DialPOS Support 内置 skill 提供，零外部依赖，随 DialPOS Support 一起分发：
 
 **sys-info** — 远程主机系统信息
 
@@ -633,9 +633,9 @@ Resources 提供只读的实时系统状态数据。
 
 | URI | 说明 |
 |-----|------|
-| `quickdesk://host` | 本机设备 ID、访问码、信令状态 |
-| `quickdesk://status` | 系统总体状态 |
-| `quickdesk://device/{deviceId}` | 指定远程设备的详细信息 |
+| `dialpos-support://host` | 本机设备 ID、访问码、信令状态 |
+| `dialpos-support://status` | 系统总体状态 |
+| `dialpos-support://device/{deviceId}` | 指定远程设备的详细信息 |
 
 ## MCP Prompts（提示词模板）
 
@@ -871,12 +871,12 @@ cargo build --release
 
 ### 启动时提示 "Connection refused"
 
-确保 QuickDesk 已启动。WebSocket API 服务器需要运行在 `ws://127.0.0.1:9600`。
+确保 DialPOS Support 已启动。WebSocket API 服务器需要运行在 `ws://127.0.0.1:9600`。
 
 ### HTTP/SSE 模式："无法连接 MCP 服务器"
 
-1. 确认 QuickDesk 已切换到 HTTP/SSE 模式并打开了 MCP HTTP 服务开关
-2. 检查 URL 是否与 QuickDesk MCP 设置中显示的端点一致（默认本机 URL：`http://127.0.0.1:18080/mcp`）
+1. 确认 DialPOS Support 已切换到 HTTP/SSE 模式并打开了 MCP HTTP 服务开关
+2. 检查 URL 是否与 DialPOS Support MCP 设置中显示的端点一致（默认本机 URL：`http://127.0.0.1:18080/mcp`）
 3. 确认防火墙未拦截 HTTP 端口
 4. 如需远程访问，`--host` 应设为 `0.0.0.0`（而不是 `127.0.0.1`）
 
@@ -909,7 +909,7 @@ RUST_LOG=debug quickdesk-mcp
 
 ## 安全
 
-QuickDesk MCP 包含完整的安全体系。
+DialPOS Support MCP 包含完整的安全体系。
 
 ### 权限分级
 
@@ -974,7 +974,7 @@ quickdesk-mcp --token SECRET --session-timeout 3600
 ```json
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "quickdesk-mcp",
       "args": [
         "--rate-limit", "120",
@@ -993,7 +993,7 @@ quickdesk-mcp --token SECRET --session-timeout 3600
 
 ## 主机端技能宿主
 
-QuickDesk 包含一个主机端技能宿主（`quickdesk-skill-host`），可在远程机器上直接执行结构化工具，与基于屏幕的 MCP 工具互补。
+DialPOS Support 包含一个主机端技能宿主（`quickdesk-skill-host`），可在远程机器上直接执行结构化工具，与基于屏幕的 MCP 工具互补。
 
 ### 内置技能
 
@@ -1051,7 +1051,7 @@ skills/
 
 ## 设备记忆与历史检索
 
-QuickDesk MCP 内置持久化的设备记忆系统（SQLite），自动记录操作历史和设备画像。
+DialPOS Support MCP 内置持久化的设备记忆系统（SQLite），自动记录操作历史和设备画像。
 
 ### 设备画像工具
 

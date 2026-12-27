@@ -23,6 +23,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QMutexLocker>
 #include <QPointer>
 #include <QThreadPool>
@@ -30,6 +31,7 @@
 namespace {
 constexpr const char* kMcpHttpBindHost = "0.0.0.0";
 constexpr const char* kMcpHttpDisplayHost = "127.0.0.1";
+constexpr const char* kMcpServerName = "dialpos-support";
 constexpr int kSessionRecheckMs = 5 * 60 * 1000;
 
 QString firstReachableIpv4Address() {
@@ -365,6 +367,8 @@ void MainController::initialize()
     if (!m_wsApiServer->start()) {
         LOG_WARN("WebSocket API server failed to start, MCP bridge will not work");
     }
+
+    repairMcpConfigs();
 
     // Restore persisted MCP transport mode
     QString savedMode = core::LocalConfigCenter::instance().mcpTransportMode();
@@ -1403,7 +1407,7 @@ void MainController::startMcpHttpProcess() {
          << "--port" << QString::number(m_mcpHttpPort)
          << "--ws-url" << QStringLiteral("ws://127.0.0.1:%1").arg(wsPort);
 
-    LOG_INFO("Starting quickdesk-mcp HTTP: {} {}",
+    LOG_INFO("Starting the AI connector: {} {}",
              mcpPath.toStdString(),
              args.join(" ").toStdString());
 
@@ -1414,7 +1418,7 @@ void MainController::stopMcpHttpProcess() {
     if (!m_mcpHttpProcess) return;
     if (m_mcpHttpProcess->state() == QProcess::NotRunning) return;
 
-    LOG_INFO("Stopping quickdesk-mcp HTTP process");
+    LOG_INFO("Stopping the AI connector");
     m_mcpHttpProcess->closeWriteChannel();
 
     auto proc = m_mcpHttpProcess;
@@ -1422,14 +1426,14 @@ void MainController::stopMcpHttpProcess() {
     QTimer::singleShot(1000, proc, [proc]() {
         if (!proc) return;
         if (proc->state() == QProcess::NotRunning) return;
-        LOG_WARN("quickdesk-mcp did not exit gracefully, terminating...");
+        LOG_WARN("The AI connector did not exit gracefully, terminating...");
         proc->terminate();
 
         if (!proc) return;
         QTimer::singleShot(1000, proc, [proc]() {
             if (!proc) return;
             if (proc->state() == QProcess::NotRunning) return;
-            LOG_WARN("quickdesk-mcp did not terminate, killing...");
+            LOG_WARN("The AI connector did not terminate, killing...");
             proc->kill();
         });
     });
@@ -1438,7 +1442,7 @@ void MainController::stopMcpHttpProcess() {
 QString MainController::getMcpBinaryPath() const {
     auto appDir = QCoreApplication::applicationDirPath();
 #ifdef Q_OS_WIN
-    auto mcpPath = appDir + "/quickdesk-mcp.exe";
+    auto mcpPath = appDir + "/DialPOS-Support-MCP.exe";
 #elif defined(Q_OS_MAC)
     auto mcpPath = appDir + "/../../../quickdesk-mcp";
     QFileInfo fileInfo(mcpPath);
@@ -1458,7 +1462,7 @@ QString MainController::getMcpBinaryPath() const {
 QString MainController::getSkillHostBinaryPath() const {
     auto appDir = QCoreApplication::applicationDirPath();
 #ifdef Q_OS_WIN
-    auto skillHostPath = appDir + "/quickdesk-skill-host.exe";
+    auto skillHostPath = appDir + "/DialPOS-Support-Skill-Host.exe";
 #elif defined(Q_OS_MAC)
     auto skillHostPath = appDir + "/../../../quickdesk-skill-host";
     QFileInfo fileInfo(skillHostPath);
@@ -1528,7 +1532,7 @@ QString MainController::generateMcpConfig(const QString& clientType) const {
     }
 
     QJsonObject servers;
-    servers["quickdesk"] = serverConfig;
+    servers[kMcpServerName] = serverConfig;
 
     QJsonObject root;
     if (clientType == "vscode") {
@@ -1584,6 +1588,36 @@ QString MainController::getMcpConfigPath(const QString& clientType) const {
     return QString();
 }
 
+void MainController::repairMcpConfigs() const {
+#ifdef Q_OS_WIN
+    // Older versions wrote the path of quickdesk-mcp.exe into the settings of AI apps. The update removed that
+    // program. Only the path changes: the entry keeps its name, so the AI app keeps its permissions.
+    const auto jsonPath = [](const QString& path) {
+        return QDir::toNativeSeparators(QDir::cleanPath(path)).replace("\\", "\\\\").toUtf8();
+    };
+    const auto appDir = QCoreApplication::applicationDirPath();
+    const auto newPath = jsonPath(getMcpBinaryPath());
+    for (const QString& oldProgram : QStringList{appDir + "/../QuickDesk/quickdesk-mcp.exe", appDir + "/quickdesk-mcp.exe"}) {
+        if (QFile::exists(oldProgram)) continue;
+        for (const char* clientType : {"claude", "cursor", "windsurf", "vscode"}) {
+            const auto configPath = getMcpConfigPath(QString::fromLatin1(clientType));
+            QFile file(configPath);
+            if (!file.open(QIODevice::ReadOnly)) continue;
+            auto content = file.readAll();
+            file.close();
+            if (!content.contains(jsonPath(oldProgram))) continue;
+            content.replace(jsonPath(oldProgram), newPath);
+            QSaveFile out(configPath);
+            if (out.open(QIODevice::WriteOnly) && out.write(content) == content.size() && out.commit()) {
+                LOG_INFO("The {} settings now start the AI connector from its new place", clientType);
+            } else {
+                LOG_WARN("Could not update the AI connector path in: {}", configPath.toStdString());
+            }
+        }
+    }
+#endif
+}
+
 int MainController::writeMcpConfig(const QString& clientType) {
     auto configPath = getMcpConfigPath(clientType);
     if (configPath.isEmpty()) {
@@ -1614,7 +1648,8 @@ int MainController::writeMcpConfig(const QString& clientType) {
                           ? QStringLiteral("servers")
                           : QStringLiteral("mcpServers");
     auto servers = existingRoot[serversKey].toObject();
-    servers["quickdesk"] = serverConfig;
+    servers.remove(QStringLiteral("quickdesk"));  // the name before 4.4.0.3
+    servers[kMcpServerName] = serverConfig;
     existingRoot[serversKey] = servers;
 
     QDir().mkpath(QFileInfo(configPath).absolutePath());

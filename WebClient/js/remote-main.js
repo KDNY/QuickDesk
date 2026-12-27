@@ -1294,7 +1294,7 @@ export class RemoteDesktopApp {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `quickdesk_screenshot_${Date.now()}.png`;
+            a.download = `dialpos_support_screenshot_${Date.now()}.png`;
             a.click();
             URL.revokeObjectURL(url);
             this._log(t('log.screenshotSaved'));

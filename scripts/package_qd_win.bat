@@ -81,7 +81,7 @@ echo [*] ISCC: %iscc_path%
 echo [*] building installer...
 echo=
 
-"%iscc_path%" /DMyAppVersion=%app_version% /DMyPublishDir=%publish_path% /DMyOutputDir=%output_path% /DMyIconPath=%icon_path% "%installer_script%"
+"%iscc_path%" %ISCC_OPTIONS% /DMyAppVersion=%app_version% /DMyPublishDir=%publish_path% /DMyOutputDir=%output_path% /DMyIconPath=%icon_path% "%installer_script%"
 if not %errorlevel%==0 (
     echo [!] Inno Setup build failed
     goto return

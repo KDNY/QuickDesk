@@ -111,7 +111,7 @@ async function loadSiteName() {
     }
   } catch (e) {
     console.error('Failed to load site name:', e)
-    siteName.value = 'QuickDesk'
+    siteName.value = 'DialPOS Support'
   } finally {
     loading.value = false
   }

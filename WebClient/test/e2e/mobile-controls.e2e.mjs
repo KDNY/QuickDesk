@@ -34,6 +34,8 @@ before(async () => {
                 '@noble/hashes/sha512': '/node_modules/@noble/hashes/esm/sha512.js',
                 '@noble/hashes/hmac': '/node_modules/@noble/hashes/esm/hmac.js',
                 '@noble/hashes/crypto': '/node_modules/@noble/hashes/esm/crypto.js',
+                '@noble/hashes/sha2': '/node_modules/@noble/hashes/esm/sha2.js',
+                '@noble/hashes/utils': '/node_modules/@noble/hashes/esm/utils.js',
                 '@noble/hashes/': '/node_modules/@noble/hashes/esm/',
             };
             html = html.replace('<head>', `<head><script type="importmap">${JSON.stringify({ imports })}</script>`);

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are prioritized for the latest stable QuickDesk release and the
+Security fixes are prioritized for the latest stable DialPOS Support release and the
 current default development branch. Older releases may not receive backports.
 Self-hosted deployments should track the latest release and review security
 fixes before exposing the Host, Signaling Server, WebClient, or TURN service to
@@ -19,15 +19,12 @@ Preferred route:
 2. Select **Report a vulnerability**.
 3. Submit the report through GitHub Private Vulnerability Reporting.
 
-If GitHub Private Vulnerability Reporting is unavailable, contact the
-maintainer at `870709864@qq.com` with the subject
-`[QuickDesk Security]`. This is the public contact email currently listed on
-<https://github.com/barry-ran>. Ask for an encrypted or private transfer channel
-before sending especially sensitive exploit material.
+If that is unavailable, contact KDNY through <https://dialpos.com/contact> and ask for a private channel. Do not
+put details of the problem into the first message.
 
 Please include:
 
-- the affected QuickDesk version or commit, platform, and component;
+- the affected DialPOS Support version or commit, platform, and component;
 - the security impact and the conditions required to reproduce it;
 - a minimal reproducer or proof of concept, if available;
 - relevant logs or configuration, with unrelated credentials and personal data
@@ -41,16 +38,16 @@ or test against public instances without explicit authorization.
 
 In scope:
 
-- QuickDesk Host and Client, including input, file transfer, clipboard, update,
+- DialPOS Support Host and Client, including input, file transfer, clipboard, update,
   trust, and skill-host boundaries;
 - Signaling Server authentication, authorization, sessions, notifications,
   update delivery, storage, and deployment defaults;
 - WebClient, Qt client, installers, and update verification;
-- vulnerabilities caused by QuickDesk configuration or integration even when
+- vulnerabilities caused by DialPOS Support configuration or integration even when
   they originate in a third-party component.
 
 Third-party issues should normally be reported to their upstream project as
-well. Report them here when QuickDesk's packaging, defaults, or integration
+well. Report them here when DialPOS Support's packaging, defaults, or integration
 makes the impact materially different.
 
 Out of scope:

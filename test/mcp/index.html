@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QuickDesk MCP HTTP Test Client</title>
+<title>DialPOS Support MCP HTTP Test Client</title>
 <style>
 :root {
   --bg: #1e1e2e; --surface: #282840; --surface2: #313150; --border: #404060;
@@ -100,7 +100,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <body>
 <div class="app">
   <div class="header">
-    <h1>QuickDesk MCP</h1>
+    <h1>DialPOS Support MCP</h1>
     <span class="badge">HTTP/SSE</span>
     <div class="status-dot disconnected" id="statusDot"></div>
     <span class="status-text" id="statusText">Not initialized</span>
@@ -634,7 +634,7 @@ function selectProtocolMethod(method) {
     'initialize': { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'quickdesk-mcp-test', version: '1.0.0' } },
     'tools/list': {},
     'resources/list': {},
-    'resources/read': { uri: 'quickdesk://host' },
+    'resources/read': { uri: 'dialpos-support://host' },
     'prompts/list': {},
     'prompts/get': { name: 'operate_remote_desktop', arguments: {} },
     'ping': {},

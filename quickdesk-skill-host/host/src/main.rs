@@ -21,7 +21,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tracing::{error, info, warn};
 
 #[derive(Parser, Debug)]
-#[command(about = "QuickDesk skill host")]
+#[command(name = "DialPOS-Support-Skill-Host", about = "DialPOS Support skill host")]
 struct Args {
     /// Directories containing skill sub-directories with SKILL.md files (can be specified multiple times)
     #[arg(long, default_value = "skills")]
@@ -40,7 +40,7 @@ async fn main() -> anyhow::Result<()> {
 
     let args = Args::parse();
 
-    info!("quickdesk-skill-host starting, skills_dirs={:?}", args.skills_dir);
+    info!("skill host starting, skills_dirs={:?}", args.skills_dir);
 
     let mut registry = skill_registry::SkillRegistry::new(&args.skills_dir);
     registry.load().await;
@@ -77,7 +77,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    info!("quickdesk-skill-host stdin closed, exiting");
+    info!("skill host stdin closed, exiting");
     Ok(())
 }
 

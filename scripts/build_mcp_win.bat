@@ -69,8 +69,8 @@ if /i "%build_mode%"=="debug" (
 
 :: copy to output directory
 if not exist "!dest_dir!" mkdir "!dest_dir!"
-copy /Y "!cargo_out!\quickdesk-mcp.exe" "!dest_dir!\" >nul
-echo [*] copied quickdesk-mcp.exe to !dest_dir!
+copy /Y "!cargo_out!\quickdesk-mcp.exe" "!dest_dir!\DialPOS-Support-MCP.exe" >nul
+echo [*] copied DialPOS-Support-MCP.exe to !dest_dir!
 
 echo=
 echo=

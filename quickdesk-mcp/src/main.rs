@@ -26,7 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = AppConfig::parse();
 
-    tracing::info!("Connecting to QuickDesk at {}", config.ws_url);
+    tracing::info!("Connecting to DialPOS Support at {}", config.ws_url);
 
     let event_bus = EventBus::new(500);
 

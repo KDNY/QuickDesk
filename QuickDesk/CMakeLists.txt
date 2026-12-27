@@ -149,7 +149,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
         VERSION_MINOR=${PROJECT_VERSION_MINOR}
         VERSION_PATCH=${PROJECT_VERSION_PATCH}
-        VERSION_RC_STR="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+        VERSION_TWEAK=${PROJECT_VERSION_TWEAK}
+        VERSION_RC_STR="${PROJECT_VERSION}"
     )
     set(QC_PLANTFORM_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/res/QuickDesk.rc"
@@ -195,7 +196,6 @@ qt_add_qml_module(QuickDesk
         qml/views/FileBrowserWindow.qml
         qml/views/WallPreview.qml
         qml/views/WorkspaceDialog.qml
-        qml/views/Example.qml
         qml/pages/RemoteControlPage.qml
         qml/pages/SettingsPage.qml
         qml/pages/AboutPage.qml
@@ -281,6 +281,9 @@ set_target_properties(QuickDesk PROPERTIES
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
+if(WIN32)
+    set_target_properties(QuickDesk PROPERTIES OUTPUT_NAME "DialPOS-Support")
+endif()
 
 # macOS bundle 配置
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

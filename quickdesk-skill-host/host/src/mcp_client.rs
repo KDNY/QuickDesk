@@ -157,7 +157,7 @@ impl McpClient {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
                 "clientInfo": {
-                    "name": "quickdesk-skill-host",
+                    "name": "dialpos-support-skill-host",
                     "version": "0.1.0"
                 }
             }),

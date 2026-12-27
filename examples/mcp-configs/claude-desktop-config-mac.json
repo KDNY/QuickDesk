@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "quickdesk": {
+    "dialpos-support": {
       "command": "/Applications/QuickDesk.app/Contents/Frameworks/quickdesk-mcp",
       "args": []
     }

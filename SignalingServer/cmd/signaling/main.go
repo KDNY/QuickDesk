@@ -51,7 +51,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("configure application logging: %v", err)
 	}
-	log.Printf("Starting QuickDesk Signaling Server; persistent_log=%s", logPath)
+	log.Printf("Starting DialPOS Support server; persistent_log=%s", logPath)
 	if cfg.Runtime.PprofAddr != "" {
 		if !isLoopbackAddr(cfg.Runtime.PprofAddr) {
 			log.Printf("pprof disabled: PPROF_ADDR must bind to loopback, got %q", cfg.Runtime.PprofAddr)
