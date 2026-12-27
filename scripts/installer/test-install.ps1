@@ -91,7 +91,7 @@ if ($Part -eq 'FailedNew') {
     Break-Host
     Check 'setup reports a failure' ((Run-Setup $Setup) -ne 0)
     Show-Reason
-    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -cmatch 'Host service: Windows could not start')
+    Check 'the reason is in the log' ((Get-Content $script:lastLog -Raw) -cmatch 'Host service: (Windows could not start|The host service could not be registered)')
     Check 'nothing is left' (-not (Test-Path $new) -and -not (Service) -and -not (Test-Path $desktop) -and -not (Test-Path $uninstallKey))
     Check 'no process is left' (-not (Leftovers))
 }

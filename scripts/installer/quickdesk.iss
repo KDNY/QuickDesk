@@ -38,6 +38,7 @@ AppCopyright={#MyAppCopyright}
 MinVersion={#MyMinVersion}
 DefaultDirName={code:DefaultDir}
 UsePreviousAppDir=no
+DirExistsWarning=no
 SetupLogging=yes
 DefaultGroupName={#MyAppName}
 UsePreviousGroup=no
@@ -508,9 +509,9 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\{#MyHostExeName}"; ValueType: dword; ValueName: "DumpCount"; ValueData: "3"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('startmenuicon', '{group}\{#MyAppName}.lnk')
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Check: WantShortcut('startmenuicon', '{group}\Uninstall {#MyAppName}.lnk')
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('desktopicon', '{autodesktop}\{#MyAppName}.lnk')
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('startmenuicon', ExpandConstant('{group}\{#MyAppName}.lnk'))
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Check: WantShortcut('startmenuicon', ExpandConstant('{group}\Uninstall {#MyAppName}.lnk'))
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: WantShortcut('desktopicon', ExpandConstant('{autodesktop}\{#MyAppName}.lnk'))
 
 [Run]
 ; Launch the application.
