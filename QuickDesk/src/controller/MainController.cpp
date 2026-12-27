@@ -1597,7 +1597,7 @@ void MainController::repairMcpConfigs() const {
     };
     const auto appDir = QCoreApplication::applicationDirPath();
     const auto newPath = jsonPath(getMcpBinaryPath());
-    for (const QString& oldProgram : {appDir + "/../QuickDesk/quickdesk-mcp.exe", appDir + "/quickdesk-mcp.exe"}) {
+    for (const QString& oldProgram : QStringList{appDir + "/../QuickDesk/quickdesk-mcp.exe", appDir + "/quickdesk-mcp.exe"}) {
         if (QFile::exists(oldProgram)) continue;
         for (const char* clientType : {"claude", "cursor", "windsurf", "vscode"}) {
             const auto configPath = getMcpConfigPath(QString::fromLatin1(clientType));

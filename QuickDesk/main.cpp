@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFontDatabase>
 #include <QIcon>
 #include <QLocalServer>
