@@ -9,6 +9,7 @@ What changed, which Windows it runs on, how an update works, and how to test and
   it is opened after the installation or update. Settings > Launch at Startup turns it off, and it stays off.
 - Without internet for 10 minutes after the start, the app shows the message once and keeps trying. Before, it stopped
   trying and closed when the message was confirmed.
+- A new computer that has no internet when the app starts for the first time asks for its device ID again until it gets one.
 - Still so: after a restart someone has to sign in to Windows before the computer can be reached.
 
 ## Release notes 4.4.0.3

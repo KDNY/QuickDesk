@@ -139,6 +139,14 @@ MainController::MainController(QObject* parent)
             this, &MainController::hostConnectionChanged);
     connect(m_hostManager.get(), &HostManager::signalingStateChanged,
             this, &MainController::signalingStateChanged);
+
+    // A new computer gets its device ID from the server. The host asks once, so ask again until the internet is there.
+    connect(m_hostManager.get(), &HostManager::errorOccurred,
+            this, [this](const QString& code, const QString& message) {
+        if (code == "PROVISION_FAILED" && !message.contains("http=4")) {  // 4xx: the server said no
+            QTimer::singleShot(15000, this, &MainController::connectHostToServer);
+        }
+    });
     
     // Listen to signaling state to update host server status
     connect(m_hostManager.get(), &HostManager::signalingStateChanged,
@@ -797,39 +805,42 @@ void MainController::onHostProcessStarted()
         m_hostManager->sendHello();
         
         // Auto-connect to signaling server
-        QTimer::singleShot(500, this, [this]() {
-            // Update server status to Connecting
-            m_hostServerStatus = ServerStatus::Connecting;
-            emit hostServerStatusChanged();
-            
-            QString savedAccessCode;
-            int interval = core::LocalConfigCenter::instance().accessCodeRefreshInterval();
-            if (interval == -1) {
-                // "Never refresh" mode: always use saved access code
-                savedAccessCode = core::LocalConfigCenter::instance().savedAccessCode();
-                if (!savedAccessCode.isEmpty()) {
-                    LOG_INFO("Using saved access code for 'never refresh' mode");
-                }
-            } else if (interval > 0) {
-                // Timed refresh mode: use saved access code if next refresh time hasn't expired
-                QString nextRefreshTimeStr = core::LocalConfigCenter::instance().accessCodeNextRefreshTime();
-                QDateTime nextRefreshTime = QDateTime::fromString(nextRefreshTimeStr, Qt::ISODate);
-                if (nextRefreshTime.isValid() && nextRefreshTime > QDateTime::currentDateTime()) {
-                    savedAccessCode = core::LocalConfigCenter::instance().savedAccessCode();
-                    if (!savedAccessCode.isEmpty()) {
-                        int remainingSecs = QDateTime::currentDateTime().secsTo(nextRefreshTime);
-                        LOG_INFO("Resuming saved access code, remaining {}s until next refresh", remainingSecs);
-                    }
-                } else {
-                    LOG_INFO("Saved refresh time expired or not set, will generate new access code");
-                }
-            }
-
-            QString serverUrl = getDefaultServerUrl();
-            LOG_INFO("Auto-connecting to signaling server: {}", serverUrl.toStdString());
-            m_hostManager->connectToServer(serverUrl, savedAccessCode);
-        });
+        QTimer::singleShot(500, this, &MainController::connectHostToServer);
     });
+}
+
+void MainController::connectHostToServer()
+{
+    // Update server status to Connecting
+    m_hostServerStatus = ServerStatus::Connecting;
+    emit hostServerStatusChanged();
+    
+    QString savedAccessCode;
+    int interval = core::LocalConfigCenter::instance().accessCodeRefreshInterval();
+    if (interval == -1) {
+        // "Never refresh" mode: always use saved access code
+        savedAccessCode = core::LocalConfigCenter::instance().savedAccessCode();
+        if (!savedAccessCode.isEmpty()) {
+            LOG_INFO("Using saved access code for 'never refresh' mode");
+        }
+    } else if (interval > 0) {
+        // Timed refresh mode: use saved access code if next refresh time hasn't expired
+        QString nextRefreshTimeStr = core::LocalConfigCenter::instance().accessCodeNextRefreshTime();
+        QDateTime nextRefreshTime = QDateTime::fromString(nextRefreshTimeStr, Qt::ISODate);
+        if (nextRefreshTime.isValid() && nextRefreshTime > QDateTime::currentDateTime()) {
+            savedAccessCode = core::LocalConfigCenter::instance().savedAccessCode();
+            if (!savedAccessCode.isEmpty()) {
+                int remainingSecs = QDateTime::currentDateTime().secsTo(nextRefreshTime);
+                LOG_INFO("Resuming saved access code, remaining {}s until next refresh", remainingSecs);
+            }
+        } else {
+            LOG_INFO("Saved refresh time expired or not set, will generate new access code");
+        }
+    }
+
+    QString serverUrl = getDefaultServerUrl();
+    LOG_INFO("Auto-connecting to signaling server: {}", serverUrl.toStdString());
+    m_hostManager->connectToServer(serverUrl, savedAccessCode);
 }
 
 void MainController::onHostProcessStopped(int exitCode)

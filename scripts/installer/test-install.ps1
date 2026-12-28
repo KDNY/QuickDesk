@@ -8,10 +8,11 @@
 #   New           installation, app, the same version again, uninstall
 #   Update        update from -OldSetup, app, uninstall
 #   OldDriver     update from a version that had a virtual display driver
+#   LateInternet  the internet comes back later than the computer: it goes online by itself (needs openssl and Python with aiohttp)
 #
 # Setup logs and a picture of the app go to the folder evidence.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver')][string]$Part,
+    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver', 'LateInternet')][string]$Part,
     [Parameter(Mandatory = $true)][string]$Setup,
     [string]$OldSetup,
     [switch]$SkipApp
@@ -162,6 +163,27 @@ if ($Part -eq 'OldDriver') {
     Check 'the host service runs' ((Service).State -eq 'Running')
 }
 
+if ($Part -eq 'LateInternet') {
+    Check 'installs' ((Run-Setup $Setup) -eq 0)
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=desk.dialpos.com -addext subjectAltName=DNS:desk.dialpos.com -keyout "$env:TEMP\key.pem" -out "$env:TEMP\cert.pem" 2>$null
+    Import-Certificate "$env:TEMP\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+    foreach ($computer in 'new', 'known') {
+        Write-Host "== A $computer computer starts without internet"
+        Check 'it has a device ID from before' ((Test-Path "$data\host.conf") -eq ($computer -eq 'known'))
+        $app = Start-App "$new\DialPOS-Support.exe" '' '--tray'
+        $said = "$evidence\server-$computer.txt"
+        $server = Start-Process python "-u `"$PSScriptRoot\stand-in-server.py`" `"$env:TEMP\cert.pem`" `"$env:TEMP\key.pem`"" -PassThru -NoNewWindow -RedirectStandardOutput $said -RedirectStandardError "$said.errors"
+        $since = Get-Date
+        while (((Get-Date) - $since).TotalSeconds -lt 90 -and -not (Select-String 'online: host' $said -Quiet)) { Start-Sleep 1 }
+        Write-Host "  $([int]((Get-Date) - $since).TotalSeconds) seconds after the internet is back"
+        Get-Content $said, "$said.errors" | Out-Host
+        Check 'it goes online by itself' (Select-String 'online: host' $said -Quiet)
+        $app, $server | Stop-Process -Force
+        Start-Sleep 5
+    }
+    Get-Content "$data\logs\quickdesk_host.log" | Select-String 'reconnect|provision|signal' | Select-Object -Last 40 | Out-Host
+}
+
 if ($Part -eq 'New') {
     Write-Host '== First installation'
     Check 'installs' ((Run-Setup $Setup) -eq 0)
@@ -225,9 +247,6 @@ if ($Part -in 'New', 'Update') {
         $app = Start-App (Target $link) "$evidence\tray.png" (Arguments $link)
         Check "it shows no window (is '$($script:title)')" (-not $script:title)
         Check 'it talks to the host service' ((Hosts-Connected) -gt $connected)
-        # The support server can't be reached here, as when the internet comes back later than the computer.
-        ((App-Log) -split "`n") | Select-String 'retry=|retry:|attempt' | Select-Object -Last 5 | Out-Host
-        Check 'without a connection it keeps trying' ((App-Log) -match 'retry[=:] ?[2-9]')
         Start-Process "$new\DialPOS-Support.exe"
         Start-Sleep 5
         $app.Refresh()
