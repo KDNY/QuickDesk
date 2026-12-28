@@ -104,7 +104,8 @@ void PresetManager::onPresetResponse(int statusCode, const std::string& errorMsg
             auto elapsed = m_firstRequestTime.secsTo(QDateTime::currentDateTime());
             if (elapsed >= kLoadDeadlineMinutes * 60) {
                 LOG_ERROR("Preset load deadline exceeded ({} minutes), emitting presetLoadFailed", kLoadDeadlineMinutes);
-                m_pollTimer.stop();
+                // Say it once and keep trying: after a power cut the internet can come back later than this computer.
+                m_firstRequestTime = {};
                 emit presetLoadFailed(tr("Unable to connect to server for %1 minutes").arg(kLoadDeadlineMinutes));
             }
         }

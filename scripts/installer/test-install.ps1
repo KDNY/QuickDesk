@@ -52,14 +52,15 @@ function Break-Host {
 }
 function Service { Get-CimInstance Win32_Service -Filter "Name='QuickDeskHost'" }
 function Target([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath }
+function Arguments([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).Arguments }
 function Leftovers { Get-Process | Where-Object ProcessName -match '^(quickdesk|dialpos-support)' }
 function Crashes([datetime]$Since) {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $Since } -ErrorAction SilentlyContinue |
         Where-Object Message -match 'quickdesk|dialpos'
 }
-function Start-App([string]$Exe, [string]$Shot) {
+function Start-App([string]$Exe, [string]$Shot, [string]$Arguments = ' ') {
     $since = Get-Date
-    $app = Start-Process $Exe -PassThru
+    $app = Start-Process $Exe $Arguments -PassThru
     Start-Sleep 20
     $app.Refresh()
     Check "$(Split-Path $Exe -Leaf) is still running after 20 seconds" (-not $app.HasExited)
@@ -211,6 +212,33 @@ if ($Part -in 'New', 'Update') {
         Check 'it talks to the host service' ($log -match 'Write pipe connected')
         Check 'it uses no second settings folder' (-not (Test-Path "$env:APPDATA\DialPOS-Support"))
         Check 'one app and one client run' (@(Leftovers | Where-Object ProcessName -match 'Support$|Client$').Count -le 2)
+        $link = "$startup\DialPOS Support.lnk"
+        Check 'it starts with Windows, in the tray' ((Target $link) -eq "$new\DialPOS-Support.exe" -and (Arguments $link) -eq '--tray')
+    }
+
+    if ($Part -eq 'New' -and -not $SkipApp) {
+        Write-Host '== As after a restart: from the startup shortcut'
+        function Hosts-Connected { ([regex]::Matches((App-Log), 'Write pipe connected')).Count }
+        $app | Stop-Process -Force
+        Start-Sleep 5
+        $connected = Hosts-Connected
+        $app = Start-App (Target $link) "$evidence\tray.png" (Arguments $link)
+        Check "it shows no window (is '$($script:title)')" (-not $script:title)
+        Check 'it talks to the host service' ((Hosts-Connected) -gt $connected)
+        # The support server can't be reached here, as when the internet comes back later than the computer.
+        ((App-Log) -split "`n") | Select-String 'retry=|retry:|attempt' | Select-Object -Last 5 | Out-Host
+        Check 'without a connection it keeps trying' ((App-Log) -match 'retry[=:] ?[2-9]')
+        Start-Process "$new\DialPOS-Support.exe"
+        Start-Sleep 5
+        $app.Refresh()
+        Check 'opening it shows the window' ($app.MainWindowTitle -eq 'DialPOS Support')
+
+        Write-Host '== Turned off by the user'
+        $app | Stop-Process -Force
+        Remove-Item $link
+        Start-Sleep 2
+        $app = Start-App "$new\DialPOS-Support.exe"
+        Check 'it stays off' (-not (Test-Path $link))
     }
 
     if ($Part -eq 'New') {

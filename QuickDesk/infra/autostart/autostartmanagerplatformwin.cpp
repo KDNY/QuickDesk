@@ -22,7 +22,7 @@ namespace {
 QString getStartupFolderPath()
 {
     wchar_t path[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_STARTUP, nullptr, 0, path))) {
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_STARTUP | CSIDL_FLAG_CREATE, nullptr, 0, path))) {
         return QString::fromWCharArray(path);
     }
     return QString();
@@ -108,7 +108,8 @@ bool AutoStartManagerPlatform::enableAutoStart(const QString& args)
     QString exePath = QCoreApplication::applicationFilePath();
     QString workingDir = QCoreApplication::applicationDirPath();
 
-    return createShortcut(linkPath, exePath, args, workingDir);
+    // In the tray, so that the window does not cover the POS after every restart.
+    return createShortcut(linkPath, exePath, args.isEmpty() ? "--tray" : args, workingDir);
 }
 
 bool AutoStartManagerPlatform::disableAutoStart()

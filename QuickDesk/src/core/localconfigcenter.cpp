@@ -175,6 +175,7 @@ LCC_FUNCTION_IMP_STRING(stationName, StationName);
 LCC_FUNCTION_IMP_STRING(businessFeatures, BusinessFeatures);
 LCC_FUNCTION_IMP_STRING(turnServersJson, TurnServersJson);
 
+LCC_FUNCTION_IMP_BOOL(autoStartDefaultSet, AutoStartDefaultSet);
 LCC_FUNCTION_IMP_BOOL(trayMessageShown, TrayMessageShown);
 
 LCC_FUNCTION_IMP_BOOL(skillHostEnabled, SkillHostEnabled);
