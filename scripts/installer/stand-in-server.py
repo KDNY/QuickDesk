@@ -1,11 +1,19 @@
 """Stand-in for the support server in test-install.ps1: gives a device ID and accepts the host's connection.
 
-Usage: python stand-in-server.py <certificate.pem> <key.pem>, prints a line for every step. Never use it for anything else.
+Usage: python stand-in-server.py <certificate.pem> <key.pem> [API key it asks for], prints a line for every step. Never use it for anything else.
 """
 import ssl
 import sys
 
 from aiohttp import web
+
+
+@web.middleware
+async def check_api_key(request, handler):
+    if len(sys.argv) > 3 and request.method == "POST" and request.headers.get("X-API-Key") != sys.argv[3]:
+        print("refused", request.path, flush=True)
+        return web.json_response({"status": 403, "code": "INVALID_API_KEY"}, status=403)
+    return await handler(request)
 
 
 async def provision(request):
@@ -33,7 +41,7 @@ async def anything(request):
     return web.json_response({})
 
 
-app = web.Application()
+app = web.Application(middlewares=[check_api_key])
 app.router.add_post("/v1/devices:provision", provision)
 app.router.add_post("/v1/devices/{id}/signal-tokens", signal_token)
 app.router.add_get("/v1/realtime/signal", signal)

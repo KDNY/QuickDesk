@@ -147,6 +147,14 @@ MainController::MainController(QObject* parent)
             QTimer::singleShot(15000, this, &MainController::connectHostToServer);
         }
     });
+
+    // The server refuses a host without the right API key. Connect again when the user saves one.
+    connect(&core::LocalConfigCenter::instance(), &core::LocalConfigCenter::signalApiKeyChanged,
+            this, [this](const QString& apiKey) {
+        if (!apiKey.isEmpty() && m_hostManager->signalingState() != "connected") {
+            connectHostToServer();
+        }
+    });
     
     // Listen to signaling state to update host server status
     connect(m_hostManager.get(), &HostManager::signalingStateChanged,

@@ -9,10 +9,11 @@
 #   Update        update from -OldSetup, app, uninstall
 #   OldDriver     update from a version that had a virtual display driver
 #   LateInternet  the internet comes back later than the computer: it goes online by itself (needs openssl and Python with aiohttp)
+#   LateKey       the API key is saved after the app started: it goes online without a restart (needs the same)
 #
 # Setup logs and a picture of the app go to the folder evidence.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver', 'LateInternet')][string]$Part,
+    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver', 'LateInternet', 'LateKey')][string]$Part,
     [Parameter(Mandatory = $true)][string]$Setup,
     [string]$OldSetup,
     [switch]$SkipApp
@@ -163,21 +164,65 @@ if ($Part -eq 'OldDriver') {
     Check 'the host service runs' ((Service).State -eq 'Running')
 }
 
-if ($Part -eq 'LateInternet') {
+if ($Part -in 'LateInternet', 'LateKey') {
     Check 'installs' ((Run-Setup $Setup) -eq 0)
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=desk.dialpos.com -addext subjectAltName=DNS:desk.dialpos.com -keyout "$env:TEMP\key.pem" -out "$env:TEMP\cert.pem" 2>$null
     Import-Certificate "$env:TEMP\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+    function Start-Server([string]$Said, [string]$Key) {
+        Start-Process python "-u `"$PSScriptRoot\stand-in-server.py`" `"$env:TEMP\cert.pem`" `"$env:TEMP\key.pem`" $Key" -PassThru -NoNewWindow -RedirectStandardOutput $Said -RedirectStandardError "$Said.errors"
+    }
+    function Wait-For([string]$Text, [string]$Said, [int]$Seconds) {
+        $since = Get-Date
+        while (((Get-Date) - $since).TotalSeconds -lt $Seconds -and -not (Select-String $Text $Said -Quiet)) { Start-Sleep 1 }
+        Write-Host "  $([int]((Get-Date) - $since).TotalSeconds) seconds until '$Text'"
+        Select-String $Text $Said -Quiet
+    }
+}
+
+if ($Part -eq 'LateInternet') {
     foreach ($computer in 'new', 'known') {
         Write-Host "== A $computer computer starts without internet"
         Check 'it has a device ID from before' ((Test-Path "$data\host.conf") -eq ($computer -eq 'known'))
         $app = Start-App "$new\DialPOS-Support.exe" '' '--tray'
         $said = "$evidence\server-$computer.txt"
-        $server = Start-Process python "-u `"$PSScriptRoot\stand-in-server.py`" `"$env:TEMP\cert.pem`" `"$env:TEMP\key.pem`"" -PassThru -NoNewWindow -RedirectStandardOutput $said -RedirectStandardError "$said.errors"
-        $since = Get-Date
-        while (((Get-Date) - $since).TotalSeconds -lt 90 -and -not (Select-String 'online: host' $said -Quiet)) { Start-Sleep 1 }
-        Write-Host "  $([int]((Get-Date) - $since).TotalSeconds) seconds after the internet is back"
+        $server = Start-Server $said
+        Check 'it goes online by itself' (Wait-For 'online: host' $said 90)
         Get-Content $said, "$said.errors" | Out-Host
-        Check 'it goes online by itself' (Select-String 'online: host' $said -Quiet)
+        $app, $server | Stop-Process -Force
+        Start-Sleep 5
+    }
+    Get-Content "$data\logs\quickdesk_host.log" | Select-String 'reconnect|provision|signal' | Select-Object -Last 40 | Out-Host
+}
+
+if ($Part -eq 'LateKey') {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    Add-Type -Namespace Test -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, System.UIntPtr extra);'
+    # Types the key in Settings and clicks Update, as a technician does.
+    function Save-Key([System.Diagnostics.Process]$App, [string]$Key) {
+        $window = [System.Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
+        $corner = $window.Current.BoundingRectangle
+        [Test.Mouse]::SetCursorPos($corner.X + 97, $corner.Y + 233) | Out-Null  # Settings in the menu
+        [Test.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Test.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 3
+        $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+        $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' enabled=$($_.Current.IsEnabled)" } | Set-Content "$evidence\controls.txt"
+        $field = $all | Where-Object { $_.Current.Name -eq 'Enter API Key' } | Select-Object -First 1
+        $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Key)
+        Start-Sleep 1
+        $button = $all | Where-Object { $_.Current.Name -eq 'Update' -and $_.Current.IsEnabled } | Select-Object -First 1
+        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    foreach ($computer in 'new', 'known') {
+        Write-Host "== A $computer computer starts without the right API key"
+        Check 'it has a device ID from before' ((Test-Path "$data\host.conf") -eq ($computer -eq 'known'))
+        $said = "$evidence\server-$computer.txt"
+        $server = Start-Server $said "key-for-the-$computer-computer"
+        $app = Start-App "$new\DialPOS-Support.exe" "$evidence\$computer.png"
+        Check 'the server refuses it' (Wait-For 'refused' $said 30)
+        Check 'it is not online' (-not (Select-String 'online: host' $said -Quiet))
+        Save-Key $app "key-for-the-$computer-computer"
+        Check 'it goes online when the key is saved' (Wait-For 'online: host' $said 30)
+        Get-Content $said, "$said.errors" | Out-Host
         $app, $server | Stop-Process -Force
         Start-Sleep 5
     }
