@@ -123,7 +123,7 @@ class FolderTransferTest : public QObject {
             it.next();
             QFile f(it.filePath());
             result.insert(QDir(root).relativeFilePath(it.filePath()),
-                          it.fileInfo().isDir() ? QByteArray("<folder>") : f.open(QIODevice::ReadOnly) ? f.readAll() : "?");
+                          it.fileInfo().isDir() ? QByteArray("<folder>") : f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("?"));
         }
         return result;
     }
