@@ -92,6 +92,15 @@ Item {
                                 property bool isSelected: control.currentIndex === index
                                 property bool isHovered: false
                                 
+                                function open() {
+                                    control.currentIndex = index
+                                    control.itemClicked(index, modelData)
+                                }
+                                
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData.text
+                                Accessible.onPressAction: open()
+                                
                                 color: {
                                     if (isSelected) return Theme.surfaceVariant
                                     if (isHovered) return Theme.surfaceHover
@@ -155,10 +164,7 @@ Item {
                                     onEntered: parent.isHovered = true
                                     onExited: parent.isHovered = false
                                     
-                                    onClicked: {
-                                        control.currentIndex = index
-                                        control.itemClicked(index, modelData)
-                                    }
+                                    onClicked: parent.open()
                                 }
                             }
                         }

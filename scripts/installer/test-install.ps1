@@ -8,10 +8,12 @@
 #   New           installation, app, the same version again, uninstall
 #   Update        update from -OldSetup, app, uninstall
 #   OldDriver     update from a version that had a virtual display driver
+#   LateInternet  the internet comes back later than the computer: it goes online by itself (needs openssl and Python with aiohttp)
+#   LateKey       the API key is saved after the app started: it goes online without a restart (needs the same)
 #
 # Setup logs and a picture of the app go to the folder evidence.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver')][string]$Part,
+    [Parameter(Mandatory = $true)][ValidateSet('Refuse', 'FailedNew', 'FailedUpdate', 'New', 'Update', 'OldDriver', 'LateInternet', 'LateKey')][string]$Part,
     [Parameter(Mandatory = $true)][string]$Setup,
     [string]$OldSetup,
     [switch]$SkipApp
@@ -52,26 +54,28 @@ function Break-Host {
 }
 function Service { Get-CimInstance Win32_Service -Filter "Name='QuickDeskHost'" }
 function Target([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath }
+function Arguments([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).Arguments }
 function Leftovers { Get-Process | Where-Object ProcessName -match '^(quickdesk|dialpos-support)' }
 function Crashes([datetime]$Since) {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $Since } -ErrorAction SilentlyContinue |
         Where-Object Message -match 'quickdesk|dialpos'
 }
-function Start-App([string]$Exe, [string]$Shot) {
+function Save-Picture([string]$Shot) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+    $image.Save($Shot)
+}
+function Start-App([string]$Exe, [string]$Shot, [string]$Arguments = ' ') {
     $since = Get-Date
-    $app = Start-Process $Exe -PassThru
+    $app = Start-Process $Exe $Arguments -PassThru
     Start-Sleep 20
     $app.Refresh()
     Check "$(Split-Path $Exe -Leaf) is still running after 20 seconds" (-not $app.HasExited)
     Check 'Windows recorded no crash' (-not (Crashes $since))
     if (-not $app.HasExited) { $script:title = $app.MainWindowTitle }
-    if ($Shot) {
-        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-        $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-        $image.Save($Shot)
-    }
+    if ($Shot) { Save-Picture $Shot }
     Get-Process | Where-Object ProcessName -match '^(quickdesk|dialpos-support)' | Select-Object ProcessName, Id, Path | Out-Host
     $app
 }
@@ -161,6 +165,85 @@ if ($Part -eq 'OldDriver') {
     Check 'the host service runs' ((Service).State -eq 'Running')
 }
 
+if ($Part -in 'LateInternet', 'LateKey') {
+    Check 'installs' ((Run-Setup $Setup) -eq 0)
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=desk.dialpos.com -addext subjectAltName=DNS:desk.dialpos.com -keyout "$env:TEMP\key.pem" -out "$env:TEMP\cert.pem" 2>$null
+    Import-Certificate "$env:TEMP\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+    function Start-Server([string]$Said, [string]$Key) {
+        Start-Process python "-u `"$PSScriptRoot\stand-in-server.py`" `"$env:TEMP\cert.pem`" `"$env:TEMP\key.pem`" $Key" -PassThru -NoNewWindow -RedirectStandardOutput $Said -RedirectStandardError "$Said.errors"
+    }
+    function Wait-For([string]$Text, [string]$Said, [int]$Seconds) {
+        $since = Get-Date
+        while (((Get-Date) - $since).TotalSeconds -lt $Seconds -and -not (Select-String $Text $Said -Quiet)) { Start-Sleep 1 }
+        Write-Host "  $([int]((Get-Date) - $since).TotalSeconds) seconds until '$Text'"
+        Select-String $Text $Said -Quiet
+    }
+}
+
+if ($Part -eq 'LateInternet') {
+    foreach ($computer in 'new', 'known') {
+        Write-Host "== A $computer computer starts without internet"
+        Check 'it has a device ID from before' ((Test-Path "$data\host.conf") -eq ($computer -eq 'known'))
+        $app = Start-App "$new\DialPOS-Support.exe" '' '--tray'
+        $said = "$evidence\server-$computer.txt"
+        $server = Start-Server $said
+        Check 'it goes online by itself' (Wait-For 'online: host' $said 90)
+        Get-Content $said, "$said.errors" | Out-Host
+        $app, $server | Stop-Process -Force
+        Start-Sleep 5
+    }
+    Get-Content "$data\logs\quickdesk_host.log" | Select-String 'reconnect|provision|signal' | Select-Object -Last 40 | Out-Host
+}
+
+if ($Part -eq 'LateKey') {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+    Add-Type -Namespace Test -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, System.UIntPtr extra);'
+    # Opens Settings > Network, types the key and clicks Update, as a technician does.
+    function Save-Key([System.Diagnostics.Process]$App, [string]$Key) {
+        $window = [System.Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
+        function Controls {
+            $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+            $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.BoundingRectangle)" } | Set-Content "$evidence\controls.txt"
+            $all
+        }
+        function Press($Control) {
+            if (-not $Control) { throw 'a button is missing, see controls.txt' }
+            $Control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep 2
+        }
+        Press (Controls | Where-Object { $_.Current.Name -eq 'Settings' })
+        Press (Controls | Where-Object { $_.Current.Name -eq 'Network' })
+        # The first Update is for the server address. Windows gets no name for a password field, so take the one beside the button.
+        $all = Controls
+        $update = @($all | Where-Object { $_.Current.Name -eq 'Update' })[1]
+        $field = ($all | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $_.Current.BoundingRectangle.Y -eq $update.Current.BoundingRectangle.Y }).Current.BoundingRectangle
+        [Test.Mouse]::SetCursorPos($field.X + 50, $field.Y + $field.Height / 2) | Out-Null
+        [Test.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [Test.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($Key)
+        Start-Sleep 1
+        Press $update
+    }
+    foreach ($computer in 'new', 'known') {
+        Write-Host "== A $computer computer starts without the right API key"
+        Check 'it has a device ID from before' ((Test-Path "$data\host.conf") -eq ($computer -eq 'known'))
+        $said = "$evidence\server-$computer.txt"
+        $server = Start-Server $said "key-for-the-$computer-computer"
+        $app = Start-App "$new\DialPOS-Support.exe" "$evidence\$computer.png"
+        Check 'the server refuses it' (Wait-For 'refused' $said 30)
+        Check 'it is not online' (-not (Select-String 'online: host' $said -Quiet))
+        Save-Key $app "key-for-the-$computer-computer"
+        Save-Picture "$evidence\$computer-saved.png"
+        Check 'it goes online when the key is saved' (Wait-For 'online: host' $said 30)
+        Start-Sleep 15
+        Check 'it stays online, once' (@(Select-String 'online: host' $said).Count - @(Select-String 'offline: host' $said).Count -eq 1)
+        Get-Content $said, "$said.errors" | Out-Host
+        $app, $server | Stop-Process -Force
+        Start-Sleep 5
+    }
+    Get-Content "$data\logs\quickdesk_host.log" | Select-String 'reconnect|provision|signal' | Select-Object -Last 40 | Out-Host
+}
+
 if ($Part -eq 'New') {
     Write-Host '== First installation'
     Check 'installs' ((Run-Setup $Setup) -eq 0)
@@ -211,6 +294,30 @@ if ($Part -in 'New', 'Update') {
         Check 'it talks to the host service' ($log -match 'Write pipe connected')
         Check 'it uses no second settings folder' (-not (Test-Path "$env:APPDATA\DialPOS-Support"))
         Check 'one app and one client run' (@(Leftovers | Where-Object ProcessName -match 'Support$|Client$').Count -le 2)
+        $link = "$startup\DialPOS Support.lnk"
+        Check 'it starts with Windows, in the tray' ((Target $link) -eq "$new\DialPOS-Support.exe" -and (Arguments $link) -eq '--tray')
+    }
+
+    if ($Part -eq 'New' -and -not $SkipApp) {
+        Write-Host '== As after a restart: from the startup shortcut'
+        function Hosts-Connected { ([regex]::Matches((App-Log), 'Write pipe connected')).Count }
+        $app | Stop-Process -Force
+        Start-Sleep 5
+        $connected = Hosts-Connected
+        $app = Start-App (Target $link) "$evidence\tray.png" (Arguments $link)
+        Check "it shows no window (is '$($script:title)')" (-not $script:title)
+        Check 'it talks to the host service' ((Hosts-Connected) -gt $connected)
+        Start-Process "$new\DialPOS-Support.exe"
+        Start-Sleep 5
+        $app.Refresh()
+        Check 'opening it shows the window' ($app.MainWindowTitle -eq 'DialPOS Support')
+
+        Write-Host '== Turned off by the user'
+        $app | Stop-Process -Force
+        Remove-Item $link
+        Start-Sleep 2
+        $app = Start-App "$new\DialPOS-Support.exe"
+        Check 'it stays off' (-not (Test-Path $link))
     }
 
     if ($Part -eq 'New') {

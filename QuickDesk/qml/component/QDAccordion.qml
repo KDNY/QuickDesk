@@ -83,10 +83,16 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 
-                onClicked: {
+                function toggle() {
                     control.expanded = !control.expanded
                     control.expandedChanged()
                 }
+                
+                Accessible.role: Accessible.Button
+                Accessible.name: control.title
+                Accessible.onPressAction: toggle()
+                
+                onClicked: toggle()
             }
             
             Behavior on color {

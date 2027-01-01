@@ -48,6 +48,7 @@ public:
     LCC_FUNCTION_DEC_STRING(businessFeatures, BusinessFeatures, "") // Last known feature switches of this key's business (JSON), for a start without network
     LCC_FUNCTION_DEC_STRING(turnServersJson, TurnServersJson, "") // TURN/STUN servers configuration in JSON format
 
+    LCC_FUNCTION_DEC_BOOL(autoStartDefaultSet, AutoStartDefaultSet, false) // Start with Windows was turned on once, after that it is the user's choice
     LCC_FUNCTION_DEC_BOOL(trayMessageShown, TrayMessageShown, false) // Whether the tray minimize hint has been shown
 
     LCC_FUNCTION_DEC_BOOL(skillHostEnabled, SkillHostEnabled, true) // AI Agent on/off

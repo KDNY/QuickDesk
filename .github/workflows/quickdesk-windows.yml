@@ -292,7 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [Refuse, FailedNew, FailedUpdate, New, Update, OldDriver]
+        part: [Refuse, FailedNew, FailedUpdate, New, Update, OldDriver, LateInternet, LateKey]
     steps:
       - uses: actions/checkout@v4
 
@@ -309,6 +309,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 50873608539 -n DialPOS-Support-win-x64-master -D old
+
+      - name: Get Python packages
+        if: startsWith(matrix.part, 'Late')
+        run: python -m pip install aiohttp
 
       - name: Test
         shell: pwsh

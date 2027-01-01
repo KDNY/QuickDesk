@@ -246,6 +246,7 @@ signals:
 
 private slots:
     void onHostProcessStarted();
+    void connectHostToServer();
     void onHostProcessStopped(int exitCode);
     void onHostProcessError(const QString& error);
     void onHostProcessRestarting(int retryCount, int maxRetries);

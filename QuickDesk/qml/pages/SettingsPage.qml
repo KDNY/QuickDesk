@@ -422,8 +422,10 @@ Item {
                                     enabled: apiKeyField.text !== configViewModel.apiKey
                                     
                                     onClicked: {
+                                        var connected = root.mainController && root.mainController.hostServerStatus === ServerStatus.Connected
                                         configViewModel.apiKey = apiKeyField.text.trim()
-                                        root.showToast(qsTr("API Key updated. Restart to apply changes."), QDToast.Type.Success)
+                                        root.showToast(connected ? qsTr("API Key updated. Restart to apply changes.")
+                                                                 : qsTr("API Key saved. Connecting..."), QDToast.Type.Success)
                                     }
                                 }
                                 

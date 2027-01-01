@@ -2,6 +2,18 @@
 
 What changed, which Windows it runs on, how an update works, and how to test and release it.
 
+## Release notes 4.4.0.4
+
+- The app starts with Windows, in the tray. A computer can only be reached while the app runs, and before this version it
+  stayed offline after a restart until someone opened the app. The app turns this on once per Windows user, the first time
+  it is opened after the installation or update. Settings > Launch at Startup turns it off, and it stays off.
+- Without internet for 10 minutes after the start, the app shows the message once and keeps trying. Before, it stopped
+  trying and closed when the message was confirmed.
+- A new computer that has no internet when the app starts for the first time asks for its device ID again until it gets one.
+- The device ID and access code appear as soon as the API key is saved. Before, they stayed on "Loading..." until the app was
+  closed from the tray and opened again.
+- Still so: after a restart someone has to sign in to Windows before the computer can be reached.
+
 ## Release notes 4.4.0.3
 
 - About page of DialPOS Support: published by KDNY, our links, and Third-Party Licenses with the notices of everything in it.
@@ -131,6 +143,8 @@ machines. A release waits for all of them.
 | New | Install, service, names, publisher, license notices, app start, the same version again, uninstall |
 | Update | From the real 4.4.0.1 with the app open: one service, same settings and identity, shortcuts and AI apps work, uninstall |
 | OldDriver | The virtual display of old versions is removed |
+| LateInternet | The internet comes back later than the computer: the app goes online by itself, on a new and on a known computer |
+| LateKey | The API key is saved after the app started: the computer goes online without a restart, a new and a known one |
 
 By hand on a test computer before restaurants get it:
 

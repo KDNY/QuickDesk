@@ -18,6 +18,7 @@
 
 #include "core/localconfigcenter.h"
 #include "core/userdatacenter.h"
+#include "infra/autostart/autostartmanager.h"
 #include "infra/env/applicationcontext.h"
 #include "infra/log/log.h"
 
@@ -125,6 +126,17 @@ int main(int argc, char *argv[])
     core::LocalConfigCenter::instance().init();
     core::UserDataCenter::instance().init();
     LanguageManage::instance().init();
+
+#ifdef Q_OS_WIN
+    // This computer can only be reached while the app runs, so an installed app starts with Windows
+    // until the user turns that off in Settings.
+    if (!core::LocalConfigCenter::instance().autoStartDefaultSet()
+        && QFile::exists(QCoreApplication::applicationDirPath() + "/unins000.exe")) {
+        const bool on = infra::AutoStartManager::setAutoStartEnabled(true);
+        LOG_INFO("start with Windows turned on: {}", on);
+        core::LocalConfigCenter::instance().setAutoStartDefaultSet(on);
+    }
+#endif
 
     // Register C++ types for QML
     qmlRegisterType<ConfigViewModel>("QuickDesk", 1, 0, "ConfigViewModel");

@@ -16,7 +16,7 @@ ApplicationWindow {
     height: 680
     minimumWidth: 900
     minimumHeight: 600
-    visible: true
+    visible: !Qt.application.arguments.includes("--tray")
     title: qsTr("DialPOS Support")
     color: Theme.background
     
@@ -1388,7 +1388,6 @@ ApplicationWindow {
         messageType: QDMessageBox.Type.Error
         title: qsTr("Server Connection Error")
         buttons: QDMessageBox.Buttons.Ok
-        onClosed: Qt.quit()
     }
     
     QDMessageBox {

@@ -2009,6 +2009,10 @@ Frame rate: %3 fps</translation>
         <translation>API Key updated. Restart to apply changes.</translation>
     </message>
     <message>
+        <source>API Key saved. Connecting...</source>
+        <translation>API Key saved. Connecting...</translation>
+    </message>
+    <message>
         <location filename="../../qml/pages/SettingsPage.qml" line="432"/>
         <source>Clear</source>
         <translation>Clear</translation>
