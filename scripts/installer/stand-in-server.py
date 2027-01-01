@@ -34,6 +34,7 @@ async def signal(request):
     print("online:", hello.get("role"), flush=True)
     async for _ in socket:
         pass
+    print("offline:", hello.get("role"), flush=True)
     return socket
 
 

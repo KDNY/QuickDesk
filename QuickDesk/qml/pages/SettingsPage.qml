@@ -410,7 +410,6 @@ Item {
                                     id: apiKeyField
                                     width: parent.width - updateApiKeyBtn.width - clearApiKeyBtn.width - parent.spacing * 2
                                     placeholderText: qsTr("Enter API Key")
-                                    Accessible.name: placeholderText
                                     echoMode: TextInput.Password
                                     text: configViewModel.apiKey
                                 }

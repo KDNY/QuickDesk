@@ -196,24 +196,33 @@ if ($Part -eq 'LateInternet') {
 }
 
 if ($Part -eq 'LateKey') {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    # Opens Settings, types the key and clicks Update, as a technician does.
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+    Add-Type -Namespace Test -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, System.UIntPtr extra);'
+    # Opens Settings > Network, types the key and clicks Update, as a technician does.
     function Save-Key([System.Diagnostics.Process]$App, [string]$Key) {
         $window = [System.Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
-        function Find([string]$Name) {
-            for ($i = 0; $i -lt 10; $i++) {
-                $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
-                $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' enabled=$($_.Current.IsEnabled)" } | Set-Content "$evidence\controls.txt"
-                $found = $all | Where-Object { $_.Current.Name -eq $Name -and $_.Current.IsEnabled } | Select-Object -First 1
-                if ($found) { return $found }
-                Start-Sleep 1
-            }
-            throw "'$Name' is not on the screen, see controls.txt"
+        function Controls {
+            $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+            $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.BoundingRectangle)" } | Set-Content "$evidence\controls.txt"
+            $all
         }
-        $invoke = [System.Windows.Automation.InvokePattern]::Pattern
-        (Find 'Settings').GetCurrentPattern($invoke).Invoke()
-        (Find 'Enter API Key').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Key)
-        (Find 'Update').GetCurrentPattern($invoke).Invoke()
+        function Press($Control) {
+            if (-not $Control) { throw 'a button is missing, see controls.txt' }
+            $Control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep 2
+        }
+        Press (Controls | Where-Object { $_.Current.Name -eq 'Settings' })
+        Press (Controls | Where-Object { $_.Current.Name -eq 'Network' })
+        # The first Update is for the server address. Windows gets no name for a password field, so take the one beside the button.
+        $all = Controls
+        $update = @($all | Where-Object { $_.Current.Name -eq 'Update' })[1]
+        $field = ($all | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $_.Current.BoundingRectangle.Y -eq $update.Current.BoundingRectangle.Y }).Current.BoundingRectangle
+        [Test.Mouse]::SetCursorPos($field.X + 50, $field.Y + $field.Height / 2) | Out-Null
+        [Test.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [Test.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($Key)
+        Start-Sleep 1
+        Press $update
     }
     foreach ($computer in 'new', 'known') {
         Write-Host "== A $computer computer starts without the right API key"
@@ -224,9 +233,10 @@ if ($Part -eq 'LateKey') {
         Check 'the server refuses it' (Wait-For 'refused' $said 30)
         Check 'it is not online' (-not (Select-String 'online: host' $said -Quiet))
         Save-Key $app "key-for-the-$computer-computer"
-        Start-Sleep 2
         Save-Picture "$evidence\$computer-saved.png"
         Check 'it goes online when the key is saved' (Wait-For 'online: host' $said 30)
+        Start-Sleep 15
+        Check 'it stays online, once' (@(Select-String 'online: host' $said).Count - @(Select-String 'offline: host' $said).Count -eq 1)
         Get-Content $said, "$said.errors" | Out-Host
         $app, $server | Stop-Process -Force
         Start-Sleep 5
