@@ -60,6 +60,13 @@ function Crashes([datetime]$Since) {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $Since } -ErrorAction SilentlyContinue |
         Where-Object Message -match 'quickdesk|dialpos'
 }
+function Save-Picture([string]$Shot) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+    $image.Save($Shot)
+}
 function Start-App([string]$Exe, [string]$Shot, [string]$Arguments = ' ') {
     $since = Get-Date
     $app = Start-Process $Exe $Arguments -PassThru
@@ -68,13 +75,7 @@ function Start-App([string]$Exe, [string]$Shot, [string]$Arguments = ' ') {
     Check "$(Split-Path $Exe -Leaf) is still running after 20 seconds" (-not $app.HasExited)
     Check 'Windows recorded no crash' (-not (Crashes $since))
     if (-not $app.HasExited) { $script:title = $app.MainWindowTitle }
-    if ($Shot) {
-        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-        $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-        $image.Save($Shot)
-    }
+    if ($Shot) { Save-Picture $Shot }
     Get-Process | Where-Object ProcessName -match '^(quickdesk|dialpos-support)' | Select-Object ProcessName, Id, Path | Out-Host
     $app
 }
@@ -196,21 +197,23 @@ if ($Part -eq 'LateInternet') {
 
 if ($Part -eq 'LateKey') {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    Add-Type -Namespace Test -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, System.UIntPtr extra);'
-    # Types the key in Settings and clicks Update, as a technician does.
+    # Opens Settings, types the key and clicks Update, as a technician does.
     function Save-Key([System.Diagnostics.Process]$App, [string]$Key) {
         $window = [System.Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
-        $corner = $window.Current.BoundingRectangle
-        [Test.Mouse]::SetCursorPos($corner.X + 97, $corner.Y + 233) | Out-Null  # Settings in the menu
-        [Test.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Test.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-        Start-Sleep 3
-        $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
-        $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' enabled=$($_.Current.IsEnabled)" } | Set-Content "$evidence\controls.txt"
-        $field = $all | Where-Object { $_.Current.Name -eq 'Enter API Key' } | Select-Object -First 1
-        $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Key)
-        Start-Sleep 1
-        $button = $all | Where-Object { $_.Current.Name -eq 'Update' -and $_.Current.IsEnabled } | Select-Object -First 1
-        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        function Find([string]$Name) {
+            for ($i = 0; $i -lt 10; $i++) {
+                $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+                $all | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' enabled=$($_.Current.IsEnabled)" } | Set-Content "$evidence\controls.txt"
+                $found = $all | Where-Object { $_.Current.Name -eq $Name -and $_.Current.IsEnabled } | Select-Object -First 1
+                if ($found) { return $found }
+                Start-Sleep 1
+            }
+            throw "'$Name' is not on the screen, see controls.txt"
+        }
+        $invoke = [System.Windows.Automation.InvokePattern]::Pattern
+        (Find 'Settings').GetCurrentPattern($invoke).Invoke()
+        (Find 'Enter API Key').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Key)
+        (Find 'Update').GetCurrentPattern($invoke).Invoke()
     }
     foreach ($computer in 'new', 'known') {
         Write-Host "== A $computer computer starts without the right API key"
@@ -221,6 +224,8 @@ if ($Part -eq 'LateKey') {
         Check 'the server refuses it' (Wait-For 'refused' $said 30)
         Check 'it is not online' (-not (Select-String 'online: host' $said -Quiet))
         Save-Key $app "key-for-the-$computer-computer"
+        Start-Sleep 2
+        Save-Picture "$evidence\$computer-saved.png"
         Check 'it goes online when the key is saved' (Wait-For 'online: host' $said 30)
         Get-Content $said, "$said.errors" | Out-Host
         $app, $server | Stop-Process -Force
