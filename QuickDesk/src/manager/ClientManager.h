@@ -21,6 +21,7 @@
 
 #include "SharedMemoryManager.h"
 #include "FileTransferQueue.h"
+#include "FolderTransfer.h"
 #include "LocalFileBrowser.h"
 #include "common/ProcessStatus.h"
 
@@ -185,6 +186,14 @@ public:
                                                    const QString& destination);
     Q_INVOKABLE bool fileBrowserBusy(const QString& target) const;
     Q_INVOKABLE bool fileBrowserCanStart(const QString& target) const;
+    // The remote folder listed last, "" for the drives.
+    Q_INVOKABLE QString fileBrowserRemoteDirectory(const QString& target) const;
+    // New folder, rename and sending folders need a new enough app over there.
+    Q_INVOKABLE bool fileBrowserCanChangeRemote(const QString& target) const;
+    Q_INVOKABLE void createFileBrowserFolder(const QString& target, bool remote,
+                                             const QString& directory, const QString& name);
+    Q_INVOKABLE void renameFileBrowserEntry(const QString& target, bool remote,
+                                            const QString& entry, const QString& newName);
 
     // File download (Host -> Client)
     Q_INVOKABLE void startFileDownload(const QString& deviceId);
@@ -195,7 +204,7 @@ public:
     Q_INVOKABLE void openContainingFolder(const QString& filePath);
     Q_INVOKABLE bool deleteDownloadedFile(const QString& filePath);
 
-    QVariantList fileTransferTasks() const { return m_fileTransfers.tasks(); }
+    QVariantList fileTransferTasks() const;
     Q_INVOKABLE void cancelFileTask(const QString& taskId);
     Q_INVOKABLE void cancelPausedFileUpload(const QString& taskId);
     Q_INVOKABLE void clearCompletedFileTasks();
@@ -232,6 +241,9 @@ signals:
                                     const QVariantMap& listing);
     void localFileBrowserDirectory(const QString& target, int request,
                                    const QVariantMap& listing);
+    void fileBrowserRemoteSupport(const QString& target, bool canChange);
+    // error is "" when it worked.
+    void fileBrowserChangeFinished(const QString& target, bool remote, const QString& error);
     void fileTransferNotice(const QString& deviceId, const QString& message);
     void featuresChanged(const QString& deviceId);
     void connectionCountChanged();
@@ -337,9 +349,16 @@ private:
     struct RemoteFileBrowserState {
         int nativeRequest = 0;
         int viewRequest = 0;
-        QSet<QString> browseable;
-        QHash<QString, QString> files;
+        QHash<QString, QString> browseable;  // ID -> path
+        QHash<QString, QString> files;       // ID -> name
+        QHash<QString, QString> folders;     // ID -> name, without the drives
         QString writeDirectory;
+        QString requestedPath;
+        QString path;
+        FolderTransfer::Listing listing;
+        std::function<void(const FolderTransfer::Listing&)> walk;  // FolderTransfer waits for it
+        bool supportAsked = false;
+        bool canChange = false;
     };
     QHash<QString, RemoteFileBrowserState> m_remoteFileBrowsers;
     QHash<QString, LocalFileListing> m_localFileBrowsers;
@@ -347,6 +366,18 @@ private:
     int m_lastFileBrowserRequest = 0;
     void handleRemoteFileBrowserDirectory(const QJsonObject& message);
     void disableRemoteFileBrowser(const QString& connectionId);
+    void listForFolderTransfer(const QString& target, const QString& directory,
+                               std::function<void(const FolderTransfer::Listing&)> done);
+    FolderTransfer* activeFolderTransfer(const QString& target) const;
+    QList<FolderTransfer*> m_folderTransfers;  // children of this object
+    struct FileRequest {
+        QString target;
+        std::function<void(const QJsonObject&)> done;
+    };
+    QHash<QString, FileRequest> m_fileRequests;
+    void askRemoteFileManager(const QString& target, QJsonObject request,
+                              std::function<void(const QJsonObject&)> done);
+    void finishFileBrowserChange(const QString& target, bool remote, const FileOperation& result);
     QPointer<NativeMessaging> m_messaging;
     std::unique_ptr<SharedMemoryManager> m_sharedMemoryManager;
     QMap<QString, ConnectionInfo> m_connections;  // key = deviceId

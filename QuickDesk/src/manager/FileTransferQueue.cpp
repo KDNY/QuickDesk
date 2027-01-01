@@ -87,6 +87,16 @@ void FileTransferQueue::clearCompleted()
     });
 }
 
+void FileTransferQueue::forget(const QStringList& taskIds)
+{
+    // Later, for the same reason as in clearCompleted().
+    QTimer::singleShot(0, this, [this, taskIds] {
+        m_tasks.removeIf([&](const Task& task) {
+            return terminal(task.status) && taskIds.contains(task.id);
+        });
+    });
+}
+
 void FileTransferQueue::endAllSessions()
 {
     const auto ids = m_sessions.keys();

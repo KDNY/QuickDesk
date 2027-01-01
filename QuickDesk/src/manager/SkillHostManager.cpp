@@ -2,6 +2,7 @@
 // SkillHostManager implementation
 
 #include "SkillHostManager.h"
+#include "FileOperations.h"
 #include "HostManager.h"
 #include "common/BusinessFeatures.h"
 #include "infra/log/log.h"
@@ -11,6 +12,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTimer>
+#include <QtConcurrentRun>
 
 namespace quickdesk {
 
@@ -198,6 +200,16 @@ void SkillHostManager::onMessageFromClient(const QString& jsonData)
     }
 
     const QJsonObject message = doc.object();
+    if (message["type"].toString() == QLatin1String("fileManager")) {
+        // A drive can be slow: not on the UI thread.
+        QtConcurrent::run(answerFileManagerRequest, message, m_filesAllowed)
+            .then(this, [this, operation = message["operation"].toString()](const QJsonObject& reply) {
+            LOG_INFO("File Manager: {} from the other computer, {}", operation.left(32).toStdString(),
+                     reply["ok"].toBool() ? "done" : reply["error"].toString().toStdString());
+            sendToClient(reply);
+        });
+        return;
+    }
     if (!m_allowed) {
         QJsonObject reply;
         reply["id"] = message["id"];

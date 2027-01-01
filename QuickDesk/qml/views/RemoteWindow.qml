@@ -1339,7 +1339,8 @@ Window {
                 direction: source.direction || "upload", progress: source.progress || 0,
                 status: deletedTransferTasks[id] ? "deleted" : source.status,
                 errorMessage: deletedTransferTasks[id] ? qsTr("File deleted") : (source.errorMessage || ""),
-                savePath: source.savePath || ""
+                savePath: source.savePath || "",
+                folder: source.folder === true
             }
             var index = findTransferTask(id)
             if (index < 0) transferModel.append(item)
@@ -1469,6 +1470,7 @@ Window {
                                 text: model.status === "queued" ? qsTr("Queued")
                                     : model.status === "cancelling" ? qsTr("Cancelling")
                                     : model.status === "uncertain" ? qsTr("Waiting")
+                                    : model.folder ? qsTr("Copying")
                                     : Math.round(model.progress * 100) + "%"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSmall

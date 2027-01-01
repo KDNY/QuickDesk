@@ -89,8 +89,10 @@ MainController::MainController(QObject* parent)
     // This PC follows the switches of its own business, and takes no remote
     // session while the server refuses its key.
     m_skillHostManager->setAllowed(m_authManager->aiTools());
+    m_skillHostManager->setFilesAllowed(m_authManager->fileTransfer());
     connect(m_authManager.get(), &AuthManager::businessChanged, this, [this]() {
         m_skillHostManager->setAllowed(m_authManager->aiTools());
+        m_skillHostManager->setFilesAllowed(m_authManager->fileTransfer());
     });
     connect(m_authManager.get(), &AuthManager::keyRefused, this, [this](const QString& code) {
         for (const auto& session : m_hostManager->connectedClients()) {

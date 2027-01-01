@@ -1864,6 +1864,10 @@ Frame rate: %3 fps</translation>
         <source>View only: remote control is turned off for this business</source>
         <translation>View only: remote control is turned off for this business</translation>
     </message>
+    <message>
+        <source>Copying</source>
+        <translation>Copying</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -2455,6 +2459,34 @@ Frame rate: %3 fps</translation>
         <location filename="../../src/manager/ClientManager.cpp" line="1231"/>
         <source>Connection failed (error code: %1)</source>
         <translation>Connection failed (error code: %1)</translation>
+    </message>
+    <message>
+        <source>This name can&apos;t be used. Leave out \ / : * ? &quot; &lt; &gt; | and don&apos;t end it with a dot or a space.</source>
+        <translation>This name can&apos;t be used. Leave out \ / : * ? &quot; &lt; &gt; | and don&apos;t end it with a dot or a space.</translation>
+    </message>
+    <message>
+        <source>This folder already has something with that name.</source>
+        <translation>This folder already has something with that name.</translation>
+    </message>
+    <message>
+        <source>It is no longer there. Open the folder again.</source>
+        <translation>It is no longer there. Open the folder again.</translation>
+    </message>
+    <message>
+        <source>The computer doesn&apos;t allow changes here.</source>
+        <translation>The computer doesn&apos;t allow changes here.</translation>
+    </message>
+    <message>
+        <source>File transfer is turned off for that computer.</source>
+        <translation>File transfer is turned off for that computer.</translation>
+    </message>
+    <message>
+        <source>The other computer didn&apos;t answer. Look in the folder before you try again.</source>
+        <translation>The other computer didn&apos;t answer. Look in the folder before you try again.</translation>
+    </message>
+    <message>
+        <source>It could not be changed. It may be open in another program.</source>
+        <translation>It could not be changed. It may be open in another program.</translation>
     </message>
 </context>
 <context>
@@ -3155,6 +3187,42 @@ Access Code: %2</translation>
         <source>Cancel</source>
         <translation>Cancel</translation>
     </message>
+    <message>
+        <source>To create or rename folders on the other computer, or to send it folders, update DialPOS Support there.</source>
+        <translation>To create or rename folders on the other computer, or to send it folders, update DialPOS Support there.</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>New Folder</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>Select %1</translation>
+    </message>
+    <message>
+        <source>Copying</source>
+        <translation>Copying</translation>
+    </message>
+    <message>
+        <source>On the remote computer</source>
+        <translation>On the remote computer</translation>
+    </message>
+    <message>
+        <source>On this computer</source>
+        <translation>On this computer</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Create</translation>
+    </message>
 </context>
 <context>
     <name>StationNamesForm</name>
@@ -3201,6 +3269,61 @@ Access Code: %2</translation>
     <message>
         <source>This feature is turned off for this business</source>
         <translation>This feature is turned off for this business</translation>
+    </message>
+</context>
+<context>
+    <name>quickdesk::FolderTransfer</name>
+    <message>
+        <source>%1 and %2 more</source>
+        <translation>%1 and %2 more</translation>
+    </message>
+    <message>
+        <source>The folder on the other computer can&apos;t be opened any more.</source>
+        <translation>The folder on the other computer can&apos;t be opened any more.</translation>
+    </message>
+    <message>
+        <source>The folder could not be created.</source>
+        <translation>The folder could not be created.</translation>
+    </message>
+    <message>
+        <source>The files could not be sent. Check both folders.</source>
+        <translation>The files could not be sent. Check both folders.</translation>
+    </message>
+    <message>
+        <source>A file was not confirmed. Reconnect before sending again.</source>
+        <translation>A file was not confirmed. Reconnect before sending again.</translation>
+    </message>
+    <message>
+        <source>%1 could not be copied. First: %2</source>
+        <translation>%1 could not be copied. First: %2</translation>
+    </message>
+    <message>
+        <source>Not everything was copied: a folder has more than 1,024 items.</source>
+        <translation>Not everything was copied: a folder has more than 1,024 items.</translation>
+    </message>
+    <message>
+        <source>The folder on the other computer has more than 1,024 items.</source>
+        <translation>The folder on the other computer has more than 1,024 items.</translation>
+    </message>
+    <message>
+        <source>The folder is no longer there.</source>
+        <translation>The folder is no longer there.</translation>
+    </message>
+    <message>
+        <source>The folder could not be opened.</source>
+        <translation>The folder could not be opened.</translation>
+    </message>
+    <message>
+        <source>The other computer didn&apos;t answer.</source>
+        <translation>The other computer didn&apos;t answer.</translation>
+    </message>
+    <message>
+        <source>Connection closed. Not everything was copied.</source>
+        <translation>Connection closed. Not everything was copied.</translation>
+    </message>
+    <message>
+        <source>%1 (%2 files copied)</source>
+        <translation>%1 (%2 files copied)</translation>
     </message>
 </context>
 </TS>

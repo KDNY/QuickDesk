@@ -1,5 +1,6 @@
 """Exercise dual-pane selection and session binding with a fake backend."""
 from pathlib import Path
+import os
 
 from PySide6.QtCore import QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
@@ -139,5 +140,92 @@ if __name__ == "__main__":
     count = len(requests)
     answer(requests[-1], "remote-roots", drives, writable=False)
     check(len(requests) == count and visible_text_item(browser, "G:/") is not None, "and stays there")
+
+    # New folder, rename and whole folders
+    created, renamed = [], []
+    browser.createFolderRequested.connect(lambda *args: created.append(args))
+    browser.renameRequested.connect(lambda *args: renamed.append(args))
+    remote = reopen()
+    local = next(req for req in reversed(requests) if not req[1])
+    answer(local, "C:/Local", [entry("Driver", "l-dir", True), entry("Menu.pdf", "l-file")], canNavigateUp=True)
+    answer(remote, "C:/Remote", [entry("Photos", "r-dir", True), entry("Old.txt", "r-file")], canNavigateUp=True)
+
+    def button(name):
+        return children_by_name(browser, name)[0]
+
+    def click(item):
+        QTest.mouseClick(browser, Qt.LeftButton, Qt.NoModifier,
+                         item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+        QTest.qWait(60)
+
+    def folder_check(x_from, x_to):
+        return next(box for box in children_by_name(browser, "fileBrowserFolderCheck")
+                    if box.isVisible() and x_from <= box.mapToScene(QPointF(0, 0)).x() < x_to)
+
+    half = browser.width() / 2
+    check(button("localFileBrowserNewFolder").isEnabled() and not button("localFileBrowserRename").isEnabled(),
+          "a folder can be made here; rename waits for a selection")
+    check(not button("remoteFileBrowserNewFolder").isEnabled(), "not there before the other app says it can")
+    check(visible_text_item(browser, browser.property("remoteUpdateHint")) is None, "no hint before the answer")
+    count = len(batches)
+    click(folder_check(0, half))
+    click_text(browser, "Send to Remote (1)")
+    check(len(batches) == count and visible_text_item(browser, browser.property("remoteUpdateHint")) is not None,
+          "a folder is not sent to an app that can't take it; the window says why")
+    browser.remoteSupport("old-connection", True)
+    QTest.qWait(40)
+    check(not button("remoteFileBrowserNewFolder").isEnabled(), "another connection's answer changes nothing")
+    browser.remoteSupport("conn-2", True)
+    QTest.qWait(40)
+    check(button("remoteFileBrowserNewFolder").isEnabled(), "a new app over there turns the buttons on")
+    click_text(browser, "Send to Remote (1)")
+    check(batches[-1] == ("conn-2", True, ["l-dir"], "C:/Remote"), "a whole folder is sent")
+    click(folder_check(half, browser.width()))
+    click_text(browser, "Old.txt")
+    check(not button("remoteFileBrowserRename").isEnabled(), "rename takes one at a time")
+    click_text(browser, "Send to This Computer (2)")
+    check(batches[-1] == ("conn-2", False, ["r-dir", "r-file"], "C:/Local"), "folders and files go together")
+
+    def name_field():
+        return children_by_name(browser, "fileBrowserName")[0]
+
+    click(button("remoteFileBrowserNewFolder"))
+    QTest.qWait(300)
+    check(name_field().property("text") == "New Folder" and name_field().property("selectedText") == "New Folder",
+          "a name to type over")
+    picture = os.environ.get("FILE_BROWSER_PICTURE")
+    if picture:
+        browser.grabWindow().save(picture + "-new.png")
+    name_field().setProperty("text", "  Receipts ")
+    click(button("fileBrowserNameConfirm"))
+    check(created == [("conn-2", True, "C:/Remote", "Receipts")], "new folder in the folder on the screen")
+    click(button("fileBrowserNameConfirm"))
+    check(len(created) == 1, "a second click doesn't make a second one")
+    browser.changeFinished("conn-2", False, "")
+    browser.changeFinished("conn-2", True, "Taken")
+    QTest.qWait(60)
+    check(visible_text_item(browser, "Taken") is not None, "the reason is shown and the name can be changed")
+    click(button("fileBrowserNameConfirm"))
+    count = len(requests)
+    browser.changeFinished("conn-2", True, "")
+    QTest.qWait(300)
+    check(len(created) == 2 and len(requests) == count + 1 and requests[-1][1] and requests[-1][3] == "C:/Remote",
+          "then the folder is listed again")
+    answer(requests[-1], "C:/Remote", [entry("Receipts", "r-new", True)], canNavigateUp=True)
+    click_text(browser, "Menu.pdf")
+    click(button("localFileBrowserRename"))
+    QTest.qWait(300)
+    check(name_field().property("selectedText") == "Menu", "rename keeps the file type unless it is changed")
+    name_field().setProperty("text", "Lunch.pdf")
+    QTest.keyClick(browser, Qt.Key_Return)
+    QTest.qWait(40)
+    check(renamed == [("conn-2", False, "l-file", "Lunch.pdf")], "Enter renames")
+    browser.changeFinished("conn-2", False, "")
+    QTest.qWait(300)
+    answer(requests[-1], "C:/Local", [entry("Driver", "l-dir", True), entry("Lunch.pdf", "l-file")], canNavigateUp=True)
+    browser.remoteSupport("conn-2", False)
+    click(folder_check(0, half))
+    if picture:
+        browser.grabWindow().save(picture + "-main.png")
     browser.close()
-    print("PASS: start folder, dual-pane navigation, selected destinations, multi-selection and stale-session guards")
+    print("PASS: start folder, dual-pane navigation, selected destinations, multi-selection, folders, new folder, rename and stale-session guards")

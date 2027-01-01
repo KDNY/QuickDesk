@@ -26,6 +26,8 @@ public:
     bool sessionActive(const QString& connectionId) const;
     bool acceptsTrackedUploads(const QString& connectionId) const;
     void clearCompleted();
+    // Drops finished files of a folder; FolderTransfer shows them as one row.
+    void forget(const QStringList& taskIds);
     void endAllSessions();
     bool enqueueUpload(const QString& connectionId, const QUrl& url, QString* taskId = nullptr);
     struct SelectedFile {

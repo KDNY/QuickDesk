@@ -84,6 +84,7 @@ public:
     bool smsEnabled() const;
     bool devicesView() const;
     bool aiTools() const;
+    bool fileTransfer() const;
     QString refusal() const { return m_refusal; }
     // The text for a refusal code, "" for another kind of error.
     Q_INVOKABLE QString refusalText(const QString& code) const;

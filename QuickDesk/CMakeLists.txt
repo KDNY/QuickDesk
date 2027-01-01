@@ -14,7 +14,9 @@ set(MANAGER_SOURCES
     src/manager/ServerManager.cpp
     src/manager/TurnServerManager.cpp
     src/manager/HostManager.cpp
+    src/manager/FileOperations.cpp
     src/manager/FileTransferQueue.cpp
+    src/manager/FolderTransfer.cpp
     src/manager/ClientManager.cpp
     src/manager/LocalFileBrowser.cpp
     src/manager/DeviceRecorder.cpp
@@ -33,7 +35,9 @@ set(MANAGER_HEADERS
     src/manager/TurnServerManager.h
     src/manager/HostManager.h
     src/manager/ClipboardFiles.h
+    src/manager/FileOperations.h
     src/manager/FileTransferQueue.h
+    src/manager/FolderTransfer.h
     src/manager/ClientManager.h
     src/manager/LocalFileBrowser.h
     src/manager/SharedMemoryManager.h

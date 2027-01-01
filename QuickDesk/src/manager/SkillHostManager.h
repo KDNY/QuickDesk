@@ -57,6 +57,10 @@ public:
     // skill host itself are left alone.
     void setAllowed(bool allowed);
 
+    // The "File transfer" switch, for new folder and rename in the File
+    // Manager. They use the same channel, but not the skill host.
+    void setFilesAllowed(bool allowed) { m_filesAllowed = allowed; }
+
 signals:
     // Emitted when the skill host reports its available tools (on start or hot-reload).
     void capabilitiesChanged(const QJsonArray& tools);
@@ -88,6 +92,7 @@ private:
     QPointer<QProcess>    m_skillHostProcess;
     QByteArray            m_readBuffer;  // accumulates partial lines from stdout
     bool                  m_allowed = true;
+    bool                  m_filesAllowed = true;
     QJsonArray            m_cachedTools; // tools from the last capabilitiesReady
 };
 

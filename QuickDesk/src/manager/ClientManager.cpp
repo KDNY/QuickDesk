@@ -7,8 +7,11 @@
 #include "common/BusinessFeatures.h"
 #include "core/localconfigcenter.h"
 #include "infra/log/log.h"
+#include <QTimer>
 #include <QUuid>
+#include <algorithm>
 #include <limits>
+#include <utility>
 #include <QWindow>
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -34,6 +37,10 @@ ClientManager::ClientManager(QObject* parent)
 {
     connect(&m_fileTransfers, &FileTransferQueue::changed,
             this, &ClientManager::fileTransferTasksChanged);
+    connect(&m_fileTransfers, &FileTransferQueue::changed, this, [this] {
+        const auto transfers = m_folderTransfers;
+        for (auto* transfer : transfers) transfer->tasksChanged();
+    });
     connect(&m_fileTransfers, &FileTransferQueue::notice,
             this, &ClientManager::fileTransferNotice);
     connect(&m_fileTransfers, &FileTransferQueue::commandRequested, this,
@@ -72,6 +79,7 @@ void ClientManager::setMessaging(NativeMessaging* messaging)
         m_keyboardCaptureSupported = false;
         emit keyboardCaptureChanged();
         m_fileTransfers.endAllSessions();
+        for (auto* transfer : std::as_const(m_folderTransfers)) transfer->connectionClosed();
         m_remoteFileBrowsers.clear();
         m_localFileBrowsers.clear();
         for (auto& connection : m_connections)
@@ -717,10 +725,34 @@ QString ClientManager::startTrackedFileUpload(const QString& deviceId, const QUr
 void ClientManager::clearCompletedFileTasks()
 {
     m_fileTransfers.clearCompleted();
+    m_folderTransfers.removeIf([](FolderTransfer* transfer) {
+        if (!transfer->finished()) return false;
+        transfer->deleteLater();
+        return true;
+    });
+    emit fileTransferTasksChanged();
+}
+
+QVariantList ClientManager::fileTransferTasks() const
+{
+    QVariantList rows;
+    for (const auto& task : m_fileTransfers.tasks()) {
+        const QString id = task.toMap().value("taskId").toString();
+        if (std::none_of(m_folderTransfers.cbegin(), m_folderTransfers.cend(),
+                         [&](const FolderTransfer* transfer) { return transfer->owns(id); }))
+            rows.append(task);
+    }
+    for (const auto* transfer : m_folderTransfers) rows.append(transfer->row());
+    return rows;
 }
 
 void ClientManager::cancelFileTask(const QString& taskId)
 {
+    for (auto* transfer : std::as_const(m_folderTransfers)) {
+        if (transfer->id() != taskId) continue;
+        transfer->cancel();
+        return;
+    }
     m_fileTransfers.cancel(taskId);
 }
 
@@ -770,6 +802,8 @@ QString ClientManager::fileBrowserTarget(const QString& deviceId) const
 
 void ClientManager::disableRemoteFileBrowser(const QString& connectionId)
 {
+    for (auto* transfer : std::as_const(m_folderTransfers))
+        if (transfer->connectionId() == connectionId) transfer->connectionClosed();
     m_remoteFileBrowsers.remove(connectionId);
     m_localFileBrowsers.remove(connectionId);
 }
@@ -780,7 +814,7 @@ void ClientManager::listRemoteFileBrowserDirectory(const QString& target, int re
     const auto device = findDeviceId(target);
     const auto existing = m_remoteFileBrowsers.constFind(target);
     if (request <= 0 || target.isEmpty() || target != fileBrowserTarget(device) ||
-        m_fileTransfers.hasSelectedWork(target) || (!directory.isEmpty() && (existing == m_remoteFileBrowsers.cend() ||
+        fileBrowserBusy(target) || (!directory.isEmpty() && (existing == m_remoteFileBrowsers.cend() ||
                                   !existing->browseable.contains(directory))) ||
         m_lastFileBrowserRequest == std::numeric_limits<int>::max()) {
         emit remoteFileBrowserDirectory(target, request, {{QStringLiteral("ok"), false}});
@@ -793,9 +827,50 @@ void ClientManager::listRemoteFileBrowserDirectory(const QString& target, int re
     state.writeDirectory.clear();
     state.nativeRequest = ++m_lastFileBrowserRequest;
     state.viewRequest = request;
+    state.requestedPath = directory.isEmpty() ? QString() : state.browseable.value(directory);
+    state.walk = {};
     m_messaging->sendMessage({{"type", "listFileBrowserDirectory"},
                               {"connectionId", target}, {"directoryId", directory},
                               {"requestId", state.nativeRequest}});
+    if (!state.supportAsked) {
+        state.supportAsked = true;
+        askRemoteFileManager(target, {{"operation", "check"}}, [this, target](const QJsonObject& reply) {
+            const auto it = m_remoteFileBrowsers.find(target);
+            if (it == m_remoteFileBrowsers.end()) return;
+            it->canChange = reply["ok"].toBool();
+            emit fileBrowserRemoteSupport(target, it->canChange);
+        });
+    }
+}
+
+void ClientManager::listForFolderTransfer(const QString& target, const QString& directory,
+                                          std::function<void(const FolderTransfer::Listing&)> done)
+{
+    const auto it = m_remoteFileBrowsers.find(target);
+    FolderTransfer::Listing lost;
+    lost.lost = true;
+    if (it == m_remoteFileBrowsers.end() || !it->browseable.contains(directory) || it->nativeRequest ||
+        m_lastFileBrowserRequest == std::numeric_limits<int>::max()) {
+        done(lost);
+        return;
+    }
+    const int request = ++m_lastFileBrowserRequest;
+    it->nativeRequest = request;
+    it->viewRequest = 0;
+    it->requestedPath = it->browseable.value(directory);
+    it->walk = std::move(done);
+    m_messaging->sendMessage({{"type", "listFileBrowserDirectory"},
+                              {"connectionId", target}, {"directoryId", directory},
+                              {"requestId", request}});
+    QTimer::singleShot(12000, this, [this, target, request, lost] {
+        const auto it = m_remoteFileBrowsers.find(target);
+        if (it == m_remoteFileBrowsers.end() || it->nativeRequest != request) return;
+        it->nativeRequest = 0;
+        it->listing = {};
+        it->writeDirectory.clear();
+        const auto walk = std::exchange(it->walk, {});
+        if (walk) walk(lost);
+    });
 }
 
 void ClientManager::handleRemoteFileBrowserDirectory(const QJsonObject& message)
@@ -808,10 +883,15 @@ void ClientManager::handleRemoteFileBrowserDirectory(const QJsonObject& message)
         return;
     const int viewRequest = it->viewRequest;
     it->nativeRequest = 0;
+    const auto walk = std::exchange(it->walk, {});
 
     if (!message["ok"].toBool() || !message["directoryId"].isString() ||
         !message["parentId"].isString() || !message["entries"].isArray() ||
         message["entries"].toArray().size() > 1024) {
+        if (walk) {
+            walk({});
+            return;
+        }
         emit remoteFileBrowserDirectory(target, viewRequest, {{QStringLiteral("ok"), false}});
         return;
     }
@@ -819,9 +899,17 @@ void ClientManager::handleRemoteFileBrowserDirectory(const QJsonObject& message)
     const QString parent = message["parentId"].toString();
     const bool isRoot = directory.isEmpty();
     QVariantList entries;
+    FolderTransfer::Listing listing;
+    listing.ok = true;
+    listing.truncated = message["truncated"].toBool();
+    listing.directory = directory;
+    listing.parent = parent;
+    it->path = isRoot ? QString() : it->requestedPath;
     it->browseable.clear();
-    if (!isRoot) it->browseable.insert(directory);
-    if (!parent.isEmpty()) it->browseable.insert(parent);
+    it->files.clear();
+    it->folders.clear();
+    if (!isRoot) it->browseable.insert(directory, it->path);
+    if (!parent.isEmpty()) it->browseable.insert(parent, parentPath(it->path));
     it->writeDirectory = directory;
     for (const auto& raw : message["entries"].toArray()) {
         const QJsonObject entry = raw.toObject();
@@ -830,9 +918,15 @@ void ClientManager::handleRemoteFileBrowserDirectory(const QJsonObject& message)
         if (id.isEmpty() || name.isEmpty() || !entry["directory"].isBool())
             continue;
         const bool folder = entry["directory"].toBool();
-        if (folder) it->browseable.insert(id);
-        if (!folder && !isRoot) it->files.insert(id, name);
+        if (folder) it->browseable.insert(id, joinPath(it->path, name));
+        if (!isRoot) (folder ? it->folders : it->files).insert(id, name);
+        listing.entries.append({id, name, folder});
         entries.append(entry.toVariantMap());
+    }
+    it->listing = listing;
+    if (walk) {
+        walk(listing);
+        return;
     }
 
     emit remoteFileBrowserDirectory(target, viewRequest, {
@@ -874,13 +968,121 @@ void ClientManager::listLocalFileBrowserDirectory(const QString& target, int req
 
 bool ClientManager::fileBrowserBusy(const QString& target) const
 {
-    return m_fileTransfers.hasSelectedWork(target);
+    return m_fileTransfers.hasSelectedWork(target) || activeFolderTransfer(target);
+}
+
+FolderTransfer* ClientManager::activeFolderTransfer(const QString& target) const
+{
+    for (auto* transfer : m_folderTransfers)
+        if (transfer->connectionId() == target && !transfer->finished()) return transfer;
+    return nullptr;
 }
 
 bool ClientManager::fileBrowserCanStart(const QString& target) const
 {
     return !target.isEmpty() && target == fileBrowserTarget(findDeviceId(target)) &&
-           m_fileTransfers.canQueueSelectedBatch(target);
+           m_fileTransfers.canQueueSelectedBatch(target) && !activeFolderTransfer(target);
+}
+
+QString ClientManager::fileBrowserRemoteDirectory(const QString& target) const
+{
+    return m_remoteFileBrowsers.value(target).listing.directory;
+}
+
+bool ClientManager::fileBrowserCanChangeRemote(const QString& target) const
+{
+    return m_remoteFileBrowsers.value(target).canChange;
+}
+
+void ClientManager::askRemoteFileManager(const QString& target, QJsonObject request,
+                                         std::function<void(const QJsonObject&)> done)
+{
+    if (target.isEmpty() || target != fileBrowserTarget(findDeviceId(target))) {
+        done({});
+        return;
+    }
+    const QString id = "files-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    request["id"] = id;
+    request["type"] = QStringLiteral("fileManager");
+    m_fileRequests.insert(id, {target, std::move(done)});
+    m_messaging->sendMessage({{"type", "skillBridgeSend"}, {"connectionId", target},
+                              {"data", QString::fromUtf8(QJsonDocument(request).toJson(QJsonDocument::Compact))}});
+    QTimer::singleShot(10000, this, [this, id] {
+        const auto expired = m_fileRequests.take(id);
+        if (expired.done) expired.done({});
+    });
+}
+
+void ClientManager::createFileBrowserFolder(const QString& target, bool remote,
+                                            const QString& directory, const QString& name)
+{
+    FileOperation result{false, {}, QStringLiteral("missing")};
+    if (fileBrowserBusy(target) || target.isEmpty() || target != fileBrowserTarget(findDeviceId(target))) {
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    if (!remote) {
+        const auto listing = m_localFileBrowsers.value(target);
+        if (!listing.writeDirectory.isEmpty() && listing.view.value("directory").toString() == directory)
+            result = createFolder(listing.writeDirectory, name);
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    const auto state = m_remoteFileBrowsers.value(target);
+    if (!state.canChange || state.path.isEmpty() || state.writeDirectory != directory) {
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    askRemoteFileManager(target, {{"operation", "createFolder"}, {"parent", state.path}, {"name", name}},
+                         [this, target](const QJsonObject& reply) {
+        finishFileBrowserChange(target, true, {reply["ok"].toBool(), {}, reply["error"].toString("lost")});
+    });
+}
+
+void ClientManager::renameFileBrowserEntry(const QString& target, bool remote,
+                                           const QString& entry, const QString& newName)
+{
+    FileOperation result{false, {}, QStringLiteral("missing")};
+    if (fileBrowserBusy(target) || target.isEmpty() || target != fileBrowserTarget(findDeviceId(target))) {
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    if (!remote) {
+        const auto listing = m_localFileBrowsers.value(target);
+        for (const auto& value : listing.view.value("entries").toList()) {
+            const auto row = value.toMap();
+            if (row.value("id").toString() == entry && !listing.writeDirectory.isEmpty())
+                result = renameEntry(listing.writeDirectory, row.value("name").toString(), newName);
+        }
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    const auto state = m_remoteFileBrowsers.value(target);
+    const QString name = state.files.value(entry, state.folders.value(entry));
+    if (!state.canChange || state.path.isEmpty() || state.writeDirectory.isEmpty() || name.isEmpty()) {
+        finishFileBrowserChange(target, remote, result);
+        return;
+    }
+    askRemoteFileManager(target, {{"operation", "rename"}, {"parent", state.path}, {"name", name},
+                                  {"newName", newName}}, [this, target](const QJsonObject& reply) {
+        finishFileBrowserChange(target, true, {reply["ok"].toBool(), {}, reply["error"].toString("lost")});
+    });
+}
+
+void ClientManager::finishFileBrowserChange(const QString& target, bool remote, const FileOperation& result)
+{
+    QString text;
+    if (result.ok) text.clear();
+    else if (result.error == "name")
+        text = tr("This name can't be used. Leave out \\ / : * ? \" < > | and don't end it with a dot or a space.");
+    else if (result.error == "exists") text = tr("This folder already has something with that name.");
+    else if (result.error == "missing") text = tr("It is no longer there. Open the folder again.");
+    else if (result.error == "denied") text = tr("The computer doesn't allow changes here.");
+    else if (result.error == "off") text = tr("File transfer is turned off for that computer.");
+    else if (result.error == "lost")
+        text = tr("The other computer didn't answer. Look in the folder before you try again.");
+    else text = tr("It could not be changed. It may be open in another program.");
+    emit fileBrowserChangeFinished(target, remote, text);
 }
 
 QStringList ClientManager::startFileBrowserBatch(const QString& target, bool upload,
@@ -900,6 +1102,15 @@ QStringList ClientManager::startFileBrowserBatch(const QString& target, bool upl
 
     // Resolve every token against the current snapshots before dispatching
     // anything. No remote name is interpreted as a local filesystem path.
+    QHash<QString, QString> localFolders;
+    if (loc->view.value("canNavigateUp").toBool()) {  // a drive is no folder to send
+        for (const auto& value : loc->view.value("entries").toList()) {
+            const auto row = value.toMap();
+            if (row.value("directory").toBool())
+                localFolders.insert(row.value("id").toString(), row.value("name").toString());
+        }
+    }
+    QStringList folders;
     QList<FileTransferQueue::SelectedFile> batch;
     QSet<QString> seen;
     for (const auto& value : files) {
@@ -907,6 +1118,11 @@ QStringList ClientManager::startFileBrowserBatch(const QString& target, bool upl
         const auto id = value.toString();
         if (id.isEmpty() || seen.contains(id)) return {};
         seen.insert(id);
+        const QString folder = upload ? localFolders.value(id) : rem->folders.value(id);
+        if (!folder.isEmpty()) {
+            folders.append(folder);
+            continue;
+        }
         if (upload) {
             const auto path = loc->files.value(id);
             if (path.isEmpty()) return {};
@@ -917,7 +1133,29 @@ QStringList ClientManager::startFileBrowserBatch(const QString& target, bool upl
             batch.append({name, {}, id});
         }
     }
-    return m_fileTransfers.enqueueSelectedBatch(target, upload, batch, localDestination);
+    if (folders.isEmpty())
+        return m_fileTransfers.enqueueSelectedBatch(target, upload, batch, localDestination);
+    if (upload && !rem->canChange) return {};
+
+    FolderTransfer::Remote remote;
+    remote.list = [this, target](const QString& directory, auto done) {
+        listForFolderTransfer(target, directory, std::move(done));
+    };
+    remote.createFolder = [this, target](const QString& parent, const QString& name, auto done) {
+        askRemoteFileManager(target, {{"operation", "createFolder"}, {"parent", parent}, {"name", name},
+                                      {"numbered", true}}, [done](const QJsonObject& reply) {
+            done({reply["ok"].toBool(), reply["name"].toString(), reply["error"].toString()});
+        });
+    };
+    auto* transfer = new FolderTransfer(&m_fileTransfers, std::move(remote), target,
+                                        findDeviceId(target), upload, this);
+    connect(transfer, &FolderTransfer::changed, this, &ClientManager::fileTransferTasksChanged);
+    m_folderTransfers.append(transfer);
+    const auto listing = rem->listing;
+    const auto path = rem->path;
+    transfer->start(listing, path, upload ? loc->view.value("displayPath").toString() : localDestination,
+                    folders, batch);
+    return {transfer->id()};
 }
 
 void ClientManager::startFileDownload(const QString& deviceId)
@@ -1928,6 +2166,15 @@ void ClientManager::handleSkillBridgeResponse(const QJsonObject& message)
     QString data = message["data"].toString();
     QJsonDocument doc = QJsonDocument::fromJson(data.toUtf8());
     QJsonObject response = doc.isObject() ? doc.object() : QJsonObject{{"raw", data}};
+
+    const auto request = m_fileRequests.constFind(response["id"].toString());
+    if (request != m_fileRequests.cend()) {
+        // An older app answers with an error of its tools: ok is missing then.
+        if (request->target != connId) return;
+        const auto done = m_fileRequests.take(response["id"].toString()).done;
+        done(response["type"].toString() == QLatin1String("fileManagerResult") ? response : QJsonObject{});
+        return;
+    }
 
     emit skillBridgeResponseReceived(deviceId, response);
 }

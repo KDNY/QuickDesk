@@ -35,12 +35,24 @@ Window {
         const changes = trackedJobs
         return !clientManager || (!!connectionToken && clientManager.fileBrowserCanStart(connectionToken))
     }
+    // New folder, rename and sending folders need a new enough app over there.
+    property bool remoteChecked: false
+    property bool remoteChangesSupported: false
+    readonly property string remoteUpdateHint: qsTr("To create or rename folders on the other computer, or to send it folders, update DialPOS Support there.")
     onTransferBusyChanged: {
-        if (!transferBusy && awaitingInitialBrowse && visible && connectionToken)
-            refreshBoth()
+        if (transferBusy || !visible || !connectionToken) return
+        if (awaitingInitialBrowse || !clientManager) {
+            if (awaitingInitialBrowse) refreshBoth()
+            return
+        }
+        // Show what arrived. Copying folders also gave the remote ones new IDs.
+        localFiles.reload(localFiles.directory)
+        remoteFiles.reload(clientManager.fileBrowserRemoteDirectory(connectionToken))
     }
     signal directoryRequested(string session, bool remote, int request, string directory)
     signal batchRequested(string session, bool upload, var files, string destination)
+    signal createFolderRequested(string session, bool remote, string directory, string name)
+    signal renameRequested(string session, bool remote, string entry, string name)
 
     function refreshBoth() {
         awaitingInitialBrowse = transferBusy
@@ -82,6 +94,10 @@ Window {
         if (!connectionToken || !canQueue || transferBusy || !source.selection.length
                 || !source.ready || !destination.ready || !destination.canReceive) return
         submissionError = ""
+        if (upload && !remoteChangesSupported && source.selectedFolders.length) {
+            submissionError = remoteUpdateHint
+            return
+        }
         if (clientManager) {
             const result = Array.from(clientManager.startFileBrowserBatch(
                 connectionToken, upload, source.selection.slice(), destination.directory) || [])
@@ -96,12 +112,28 @@ Window {
         source.selection = []
     }
 
+    function remoteSupport(session, supported) {
+        if (session !== connectionToken) return
+        remoteChecked = true
+        remoteChangesSupported = supported
+    }
+
+    function changeFinished(session, remote, error) {
+        if (session !== connectionToken || !nameDialog.waiting || remote !== nameDialog.pane.remote) return
+        nameDialog.waiting = false
+        nameDialog.error = error
+        if (error) return
+        nameDialog.close()
+        nameDialog.pane.load(nameDialog.pane.directory)
+    }
+
     // Clear selection and pending replies on close or connection generation change.
     onVisibleChanged: {
         if (visible && connectionToken) refreshBoth()
         else {
             awaitingInitialBrowse = false
             submissionError = ""
+            nameDialog.close()
             localFiles.reset()
             remoteFiles.reset()
         }
@@ -111,6 +143,10 @@ Window {
         taskIds = []
         submissionError = ""
         awaitingInitialBrowse = false
+        nameDialog.close()
+        remoteChangesSupported = !!clientManager && !!connectionToken
+            && clientManager.fileBrowserCanChangeRemote(connectionToken)
+        remoteChecked = remoteChangesSupported
         localFiles.reset()
         remoteFiles.reset()
         if (visible && connectionToken) refreshBoth()
@@ -120,6 +156,12 @@ Window {
         if (!clientManager) return
         if (remote) clientManager.listRemoteFileBrowserDirectory(session, request, directory)
         else clientManager.listLocalFileBrowserDirectory(session, request, directory)
+    }
+    onCreateFolderRequested: function(session, remote, directory, name) {
+        if (clientManager) clientManager.createFileBrowserFolder(session, remote, directory, name)
+    }
+    onRenameRequested: function(session, remote, entry, name) {
+        if (clientManager) clientManager.renameFileBrowserEntry(session, remote, entry, name)
     }
 
     Connections {
@@ -131,6 +173,8 @@ Window {
         function onLocalFileBrowserDirectory(target, request, listing) {
             browser.directoryResult(target, false, request, listing)
         }
+        function onFileBrowserRemoteSupport(target, supported) { browser.remoteSupport(target, supported) }
+        function onFileBrowserChangeFinished(target, remote, error) { browser.changeFinished(target, remote, error) }
     }
 
     component FilePane: ColumnLayout {
@@ -151,6 +195,9 @@ Window {
         // Next of startFolders to open, -1 once the start folder was reached.
         property int startStep: -1
         readonly property bool ready: !!directory && !loading && !failed
+        readonly property var selectedFolders: entries.filter(row => row.directory === true && selection.includes(row.id))
+        readonly property bool canChange: ready && canReceive && !browser.transferBusy
+            && !!browser.connectionToken && (!remote || browser.remoteChangesSupported)
         readonly property var filteredEntries: {
             var query = filter.text.trim().toLowerCase()
             return !query ? entries : entries.filter(row => row.name.toLowerCase().includes(query))
@@ -215,6 +262,11 @@ Window {
             browser.directoryRequested(browser.connectionToken, remote, request, next)
         }
 
+        function reload(next) {
+            if (next) load(next)
+            else openStart()
+        }
+
         function toggle(file) {
             if (!ready || !file) return
             if (selection.length >= 256 && !selection.includes(file)) {
@@ -253,6 +305,31 @@ Window {
             Accessible.name: placeholderText
             enabled: pane.ready
         }
+        RowLayout {
+            Layout.fillWidth: true
+            QDButton {
+                objectName: pane.remote ? "remoteFileBrowserNewFolder" : "localFileBrowserNewFolder"
+                text: qsTr("New Folder")
+                buttonType: QDButton.Type.Secondary
+                enabled: pane.canChange
+                onClicked: nameDialog.ask(pane, null)
+            }
+            QDButton {
+                objectName: pane.remote ? "remoteFileBrowserRename" : "localFileBrowserRename"
+                text: qsTr("Rename")
+                buttonType: QDButton.Type.Secondary
+                enabled: pane.canChange && pane.selection.length === 1
+                onClicked: nameDialog.ask(pane, pane.entries.find(row => row.id === pane.selection[0]))
+            }
+            Item { Layout.fillWidth: true }
+        }
+        QDText {
+            Layout.fillWidth: true
+            visible: pane.remote && pane.ready && browser.remoteChecked && !browser.remoteChangesSupported
+            wrapMode: Text.WordWrap
+            colorRole: QDText.ColorRole.Secondary
+            text: browser.remoteUpdateHint
+        }
         QDText {
             Layout.fillWidth: true
             visible: pane.ready && pane.truncated
@@ -285,6 +362,16 @@ Window {
                 width: ListView.view.width - Theme.spacingMedium
                 height: 40
 
+                // Selects the folder; its name opens it. Drives can't be sent.
+                QDCheckBox {
+                    objectName: "fileBrowserFolderCheck"
+                    visible: row.modelData.directory === true && pane.canNavigateUp
+                    enabled: !browser.transferBusy
+                    checkable: false
+                    checked: pane.selection.includes(row.modelData.id)
+                    Accessible.name: qsTr("Select %1").arg(row.modelData.name)
+                    onClicked: pane.toggle(row.modelData.id)
+                }
                 QDButton {
                     id: folderButton
                     visible: row.modelData.directory === true
@@ -408,6 +495,7 @@ Window {
                             : jobRow.status === "disconnected" ? qsTr("Disconnected")
                             : jobRow.status === "error" ? qsTr("Failed")
                             : jobRow.status === "uncertain" ? qsTr("Unconfirmed")
+                            : jobRow.inProgress && jobRow.modelData.folder === true ? qsTr("Copying")
                             : jobRow.inProgress ? Math.round(jobRow.modelData.progress * 100) + "%" : ""
                     }
                     QDButton {
@@ -431,5 +519,79 @@ Window {
                 }
             }
         }
+    }
+
+    WorkspaceDialog {
+        id: nameDialog
+        property var pane: null
+        property var entry: null
+        property bool waiting: false
+        property string error: ""
+        readonly property string name: nameField.text.trim()
+
+        // entry is the file or folder to rename, null for a new folder.
+        function ask(where, what) {
+            pane = where
+            entry = what || null
+            waiting = false
+            error = ""
+            nameField.text = entry ? entry.name : qsTr("New Folder")
+            open()
+            nameField.forceActiveFocus()
+            const dot = entry && entry.directory !== true ? entry.name.lastIndexOf(".") : -1
+            if (dot > 0) nameField.select(0, dot)
+            else nameField.selectAll()
+        }
+        function submit() {
+            if (waiting || !name) return
+            error = ""
+            waiting = true
+            if (entry) browser.renameRequested(browser.connectionToken, pane.remote, entry.id, name)
+            else browser.createFolderRequested(browser.connectionToken, pane.remote, pane.directory, name)
+        }
+
+        title: entry ? qsTr("Rename") : qsTr("New Folder")
+        dialogWidth: 420
+        dialogHeight: 290
+        body: ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.spacingMedium
+            QDText {
+                Layout.fillWidth: true
+                text: nameDialog.pane && nameDialog.pane.remote ? qsTr("On the remote computer") : qsTr("On this computer")
+                colorRole: QDText.ColorRole.Secondary
+            }
+            QDTextField {
+                id: nameField
+                objectName: "fileBrowserName"
+                Layout.fillWidth: true
+                enabled: !nameDialog.waiting
+                maximumLength: 255
+                Accessible.name: qsTr("Name")
+                onAccepted: nameDialog.submit()
+            }
+            QDText {
+                Layout.fillWidth: true
+                visible: !!nameDialog.error
+                text: nameDialog.error
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                color: Theme.error
+            }
+            Item { Layout.fillHeight: true }
+        }
+        footer: [
+            QDButton {
+                text: qsTr("Cancel")
+                buttonType: QDButton.Type.Secondary
+                onClicked: nameDialog.close()
+            },
+            QDButton {
+                objectName: "fileBrowserNameConfirm"
+                text: nameDialog.entry ? qsTr("Rename") : qsTr("Create")
+                enabled: !nameDialog.waiting && !!nameDialog.name
+                onClicked: nameDialog.submit()
+            }
+        ]
     }
 }
