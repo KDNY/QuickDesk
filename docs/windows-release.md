@@ -2,6 +2,22 @@
 
 What changed, which Windows it runs on, how an update works, and how to test and release it.
 
+## Release notes 4.4.0.6
+
+- File Manager: every row says what it is on both computers: `EXE`, `TXT`, `JSON`, `Folder`, `Drive`. A file without an
+  ending says `File`. The other computer needs no update for this.
+
+## Release notes 4.4.0.5
+
+- File Manager: whole folders can be sent and received, with everything in them. Tick the box in front of a folder; its name
+  still opens it. A folder that is there already stays as it is, and the new one gets a number: `Driver (1)`.
+- File Manager: New Folder, and Rename for files and folders, on both computers. Nothing is overwritten.
+- New Folder and Rename on the other computer, and sending folders to it, need this version on the other computer too. The
+  window says so when it is older. Receiving folders works with older versions.
+- All of it follows the "File transfer" switch of the business, not "AI tools".
+- Still so: the File Manager shows at most 1,024 items of a folder. When a folder in a transfer has more, the row says that
+  not everything was copied. Shortcuts to other folders (links, junctions) are left out.
+
 ## Release notes 4.4.0.4
 
 - The app starts with Windows, in the tray. A computer can only be reached while the app runs, and before this version it

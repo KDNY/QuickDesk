@@ -1864,6 +1864,10 @@ Frame rate: %3 fps</source>
         <source>View only: remote control is turned off for this business</source>
         <translation>仅查看：该商家已关闭远程控制</translation>
     </message>
+    <message>
+        <source>Copying</source>
+        <translation>正在复制</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -2455,6 +2459,34 @@ Frame rate: %3 fps</source>
         <location filename="../../src/manager/ClientManager.cpp" line="1231"/>
         <source>Connection failed (error code: %1)</source>
         <translation>连接失败（错误代码：%1）</translation>
+    </message>
+    <message>
+        <source>This name can&apos;t be used. Leave out \ / : * ? &quot; &lt; &gt; | and don&apos;t end it with a dot or a space.</source>
+        <translation>无法使用此名称。名称不能包含 \ / : * ? &quot; &lt; &gt; |，也不能以句点或空格结尾。</translation>
+    </message>
+    <message>
+        <source>This folder already has something with that name.</source>
+        <translation>此文件夹中已有同名的项目。</translation>
+    </message>
+    <message>
+        <source>It is no longer there. Open the folder again.</source>
+        <translation>该项目已不存在。请重新打开文件夹。</translation>
+    </message>
+    <message>
+        <source>The computer doesn&apos;t allow changes here.</source>
+        <translation>该电脑不允许在此处更改。</translation>
+    </message>
+    <message>
+        <source>File transfer is turned off for that computer.</source>
+        <translation>该电脑的文件传输已关闭。</translation>
+    </message>
+    <message>
+        <source>The other computer didn&apos;t answer. Look in the folder before you try again.</source>
+        <translation>对方电脑没有响应。重试前请先查看文件夹。</translation>
+    </message>
+    <message>
+        <source>It could not be changed. It may be open in another program.</source>
+        <translation>无法更改。它可能正被其他程序打开。</translation>
     </message>
 </context>
 <context>
@@ -3079,6 +3111,18 @@ Access Code: %2</source>
         <translation>无法打开文件夹</translation>
     </message>
     <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>驱动器</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
         <source>No Matching Files</source>
         <translation>没有匹配的文件</translation>
     </message>
@@ -3154,6 +3198,42 @@ Access Code: %2</source>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
+    <message>
+        <source>To create or rename folders on the other computer, or to send it folders, update DialPOS Support there.</source>
+        <translation>要在对方电脑上新建、重命名文件夹或向其发送文件夹，请先更新对方电脑上的 DialPOS Support。</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>选择 %1</translation>
+    </message>
+    <message>
+        <source>Copying</source>
+        <translation>正在复制</translation>
+    </message>
+    <message>
+        <source>On the remote computer</source>
+        <translation>在远端电脑上</translation>
+    </message>
+    <message>
+        <source>On this computer</source>
+        <translation>在本机上</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>创建</translation>
+    </message>
 </context>
 <context>
     <name>StationNamesForm</name>
@@ -3200,6 +3280,61 @@ Access Code: %2</source>
     <message>
         <source>This feature is turned off for this business</source>
         <translation>该商家已关闭此功能</translation>
+    </message>
+</context>
+<context>
+    <name>quickdesk::FolderTransfer</name>
+    <message>
+        <source>%1 and %2 more</source>
+        <translation>%1 等另外 %2 项</translation>
+    </message>
+    <message>
+        <source>The folder on the other computer can&apos;t be opened any more.</source>
+        <translation>无法再打开对方电脑上的文件夹。</translation>
+    </message>
+    <message>
+        <source>The folder could not be created.</source>
+        <translation>无法创建文件夹。</translation>
+    </message>
+    <message>
+        <source>The files could not be sent. Check both folders.</source>
+        <translation>无法发送文件。请检查两边的文件夹。</translation>
+    </message>
+    <message>
+        <source>A file was not confirmed. Reconnect before sending again.</source>
+        <translation>有一个文件未得到确认。请重新连接后再发送。</translation>
+    </message>
+    <message>
+        <source>%1 could not be copied. First: %2</source>
+        <translation>有 %1 项无法复制。第一项：%2</translation>
+    </message>
+    <message>
+        <source>Not everything was copied: a folder has more than 1,024 items.</source>
+        <translation>未全部复制：有文件夹超过 1,024 项。</translation>
+    </message>
+    <message>
+        <source>The folder on the other computer has more than 1,024 items.</source>
+        <translation>对方电脑上的文件夹超过 1,024 项。</translation>
+    </message>
+    <message>
+        <source>The folder is no longer there.</source>
+        <translation>文件夹已不存在。</translation>
+    </message>
+    <message>
+        <source>The folder could not be opened.</source>
+        <translation>无法打开文件夹。</translation>
+    </message>
+    <message>
+        <source>The other computer didn&apos;t answer.</source>
+        <translation>对方电脑没有响应。</translation>
+    </message>
+    <message>
+        <source>Connection closed. Not everything was copied.</source>
+        <translation>连接已断开。未全部复制。</translation>
+    </message>
+    <message>
+        <source>%1 (%2 files copied)</source>
+        <translation>%1（已复制 %2 个文件）</translation>
     </message>
 </context>
 </TS>

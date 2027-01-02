@@ -313,6 +313,11 @@ bool AuthManager::aiTools() const
     return featureOn(m_businessFeatures, QStringLiteral("ai_tools"));
 }
 
+bool AuthManager::fileTransfer() const
+{
+    return featureOn(m_businessFeatures, QStringLiteral("file_transfer"));
+}
+
 QString AuthManager::refusalText(const QString& code) const
 {
     return quickdesk::refusalText(code);

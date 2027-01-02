@@ -21,11 +21,33 @@ computer without the folder opens at `C:\`, one without a C: drive at its roots.
   both ways. Compare file contents, include an empty file, and verify that
   receiving a duplicate name does not overwrite the existing file.
 - The Windows host lists up to 1,024 entries per directory and flags truncated
-  results. This version does not provide paging, deletion, renaming or resume.
+  results. This version does not provide paging, deletion or resume.
 - The desktop UI has mock coverage and the native file path has local WebRTC
   coverage. These are separate from verification with the full client and a
   separately running host. Web continues to use its existing file manager and
   requires an explicit browser-selected local folder for direct batch saves.
+
+## Folders, new folder and rename
+
+The native programs can only list a folder and copy one file. The rest is done by
+the two Qt apps:
+
+- `FolderTransfer` walks a tree one folder at a time and puts its files in
+  `FileTransferQueue`. The host knows only the IDs of the folder it listed last,
+  so a folder's files are copied before the next folder is listed, and the
+  window lists its folder again at the end.
+- New folder and rename on the host go over the skill bridge as
+  `{"type":"fileManager","operation":"check"|"createFolder"|"rename","parent","name","newName","numbered"}`
+  and are answered by `SkillHostManager` with `fileManagerResult`. They don't
+  need the skill host and follow the `file_transfer` switch, not `ai_tools`. A
+  host that doesn't answer "check" with `ok` is too old: receiving folders still
+  works, the rest is switched off with a hint.
+- The path in `parent` is put together from the names on the way from the
+  drives. `FileOperations` accepts only existing folders on a local drive and one
+  plain name, and never replaces anything.
+
+`test/file-transfer/file_manager_test.cpp` runs both apps' managers against each
+other; only the native programs are played by the test.
 
 ## Existing transport
 
