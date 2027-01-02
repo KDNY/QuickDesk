@@ -3112,6 +3112,18 @@ Access Code: %2</translation>
         <translation>Could Not Open Folder</translation>
     </message>
     <message>
+        <source>Folder</source>
+        <translation>Folder</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Drive</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>File</translation>
+    </message>
+    <message>
         <source>No Matching Files</source>
         <translation>No Matching Files</translation>
     </message>

@@ -141,6 +141,22 @@ if __name__ == "__main__":
     answer(requests[-1], "remote-roots", drives, writable=False)
     check(len(requests) == count and visible_text_item(browser, "G:/") is not None, "and stays there")
 
+    # Every row says what it is
+    def types(remote):
+        return sorted(item.property("text") for item in children_by_name(browser, "fileBrowserType")
+                      if item.isVisible()
+                      and (item.mapToScene(QPointF(0, 0)).x() >= browser.width() / 2) == remote)
+
+    check(types(True) == ["Drive"] * len(drives), "drives")
+    remote = reopen()
+    local = next(req for req in reversed(requests) if not req[1])
+    answer(local, "C:/Local", [entry("Driver", "1", True), entry("Setup 4.4.exe", "2"), entry("notes.TXT", "3")],
+           canNavigateUp=True)
+    answer(remote, "C:/Remote", [entry("Old.txt", "4", True), entry("menu.json", "5"), entry("README", "6"),
+                                 entry(".DS_Store", "7"), entry("._POS2013", "8")], canNavigateUp=True)
+    check(types(False) == ["EXE", "Folder", "TXT"], "file types and folders on this computer")
+    check(types(True) == ["File", "File", "File", "Folder", "JSON"], "and on the other computer")
+
     # New folder, rename and whole folders
     created, renamed = [], []
     browser.createFolderRequested.connect(lambda *args: created.append(args))

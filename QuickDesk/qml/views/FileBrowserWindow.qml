@@ -267,6 +267,13 @@ Window {
             else openStart()
         }
 
+        // What the row is, so that a folder is never taken for a file without a type.
+        function typeOf(row) {
+            if (row.directory === true) return canNavigateUp ? qsTr("Folder") : qsTr("Drive")
+            const ending = row.name.match(/[^.].*\.([a-z0-9]{1,8})$/i)
+            return ending ? ending[1].toUpperCase() : qsTr("File")
+        }
+
         function toggle(file) {
             if (!ready || !file) return
             if (selection.length >= 256 && !selection.includes(file)) {
@@ -403,6 +410,14 @@ Window {
                         verticalAlignment: Text.AlignVCenter
                     }
                     onClicked: pane.toggle(row.modelData.id)
+                }
+                QDText {
+                    objectName: "fileBrowserType"
+                    Layout.preferredWidth: 80
+                    horizontalAlignment: Text.AlignRight
+                    text: pane.typeOf(row.modelData)
+                    textFormat: Text.PlainText
+                    colorRole: QDText.ColorRole.Secondary
                 }
             }
         }

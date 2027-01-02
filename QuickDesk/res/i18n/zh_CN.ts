@@ -3111,6 +3111,18 @@ Access Code: %2</source>
         <translation>无法打开文件夹</translation>
     </message>
     <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>驱动器</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
         <source>No Matching Files</source>
         <translation>没有匹配的文件</translation>
     </message>

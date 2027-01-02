@@ -2,6 +2,11 @@
 
 What changed, which Windows it runs on, how an update works, and how to test and release it.
 
+## Release notes 4.4.0.6
+
+- File Manager: every row says what it is on both computers: `EXE`, `TXT`, `JSON`, `Folder`, `Drive`. A file without an
+  ending says `File`. The other computer needs no update for this.
+
 ## Release notes 4.4.0.5
 
 - File Manager: whole folders can be sent and received, with everything in them. Tick the box in front of a folder; its name
